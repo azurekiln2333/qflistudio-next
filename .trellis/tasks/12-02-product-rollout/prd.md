@@ -191,3 +191,92 @@ bundleName 已和 profile 一致，不要改。core（w6A）是库，git（w6N�
 ## 4. 汇报
 
 完成后在自己的 pane 输出：结论、提交 SHA、run ID 和 job 结论。同时写进本仓库 Trellis 任务。
+
+## 5. README 重写（用户 2026-12-02 追加）
+
+范围：14 个仓库，每个仓库 3 份，共 42 份。仓库：next、core、cpp、dart、git、go、java、json、lua、note、python、rust、sql、web。
+
+### 5.1 文件和语言
+
+| 文件 | 语言 |
+|---|---|
+| `README.md` | 英文（默认） |
+| `docs/README.zh-CN.md` | 简体中文 |
+| `docs/README.zh-TW.md` | 繁体中文（台湾用语） |
+
+- 三份的章节和事实完全相同。先写英文，再写简体，最后写繁体。
+- 繁体不是逐字转码。用台湾用语，例如 程式、檔案、設定、軟體。
+- 标题下一行放语言切换：
+  - `README.md`：`English | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md)`
+  - `docs/README.zh-CN.md`：`[English](../README.md) | 简体中文 | [繁體中文](README.zh-TW.md)`
+  - `docs/README.zh-TW.md`：`[English](../README.md) | [简体中文](README.zh-CN.md) | 繁體中文`
+- `docs/` 下的文件引用图片和其他文件时，用 `../` 相对路径。
+- 根目录的旧中文 README（`README.zh-TW.md`、`README.zh-Hant.md`、`README.zh-CN.md` 等）用 `git mv` 移进 `docs/`，再改写。
+- 全仓库搜索旧路径（工作流、脚本、其他文档），改成新路径。
+
+### 5.2 标题
+
+- 标题用应用界面显示的名字。来源：OHOS `AppScope/app.json5` 的 label、Android `android:label`、应用的 `title`。三处不一致时用 OHOS label，并在 pane 里报告。
+- core 的标题是 `QFLIStudio Core`。git 的标题是 `QFLIStudio Git`。
+- 不用包名做标题，例如 `qfli_git`、`qfli_studio_core`。
+- 三种语言用同一个标题。产品名不翻译。
+
+### 5.3 章节
+
+章节参照 Standard Readme（github.com/RichardLitt/standard-readme）和 GitHub 的 README 指南。读者读完要知道：它是什么，能做什么，在哪个平台用，怎么开始用。
+
+应用仓库按这个顺序写：
+
+1. 标题、语言切换、一句话简介。简介说明它是什么、给谁用。例：`QFLIDartWing is an offline Dart editor and course app for Android and HarmonyOS.`
+2. 截图。仓库里已有截图才放，不新建图片。
+3. Features（功能）：5 到 8 条。每条写用户能做什么，不写实现方式。
+4. Platforms（支持平台）：平台列表。仓库有 release 时，加 GitHub Releases 链接。
+5. Getting started（快速上手）：3 到 5 步，写用户在应用里的操作。
+6. Privacy（隐私与权限）：一两句话，写联网情况和申请的权限。
+7. Not supported（不支持）：最多 5 条，直接陈述，例如 `No breakpoint debugging.`。没有就省略本节。
+8. Related projects（相关项目）：链接其他 QFLIStudio 应用和 QFLIStudio Core。
+9. License（许可证）：许可证名称和 LICENSE 链接。第三方组件许可证写一句话加链接。
+10. 最后一行：`Developer documentation: [docs/development.md](docs/development.md)`。中文版翻译这一行。
+
+core 和 git 不是应用。第 3 节写它提供的能力。第 4 到 6 节改成两节："Used by"（哪些应用在用）和 "How to use"（一句话加一个依赖片段）。
+
+### 5.4 README 里不写的内容
+
+- 构建、测试、分析、lint 命令，例如 flutter、dart run、node、python、`.ps1` 脚本。
+- CI、GitHub Actions、Trellis、spec、AGENTS.md、工作流文件路径。
+- 验收和证据记录：主机验证、模拟器、真机、"证据边界"、门槛、审计包。
+- 签名、密钥、profile、hap-sign-tool。
+- 环境变量、报告路径、内部脚本路径、内部代号。
+- 未发布的功能，包括"开发中"和"待集成"的内容。
+- 内部版本号和 vendor 细节。许可证说明除外。
+- 防御性句式：不代表、不等于、只证明、尚未、可能未包含。
+
+把这些内容移到 `docs/development.md`。这份文档面向开发者，保留原语言，不用翻译。`.trellis/spec/` 里已有的内容只放链接，不重复。不要丢掉信息。
+
+### 5.5 写法
+
+- 先读 `E:\MyNewProjects\Skill\asd-ste100-skill-zh\SKILL.md` 和 `references/writing-rules.md`。
+- 中文用该技能的"中文-顺"档，不用 Strict 档。执行结构规则：主动语态、不用分号连接动作、去虚动词、去套话和营销形容词、一段不超过 6 句。
+- 不要把一句话拆成一串短句。相关事实合成一句通顺的话。说明句不超过 40 字。
+  - 反例：`应用离线工作。 它不打开外部网页。 Android 主清单不申请联网权限。`
+  - 正例：`应用完全离线运行，不申请联网权限。`
+- 中文句号后不加空格。中文和英文、数字之间加一个空格。
+- 英文按 ASD-STE100 写：主动语态，一般现在时，说明句不超过 25 个词，一个词只表示一个意思。
+- 读者是第一次看到项目的普通用户。用日常说法，少用术语。必须用的术语第一次出现时用半句话解释。
+- 每份 README 正文 40 到 100 行。
+- 先读应用代码和现有文档，确认功能。只写 main 上已有的功能。
+
+### 5.6 提交与校验
+
+- 只改文档可以直接推 main。改了工作流（例如 lint 的文件路径）就走 PR，PR 上 CI 全绿后合入。
+- 仓库有中文 lint 工作流时，让它检查 `docs/README.zh-CN.md` 和 `docs/README.zh-TW.md`，不再检查 `README.md`。lint 只在 GitHub Actions 跑。
+- 每份文件单独提交：
+  - `docs(readme): rewrite README for users`
+  - `docs(readme): add Simplified Chinese README`
+  - `docs(readme): add Traditional Chinese README`
+  - `docs: move developer notes to docs/development.md`
+- 在仓库 AGENTS.md 的"协作规则"节末尾追加一行：
+  `- README 只写给用户：英文 README.md，简繁中文放 docs/。构建、测试、CI、签名和验收记录写进 docs/development.md。`
+- 本节可以派给同工作区的 Pi。Pi 在 `E:\MyNewProjects\Temp\<仓库>-readme-<YYYYMMDD>` 建 worktree。主 agent 审核后合入 main，删除分支，再把 worktree 移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。
+- 不要打断进行中的工作。
+- 汇报：3 份文档的路径、提交 SHA、main 上的 CI 结论。
