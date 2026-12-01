@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CORE_REF: cb392295025c67aafb686b3145a78f4c5d9ea75b
+  CORE_REF: cc67ceafc97cf20df07b4868946a5ff875815e8d
   CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
   JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
   FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
@@ -149,6 +149,7 @@ jobs:
             test/agent_session_test.dart test/agent_session_compaction_test.dart \
             test/vibe_agent_facade_test.dart \
             test/workbench_session_view_test.dart test/workbench_agent_pane_test.dart \
+            test/large_screen_workbench_cleanup_test.dart test/main_workspace_sessions_test.dart \
             2>&1 | tee "$RUNNER_TEMP/agent-ui-test.log"
 
       - name: Retain verification logs on GitHub

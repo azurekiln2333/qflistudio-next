@@ -200,3 +200,27 @@ Core d1c53da consumers run 46651448551 passed both jobs. Core check
 46651448332 passed screenshots and both negative root-contract rows before
 the next candidate superseded its still-running complete suites. A cancelled
 or superseded job is not acceptance. No artifacts were downloaded.
+
+## Focused gate green; full-suite fixture follow-up
+
+Core cb392295025c67aafb686b3145a78f4c5d9ea75b with App
+4fdafc246d0bf852985518083fa178c37c88b9a0 passed focused run 46653141424,
+job 142662378193: formatting, import boundary, analysis and all selected tests.
+The two lease cleanup regressions no longer stall. Core consumers 46653037735
+also passed. Full Core run 46653037646 still requires final acceptance.
+
+The previous relocated full-suite job exposed a separate R4 retained-workbench
+fixture with no independent-view capability (detach expected 1, actual 0).
+Lead updated its private host, asserted the actual HubChatView handle and null
+shared activeHandle, and retained editor identity/project switching/detach/stop
+assertions. The workspace shrink fixture also remained active for minutes.
+Its runAsync(settle) waits on continuations already queued in fake time, which
+saved-workspaces.md explicitly forbids. Lead now observes the same settle
+completion signal while alternating bounded frame pumps and real IO turns,
+following main_workspace_actions_test.dart. It fails explicitly if the queue
+does not complete; exact persisted and in-memory owner assertions are unchanged.
+
+Core cc67ceafc97cf20df07b4868946a5ff875815e8d contains these two test repairs.
+The focused App workflow includes both suites to expose their result sooner.
+No production behavior changed and no local validation ran. New exact gates
+remain required before packaging or integration acceptance.
