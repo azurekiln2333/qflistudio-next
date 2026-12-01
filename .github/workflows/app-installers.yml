@@ -1643,14 +1643,33 @@ jobs:
 
       # The test step keeps its own log and must fail the job when the test
       # fails: pipefail plus no continue-on-error, and no skip path.
+      - name: Prepare the pinned simulator log reader
+        run: |
+          set -euo pipefail
+          python3 tool/ci/prepare_ios_log_reader.py --sdk-root "$QFLI_FLUTTER_ROOT" \
+            | tee "$RUNNER_TEMP/git-ios-log-reader.log"
+          flutter --version
+
       - name: Run the plugin integration test on the simulator
         timeout-minutes: 20
         working-directory: qfli_git_fixture/example
         run: |
           set -o pipefail
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/watch_ios_vm_service.py" \
+            "$RUNNER_TEMP/git-ios-flow-test.log" "$RUNNER_TEMP/git-ios-vm-wait.log" &
+          watcher_pid=$!
+          cleanup_watcher() {
+            kill "$watcher_pid" 2>/dev/null || true
+            wait "$watcher_pid" 2>/dev/null || true
+          }
+          trap cleanup_watcher EXIT
           flutter test integration_test/flow_test.dart \
             -d "$SIMULATOR_UDID" --verbose --reporter expanded \
             2>&1 | tee "$RUNNER_TEMP/git-ios-flow-test.log"
+
+      - name: Restore the pinned simulator log reader
+        if: always() && env.QFLI_FLUTTER_ROOT != ''
+        run: python3 tool/ci/prepare_ios_log_reader.py --sdk-root "$QFLI_FLUTTER_ROOT" --restore
 
       - name: Collect the Runner system log
         if: always()
@@ -1829,6 +1848,8 @@ jobs:
           path: |
             ${{ runner.temp }}/git-ios-flow-test.log
             ${{ runner.temp }}/git-ios-runner-system.log
+            ${{ runner.temp }}/git-ios-log-reader.log
+            ${{ runner.temp }}/git-ios-vm-wait.log
           if-no-files-found: warn
           retention-days: 14
 
@@ -1844,7 +1865,7 @@ jobs:
             echo
             echo "Simulator: ${SIMULATOR_NAME:-none} (${SIMULATOR_RUNTIME:-none})"
             echo
-            echo 'Runs the example integration test against the released plugin commit on the production Flutter SDK.'
+            echo 'Runs the exact released plugin and engine with the recorded simulator log-start tool workaround.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   android:

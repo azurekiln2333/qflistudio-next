@@ -32,6 +32,59 @@ defaults:
     working-directory: qflistudio
 
 jobs:
+  ios-log-start:
+    name: Pinned iOS simulator log-start regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out App
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out the exact official Flutter tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: flutter/flutter
+          ref: ab2912035e160d9cad6306df307576da6128ebdb
+          path: flutter-ios-tool
+          persist-credentials: false
+
+      - name: Apply the simulator-only source correction
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          python3 -m py_compile tool/ci/prepare_ios_log_reader.py tool/ci/watch_ios_vm_service.py
+          python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool
+          cp tool/ci/flutter_ios_log_start_test.dart ../flutter-ios-tool/packages/flutter_tools/test/general.shard/ios/qfli_log_start_test.dart
+
+      - name: Run pinned Flutter simulator and ordering regressions
+        working-directory: flutter-ios-tool/packages/flutter_tools
+        run: |
+          set -euo pipefail
+          ../../bin/dart pub get
+          ../../bin/dart analyze lib/src/ios/simulators.dart test/general.shard/ios/qfli_log_start_test.dart
+          ../../bin/dart run test test/general.shard/ios/simulators_test.dart test/general.shard/ios/qfli_log_start_test.dart --reporter expanded
+
+      - name: Check source restoration
+        run: |
+          set -euo pipefail
+          python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool --restore
+          git -C ../flutter-ios-tool diff --exit-code -- packages/flutter_tools/lib/src/ios/simulators.dart
+
+      - name: Prove the ordering regression rejects the original source
+        working-directory: flutter-ios-tool/packages/flutter_tools
+        run: |
+          set -euo pipefail
+          status=0
+          ../../bin/dart run test test/general.shard/ios/qfli_log_start_test.dart \
+            --plain-name 'qfli waits for simulator log initialization before launch' \
+            --reporter expanded > "$RUNNER_TEMP/ios-log-start-negative.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/ios-log-start-negative.log"
+          test "$status" -ne 0
+          grep -F 'qfli launch preceded log initialization' "$RUNNER_TEMP/ios-log-start-negative.log"
+
   local-conversations:
     name: Local conversation regressions
     runs-on: ubuntu-24.04
