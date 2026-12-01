@@ -1646,7 +1646,7 @@ jobs:
       - name: Prepare the pinned simulator log reader
         run: |
           set -euo pipefail
-          python3 tool/ci/prepare_ios_log_reader.py --sdk-root "$QFLI_FLUTTER_ROOT" \
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" \
             | tee "$RUNNER_TEMP/git-ios-log-reader.log"
           flutter --version
 
@@ -1669,7 +1669,7 @@ jobs:
 
       - name: Restore the pinned simulator log reader
         if: always() && env.QFLI_FLUTTER_ROOT != ''
-        run: python3 tool/ci/prepare_ios_log_reader.py --sdk-root "$QFLI_FLUTTER_ROOT" --restore
+        run: python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" --restore
 
       - name: Collect the Runner system log
         if: always()
