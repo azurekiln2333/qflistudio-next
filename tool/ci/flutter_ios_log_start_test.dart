@@ -8,6 +8,7 @@ import 'package:flutter_tools/src/base/logger.dart';
 import 'package:flutter_tools/src/base/platform.dart';
 import 'package:flutter_tools/src/base/process.dart';
 import 'package:flutter_tools/src/build_info.dart';
+import 'package:flutter_tools/src/device.dart';
 import 'package:flutter_tools/src/ios/application_package.dart';
 import 'package:flutter_tools/src/ios/devices.dart';
 import 'package:flutter_tools/src/ios/plist_parser.dart';
@@ -54,7 +55,7 @@ void main() {
         final processExit = Completer<void>();
         final control = _Control();
         final device = _DelayedSimulator(sdkGate, control, logger);
-        final directory = fileSystem.currentDirectory;
+        final Directory directory = fileSystem.currentDirectory;
         final package = PrebuiltIOSApp(
           projectBundleId: 'test.bundle',
           bundleName: 'Runner.app',
@@ -71,13 +72,14 @@ void main() {
           onRun: (_) { starts += 1; },
         ));
         final reader = device.getLogReader(app: package) as SharedIOSDeviceLogReader;
-        final subscription = preSubscribed ? reader.logLines.listen((_) {}) : null;
+        final StreamSubscription<String>? subscription =
+            preSubscribed ? reader.logLines.listen((_) {}) : null;
         control.onLaunch = () {
           reader.addLogToStream(
             'The Dart VM service is listening on http://127.0.0.1:12345/token=/',
           );
         };
-        final opening = device.startApp(
+        final Future<LaunchResult> opening = device.startApp(
           package,
           prebuiltApplication: true,
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
@@ -88,7 +90,7 @@ void main() {
         final launchedBeforeReady = control.launches != 0;
         sdkGate.complete(18);
         try {
-          final result = await opening;
+          final LaunchResult result = await opening;
           expect(launchedBeforeReady, isFalse,
               reason: 'qfli launch preceded log initialization');
           expect(result.started, isTrue);
@@ -110,21 +112,21 @@ void main() {
     final sdkGate = Completer<int>();
     final control = _Control();
     final device = _DelayedSimulator(sdkGate, control, logger);
-    final directory = fileSystem.currentDirectory;
+    final Directory directory = fileSystem.currentDirectory;
     final package = PrebuiltIOSApp(
       projectBundleId: 'test.bundle',
       bundleName: 'Runner.app',
       uncompressedBundle: directory,
       applicationPackage: directory,
     );
-    final opening = device.startApp(
+    final Future<LaunchResult> opening = device.startApp(
       package,
       prebuiltApplication: true,
       debuggingOptions: DebuggingOptions.enabled(_buildInfo),
     );
     await device.queryStarted.future;
     sdkGate.completeError(Exception('injected SDK lookup failure'));
-    final result = await opening;
+    final LaunchResult result = await opening;
     expect(result.started, isFalse);
     expect(control.launches, 0);
     expect(logger.errorText, contains('injected SDK lookup failure'));
@@ -147,7 +149,9 @@ class _DelayedSimulator extends IOSSimulator {
 
   @override
   Future<int> get sdkMajorVersion {
-    if (!queryStarted.isCompleted) { queryStarted.complete(); }
+    if (!queryStarted.isCompleted) {
+      queryStarted.complete();
+    }
     return sdkGate.future;
   }
 }
