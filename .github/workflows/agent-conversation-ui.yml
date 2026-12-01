@@ -2,12 +2,14 @@ name: Agent conversation UI
 
 on:
   push:
-    branches: ["feat/agent-conversation-ui"]
+    branches: [main]
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/agent-conversation-ui.yml"
+      - ".github/workflows/app-installers.yml"
       - ".github/actions/app-setup/**"
+      - "tool/ci/**"
       - "pubspec.yaml"
       - "pubspec.lock"
   workflow_dispatch:
@@ -133,8 +135,10 @@ jobs:
           python3 -m pip install --disable-pip-version-check --no-input 'PyYAML==6.0.2'
           python3 tool/ci/check_run_blocks.py .github/workflows/app-installers.yml
           python3 - <<'PY'
+          import os
           import re
           from pathlib import Path
+          import subprocess
           import yaml
 
           workflow = Path('.github/workflows/app-installers.yml')
@@ -168,6 +172,34 @@ jobs:
           for name, body in bodies:
               compile(body, f'{workflow}:git-ios-integration:{name}', 'exec')
               print(f'compiled {name}')
+
+          helper_steps = {
+              'Prepare the pinned simulator log reader': 'prepare_ios_log_reader.py',
+              'Restore the pinned simulator log reader': 'prepare_ios_log_reader.py',
+              'Run the plugin integration test on the simulator': 'watch_ios_vm_service.py',
+          }
+          app_root = Path(os.environ['GITHUB_WORKSPACE']) / 'qflistudio'
+          for step_name, helper_name in helper_steps.items():
+              step = steps.get(step_name)
+              if not isinstance(step, dict) or not isinstance(step.get('run'), str):
+                  raise SystemExit(f'missing helper invocation step: {step_name}')
+              python_invocations = re.findall(
+                  r"""(?<![\w.-])python3[ \t]+("[^"]+"|'[^']+'|[^\s;&|]+)""",
+                  step['run'],
+              )
+              helper_argument = f'"$GITHUB_WORKSPACE/qflistudio/tool/ci/{helper_name}"'
+              if python_invocations != [helper_argument]:
+                  raise SystemExit(f'{step_name}: expected exactly one python3 invocation of {helper_argument}')
+              helper_path = app_root / 'tool' / 'ci' / helper_name
+              if not helper_path.is_file():
+                  raise SystemExit(f'{step_name}: App helper is missing: {helper_path}')
+              tracked = subprocess.run(
+                  ['git', '-C', str(app_root), 'ls-files', '--error-unmatch', '--', f'tool/ci/{helper_name}'],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+              )
+              if tracked.returncode != 0:
+                  raise SystemExit(f'{step_name}: App helper is not tracked: {helper_path}')
+              print(f'{step_name}: verified exact invocation and tracked App helper {helper_path}')
           PY
 
       - name: Record immutable source pair
