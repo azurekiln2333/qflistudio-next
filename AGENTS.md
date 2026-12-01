@@ -109,5 +109,6 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 同工作区的 Pi 子 agent 用 `newapi/gpt-6.1-sol`、thinking `max`。切换命令：`/model newapi/gpt-6.1-sol`，再发 `/thinking max`。
 - 用 `herdr pane read` 看页脚确认 Pi 的模型和推理强度。
 - Pi 出现断流、429、断开连接，或会话超过 100 轮：发 `/new` 开新会话，再把任务完整重新派一次。
+- Pi 遇到并发限制，重开会话并重派 3 次仍失败时，切到 `newapi/deepseek-v4.1-flash` 后重派。下一项任务先切回 `newapi/gpt-6.1-sol`。
 - 给 Pi 派任务时写清仓库、目标、验收条件和上面这些规则。
 
