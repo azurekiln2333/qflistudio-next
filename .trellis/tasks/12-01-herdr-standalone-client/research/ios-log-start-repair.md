@@ -59,3 +59,26 @@ the new process evidence and continuing the repair.
 
 No local validation, dependency installation, product command, WSL execution
 or artifact download was performed. Source review is not hosted acceptance.
+
+## Hosted tool regression proof
+
+App `0464ac64abf0fae3a153a8493aab0faeb69e5fbd`, focused run
+`46718323257`, job `142896733176`: **success**. The patched tool and test
+fixture analyze with no issues. Fifty-three simulator tests pass, including
+delayed initialization, one shared initialization with an existing subscriber,
+and failure-before-launch. The exact original source is restored and verified.
+The same ordering test then fails on original source with the required
+`qfli launch preceded log initialization` assertion. This negative control
+proves the test detects the original ordering defect.
+
+Patched simulator source SHA-256:
+`584df6beb84e0289098adb2206ed624533b2523258e63b4ff6d49f1f4575568d`.
+Restored source SHA-256:
+`8fd87b3480cd84dbed924eb1e067b04466e53282cea5959dc7e17895ab3a4a55`.
+
+Earlier hosted fixture failures were corrected without changing the production
+workaround: `cf75283` omitted a test import; `0995883` and `284321a` omitted
+fake host-architecture probes required before xcrun. The latter run's captured
+error identified `which sysctl` as the missing expected command. Job success
+above supersedes those fixture failures. Actual iOS integration remains the
+next required gate.

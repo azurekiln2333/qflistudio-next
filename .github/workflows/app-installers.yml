@@ -1674,6 +1674,10 @@ jobs:
       - name: Collect the Runner system log
         if: always()
         run: |
+          if [ -f "$RUNNER_TEMP/git-ios-vm-wait.log" ]; then
+            echo '== Exact launched process while VM discovery waited =='
+            head -c 65536 "$RUNNER_TEMP/git-ios-vm-wait.log" || true
+          fi
           python3 - <<'PY' || echo '::warning::Optional Runner diagnostics failed; the integration-test result is unchanged.'
           import json
           import os
