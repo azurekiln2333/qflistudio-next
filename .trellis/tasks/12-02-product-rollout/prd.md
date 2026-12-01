@@ -11,6 +11,7 @@
 5. 把同工作区的 Pi 全部切到 `newapi/gpt-6.1-sol`：对每个 Pi pane 执行 `herdr agent prompt <pane> "/model newapi/gpt-6.1-sol"`，再执行 `/thinking max`。用 `herdr pane read` 看页脚确认。
 6. 在本仓库建 Trellis 任务，把本文件中和本仓库有关的部分写进它的 `prd.md`。
 7. 任务拆给 Pi 并行做。Pi 断流、429、断开，或会话超过 100 轮：发 `/new`，重新完整派任务。
+8. Pi 遇到并发限制（429、Too Many Requests、concurrency limit），重派 3 次仍失败：把受限的 Pi 切到 `newapi/deepseek-v4.1-flash`，再重派。之后开新任务时先切回 `newapi/gpt-6.1-sol`。
 
 ## 1. 每个仓库都做
 
