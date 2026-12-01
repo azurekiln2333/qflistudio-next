@@ -56,6 +56,31 @@ Candidate test ownership update, 2026-12-01:
   This splits the remaining I/O engine from view lease ownership.
 - No additional agents are used.
 
+Cloud repair ownership, 2026-12-01:
+
+- Lead applied the formatting source patch emitted by hosted run 46631916718.
+  No formatter was run locally.
+- Pi 1 owns lib/chat/chat_transcript.dart for the automatic earlier-page
+  request regression. Models and controller remain frozen.
+- Pi 2 owns shared widget repairs, lib/chat/agent_message_event.dart,
+  test/chat_transcript_test.dart, test/workbench_agent_pane_test.dart and
+  test/thinking_bubble_test.dart. Preserve meaningful collapse/status behavior.
+- Pi 5 owns test/agent_file_card_test.dart, test/editor_agent_navigation_test.dart
+  and test/editor_agent_quick_bar_sync_test.dart for explicit expansion and
+  preserved file actions. Store production and regression source remain frozen.
+- Pi 4 continues only the three provider parsers. Pi 3 and Pi 7 retain their
+  shared reader and exact lease scopes. Pi 6 and Pi 8 retain integration scopes.
+- Paging diagnosis was test geometry: a fixed drag no longer reached the top
+  after row heights changed. Keep production scroll behavior unchanged and
+  make the regression navigate to the actual start.
+- Pi 1 now exclusively owns local/exact_source_resolver.dart. Its additive
+  resolveExactLocalTranscriptSource(source:, homeDirectory:) helper returns
+  ResolvedLocalTranscriptSource(format, filePath). Pi 7 integrates the helper
+  without changing source identity. Pi 8 covers real Herdr tuple forms.
+- Pi 6 additionally owns test/harness_herdr_host_test.dart for exact default
+  and injected reader opening, binding rejection, independent lease cleanup
+  and authoritative ordering. No other worker may edit that root test.
+
 ## Sequence and gates
 
 1. Freeze docs, preserve rules in both temporary roots, verify eight models.

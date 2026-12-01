@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CORE_REF: 263642506cdba3938164de44be498bff6814dc71
+  CORE_REF: b43c530a19a6411a28e8187a35401bfb1a73f27d
   CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
   JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
   FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
@@ -141,6 +141,8 @@ jobs:
             test/agent_ui test/harness \
             test/harness_herdr_*_test.dart \
             test/chat_transcript_test.dart test/chat_transcript_position_test.dart \
+            test/thinking_bubble_test.dart test/agent_file_card_test.dart \
+            test/editor_agent_navigation_test.dart test/editor_agent_quick_bar_sync_test.dart \
             test/agent_session_test.dart test/agent_session_compaction_test.dart \
             test/vibe_agent_facade_test.dart \
             test/workbench_session_view_test.dart test/workbench_agent_pane_test.dart \

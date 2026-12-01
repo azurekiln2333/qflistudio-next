@@ -21,7 +21,7 @@ inputs:
   core-ref:
     description: qflistudio-core commit, tag or branch.
     required: false
-    default: 263642506cdba3938164de44be498bff6814dc71
+    default: b43c530a19a6411a28e8187a35401bfb1a73f27d
   desktop-platforms:
     description: Comma separated desktop platforms to enable, for example windows,macos.
     required: false
