@@ -63,6 +63,11 @@ void main() {
           applicationPackage: directory,
         );
         var starts = 0;
+        processes.addCommand(const FakeCommand(command: <String>['which', 'sysctl']));
+        processes.addCommand(const FakeCommand(
+          command: <String>['sysctl', 'hw.optional.arm64'],
+          exitCode: 1,
+        ));
         processes.addCommand(FakeCommand(
           command: <Pattern>[
             'xcrun', 'simctl', 'spawn', 'test-device', 'log', 'stream',
