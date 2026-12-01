@@ -1,5 +1,44 @@
 # Local conversation cloud validation candidate
 
+## Lead integration evidence, 2026-12-01
+
+This section supersedes the candidate/pending statements in the historical
+Pi 8 checkpoints below. Those checkpoints describe earlier source snapshots.
+
+- App: ff1b84babe22b46b3b3220b64b5c2bb816acc643.
+- Core: cc67ceafc97cf20df07b4868946a5ff875815e8d.
+- Focused App run 46654572319, job 142667437850: success. All 691 tests pass;
+  74 Dart files formatted with zero changes; analysis and neutral import
+  boundary pass. This includes real local readers, Herdr leases, standalone
+  entry, workspace operations, conversation rendering and existing actions.
+- Core consumer run 46654460207: official and OHOS jobs success.
+- Core check 46654460206: success. All seven jobs pass: main, legacy,
+  canonical, relocated, screenshots and both negative root rows.
+- Standard App installer/package gate is not yet accepted on this pair.
+- Physical-device latency and production signing remain unverified. The remote
+  integration wave remains deferred; this record covers the local-first wave.
+
+Hosted artifacts (metadata only; no downloads):
+
+| Run | Artifact ID | SHA-256 |
+| --- | --- | --- |
+| 46654572319 | 15491837741 | 0a352cab086a8ed5821515e3539513c97696636fb866c7255cdf34f79b566f59 |
+| 46654460207, official | 15492142149 | a9d5fb0425b41d56bcf06d440b9a2adf1aa64f8419806416cfe8581df8eea713 |
+| 46654460207, OHOS | 15491202444 | 5b299c4dcef2275428e31e61f734798a9480785dab2b6659890584e253785935 |
+| 46654460206, main | 15490807913 | 1bd69c74b8d37e758228eb05235a7c9907f86f817fe367a033efa83c6d3aeeef |
+| 46654460206, legacy | 15492138239 | acc2e4c8afd44bdd25d20a0c8d67c04140c87da87cf4234fbc9f95b726861057 |
+| 46654460206, canonical | 15491673754 | 94f8f9fe91e0d84c9c332121d8f55e70c03e650bd6a9b690d8c199944b3ebd12 |
+| 46654460206, relocated | 15491489198 | 24dff6b3af1fe6f96f3fbb5bcd3262eed6d7f8ae22d8f55640711f9663f5d4cc |
+| 46654460206, screenshots | 15490452464 | 6da705feb0e88b993e9abfd1ffccf634586b9285236b1d9a4eace022b3278a25 |
+| 46654460206, missing App | 15490582231 | 0b763188121af104f2725839fec2592342e742f5a14db4c1439824447dcf918b |
+| 46654460206, invalid Java | 15492037079 | da1bdbc9d18a94a368d19a62e21aabe3a101ffa5c98428d84b9646a871a7bf4f |
+
+Failures and source repairs are recorded in research/lead-cloud-runs.md. Final
+lease cleanup uses real-zone cancellation/detach. Workspace persistence observes
+the store completion signal while pumping fake-time continuations and real IO.
+These are test-fixture repairs; production contracts and assertions are retained.
+All builds, tests, analysis, formatting and dependency work ran only on GitHub.
+
 ## Status and scope
 
 Pi 8 resumed the existing task from `research/pi8-test-resume.md` on

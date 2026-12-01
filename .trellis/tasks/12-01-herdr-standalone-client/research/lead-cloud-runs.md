@@ -224,3 +224,17 @@ Core cc67ceafc97cf20df07b4868946a5ff875815e8d contains these two test repairs.
 The focused App workflow includes both suites to expose their result sooner.
 No production behavior changed and no local validation ran. New exact gates
 remain required before packaging or integration acceptance.
+
+## Local correctness accepted for packaging
+
+Focused App 46654572319 passed all 691 tests, formatting (74 files, zero changes),
+analysis and import boundary on App ff1b84babe22b46b3b3220b64b5c2bb816acc643
+and Core cc67ceafc97cf20df07b4868946a5ff875815e8d. Core check 46654460206
+passed all seven jobs, including complete main/legacy/canonical/relocated suites,
+screenshots and both negative fixture-root contracts. Core consumers 46654460207
+passed official and OHOS jobs. Artifact IDs/digests are in cloud-validation.md.
+
+The following App commit changes only durable evidence. Its Core pin remains
+cc67ceafc97cf20df07b4868946a5ff875815e8d. Lead will dispatch App installers on
+that final App revision and record the exact run before integration acceptance.
+No main merge, release tag, publication, cleanup or device acceptance is implied.

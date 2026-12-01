@@ -116,6 +116,11 @@ Cloud repair ownership, 2026-12-01:
   diagnostics in local_harness_regression_test.dart. Pi 2 and Pi 8 confirmed
   no competing edits. Pi 5 is frozen after its stream-delivery repair.
   Pi 6 reviews the lease stall read-only; all production ownership stays frozen.
+- Lead repaired large_screen_workbench_cleanup_test.dart with the same private
+  independent host capability, and main_workspace_sessions_test.dart with
+  completion-signal-driven fake/real-time draining. Both are in the focused
+  gate. Temporary lease diagnostics are removed. All local correctness gates
+  pass on Core cc67cea; package validation and integration remain outstanding.
 
 ## Sequence and gates
 
