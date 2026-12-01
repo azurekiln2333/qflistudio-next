@@ -1,0 +1,15 @@
+{
+  "id": "next-product-rollout",
+  "name": "next-product-rollout",
+  "title": "Apply next product policy, package handoff and user documentation",
+  "status": "in_progress",
+  "scope": "qflistudio-next",
+  "creator": "lichengyu",
+  "assignee": "codex",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "docs/user-readmes",
+  "base_branch": "main",
+  "parent": "12-02-product-rollout",
+  "notes": "User authorized sections 0/1/2 after iOS repair and section 5 documentation in parallel. No local validation."
+}
