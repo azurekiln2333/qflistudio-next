@@ -90,3 +90,44 @@ and attempt-jobs endpoints for `46656500538`, attempts 1 and 2; check-run and
 annotation endpoints for `142674492300`, `142674492388`, `142692130026`, and
 `142692130340`. The terminal 14:30 UTC update is task-owner-supplied; this
 session did not independently query the terminal transition.
+
+## New candidate macOS package evidence — 2026-12-01
+
+Bounded GitHub Actions API snapshot at **15:38:21 UTC** for installer run
+[46679263746](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746), attempt 1. Its App head is
+`de9fba430f529b4e06f74375b5c033a597027a64`; Core is pinned to
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+| Job ID | Job | Conclusion | Runner | Started / completed UTC |
+| --- | --- | --- | --- | --- |
+| `142756103644` | macOS x86_64 DMG | **success** | `1000005300` | `15:28:16` / `15:33:03` |
+| `142756103703` | macOS arm64 DMG | **success** | `1000005307` | `15:32:56` / `15:37:54` |
+
+For both jobs, the hosted log-derived job metadata reports successful setup,
+checkout, Flutter/core setup, Apple cache restoration, architecture-specific
+macOS release app build, app thinning/inspection, DMG packaging/staging, DMG
+upload and summary steps. The macOS builds and packaging **ran and succeeded**;
+these are not runner-acquisition cancellations. Both check-run annotations also
+contain a capacity notice about longer macOS arm64 queues and a warning that
+`flutter pub get` changed `pubspec.lock` on the runner. Neither annotation
+changes the successful job conclusion. The runner-local lockfile warning is
+recorded as emitted and is not treated as a repository mutation.
+
+GitHub artifact API metadata, read without downloading:
+
+| Artifact ID | Name | Size | Digest | Expires |
+| --- | --- | ---: | --- | --- |
+| `15504712865` | `qflistudio-5.0.14-macos-x86_64` | 22,989,501 bytes | `sha256:2f00e95ff62a8fcba78510f8724ff4906d26ee1578cedbc688f8558fea7dbaea` | `2026-12-15T15:32:17Z` |
+| `15505128954` | `qflistudio-5.0.14-macos-arm64` | 21,812,708 bytes | `sha256:f914316f42a3081da2a6a0b5efcfcf3fb9b07794b9f6736a64eb26804c9d9fbf` | `2026-12-15T15:37:17Z` |
+
+This new-candidate evidence supersedes the preceding limitation that DMGs had
+not been built on the earlier attempts. The earlier run `46656500538` failures
+remain historical and unchanged. This snapshot establishes both macOS jobs
+passed for the new candidate, but does not assert the full installer run's
+overall terminal conclusion or the iOS integration result. No artifact was
+downloaded. Production signing and physical-device latency remain unverified.
+
+Next permitted step: retain these successful macOS job conclusions and wait
+for the integration owner to provide the full-run/package-gate decision. Do not
+retry or redispatch this candidate. Continue this Pi7 assignment only for
+bounded macOS inspection of a later explicitly supplied installer run.

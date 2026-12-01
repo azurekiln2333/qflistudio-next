@@ -249,9 +249,80 @@ may miss a live process. Its negative result is best-effort, not proof of exit.
 The exact unified-log predicate is independent. Change this snapshot only if
 hosted output proves it unhelpful; do not broaden it to generic Runner matches.
 
-## Acceptance still required
+## Final hosted installer run (terminal), 2026-12-01
 
-The known green correctness/consumer/focused gates supplied by lead concern
+The App candidate is `de9fba430f529b4e06f74375b5c033a597027a64`; Core is
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`. Installer run
+[46679263746](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746)
+ended `failure` at `2026-12-01T15:51:58Z`. This section supersedes the earlier
+attempt-2 `in_progress` checkpoint; both previous failed attempts above remain
+historical evidence.
+
+The final iOS job is `142756103630`
+([job](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746/job/142756103630)),
+GitHub-hosted runner `1000005299`. It failed only at integration-test step 10.
+Attempt-2 timing:
+
+| Time (UTC) | Observed event |
+| --- | --- |
+| 15:28:16 | iOS job starts on acquired macOS runner. |
+| 15:29:05–15:30:52 | Simulator-selection/boot step succeeds. |
+| 15:29:07 | Active Xcode `/Applications/Xcode_16.4.app/Contents/Developer`, version Xcode 16.4 / build 16F6, simulator SDK 18.5. |
+| 15:29:35 | Matching runtime selected: `com.apple.CoreSimulator.SimRuntime.iOS-18-5`, iPhone 16, UDID `E60E0F56-3267-4D04-A12E-6645AD9F21FC`. |
+| 15:30:53 | Integration step starts. |
+| 15:32:44.148643 | Test runner prints `00:00 +0: loading .../integration_test/flow_test.dart`. |
+| 15:36:49.931215 | `** BUILD SUCCEEDED **`; Xcode build takes 142.9 seconds. |
+| 15:37:22.731512 | `simctl launch` starts bundle `com.example.qfliGitExample`. |
+| 15:37:29.354985 | Launch returns PID `18444`. |
+| 15:37:29.364031 | Last runtime diagnostic: `Waiting for VM Service port to be available...`. |
+| 15:51:07.249314 | Integration step fails after its 20-minute timeout, 13m38s after the VM-service wait starts. |
+| 15:51:58 | Job and installer run conclude failure. |
+
+The plugin fixture remains exact SHA
+`697291a27818612ae9dc53d83d4f99fa5887908e`. Flutter remains 3.50.0,
+framework `ab2912035e160d9cad6306df307576da6128ebdb`, engine revision
+`371f77202a`. Thus attempt 2 exercised the new SDK/runtime-matched workflow
+selection. It **still reproduced the same post-launch VM-service wait**. No
+`[qfli-git-flow]` setup/operation marker or named flow test result appears in the
+visible job log. This isolates the stall before an observed plugin flow
+assertion; it does not prove no Dart code ran or identify why the VM service
+line was absent.
+
+Attempt-2 annotations state the 20-minute integration action timeout. The
+separate diagnostics artifact remains on GitHub: ID `15507436717`,
+`git-ios-integration-46679263746`, 120905 bytes, SHA-256
+`53441025e85665c24a9edb78e1c5b9b9182c9eb50b200ec69242e5b8a47dbc40`, created
+15:51:27Z and expiring 2026-12-15T15:51:26Z. No artifact was downloaded. Earlier
+attempt-2 artifact ID `15497067290` remains separately preserved; no archives
+were downloaded.
+
+### Updated diagnosis and requested ownership
+
+The SDK/runtime mismatch was a concrete and testable workflow defect, and the
+repair selected iOS 18.5 matching active Xcode 16.4 / simulator SDK 18.5.
+Because the identical startup boundary persists on this matched pair, the
+mismatch is **not sufficient to explain or repair the VM-service stall**. The
+runner is acquired; simulator boots; the native bundle builds and `simctl`
+returns a PID. The plugin assertion suite never reaches an observed named test.
+This is not macOS runner acquisition, Xcode compile, libgit2, repository network,
+merge or push evidence. The underlying issue remains unknown pending interpretation
+of the newly scoped diagnostics artifact and/or stronger test-runtime evidence.
+
+Pi 6's granted workflow ownership is now used and frozen. No plugin/fixture,
+Core or product source fix is justified. If the lead continues this diagnosis,
+the next narrowly scoped ownership request should be the iOS fixture's
+`example/ios` startup configuration/test harness (only if diagnostic evidence
+shows Runner/scene bootstrap is broken), or another App workflow-only test
+orchestration change that keeps the actual plugin test/result intact. Do not
+raise timeouts, switch runtimes speculatively, drop the gate, replace the pinned
+fixture or call the build/PID a passing integration result. The lead owns the
+next integration step and hosted rerun decision.
+
+Attempt-2 macOS jobs are no longer queued/cancelled: x86_64 job `142756103644`
+and arm64 job `142756103703` both succeeded. Their packages do not change the
+iOS job's failure or make installer run `46679263746` green.
+
+## Acceptance still required
 Core `cc67cea` and App `2c1275c`; this failed simulator job does not invalidate
 those recorded results or complete the installer gate. Final iOS integration
 acceptance requires the exact fixture's named flow test to finish successfully

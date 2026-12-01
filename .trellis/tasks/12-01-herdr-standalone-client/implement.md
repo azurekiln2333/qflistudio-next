@@ -1,5 +1,28 @@
 # Execution and ownership
 
+## Lead recovery checkpoint, 2026-12-02
+
+The user explicitly directed the lead to read GitHub, repair source, commit,
+push, dispatch and poll until required jobs pass. Worker relay failures must
+not block this work. Existing preservation and GitHub-only execution rules
+remain in force. After package acceptance, complete paired PR integration.
+
+Installer `46679263746` on App `de9fba4` / Core `cc67cea` failed at
+`2026-12-01T15:51:58Z`: 17 required jobs passed, including both macOS DMGs.
+The sole required failure was iOS integration `142756103630`, which timed out
+before receiving a VM-service URI despite the corrected SDK/runtime pair.
+The older nonterminal package observations below are historical.
+
+Lead repair App `cf75283b56945d5c9636cf41db05dc08f14c33ef` adds a pinned,
+simulator-only Flutter tool initialization correction and an exact-PID
+diagnostic observer. Focused run `46716763517` is pending at this checkpoint.
+The new ordering test must reject original source and accept patched source.
+See `research/ios-log-start-repair.md`. Package acceptance remains blocked.
+
+Pi 6's test-source attempt hit repeated upstream relay errors. The lead took
+that source ownership after notifying Pi 6. Pi 1 reviews source read-only.
+Pi 5 and Pi 8 supplied terminal metadata; their saved evidence is preserved.
+
 ## Workspaces
 
 App: E:/MyNewProjects/Temp/agent-conversation-ui-20261201/qflistudio-next
@@ -151,3 +174,113 @@ Cloud repair ownership, 2026-12-01:
 
 All formatting/analyzers/builds/tests run only in GitHub Actions. Do not treat
 source inspection as test execution or claim a stale green run validates changes.
+
+## Paired PR and integration checkpoint — 2026-12-01
+
+### Immutable candidate and accepted correctness gates
+
+- Core candidate: `cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+- App candidate: `2c1275c421450fc154d58acea3f146624a2c9810`.
+- The App SHA above is the historical correctness candidate. The workflow repair
+  is a new App change. Future package proof must use the new repaired App SHA
+  after the lead commits it, not `2c1275c421450fc154d58acea3f146624a2c9810`.
+- Both candidates are `feat/agent-conversation-ui`, eight commits ahead of
+  GitHub `main`, zero behind at the last API comparison. App main was
+  `62b9a629898a8c5c0ec1127475894e98da4051d8`. Core main was
+  `bdf86f922eb259f191f4313508ed7156493b0cf1`.
+- No pull request for either candidate head was found at inspection. Pi 4 owns
+  independent Core/App PR body drafts. The lead owns PR creation and all Git
+  integration actions.
+- Core check `46654460206` passed all seven jobs on the exact Core SHA.
+  Official and OHOS consumer run `46654460207` passed both jobs on that SHA.
+- Focused App run `46656458358` passed on App SHA `2c1275c...` and Core SHA
+  `cc67cea...`: 691 tests passed, 74 Dart files formatted with zero changes,
+  analysis and the import-boundary check passed.
+- Hosted artifact metadata and digests are in `research/cloud-validation.md`
+  and `research/local-cloud-receipt.json`. Artifacts remain on GitHub.
+
+### Standard package gate: terminal failure; repaired candidate blocked
+
+The historical installer workflow run [46656500538](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538)
+used App `2c1275c421450fc154d58acea3f146624a2c9810` and Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`. That old App candidate's package
+attempt remains failed and must not be reused as proof for the repaired
+workflow. The lead must commit the repair, record the new repaired App SHA,
+and obtain new hosted package proof for that new exact App/Core pair.
+
+- Fifteen installer/verification jobs passed in attempt 1. The two macOS DMG
+  jobs were cancelled without a runner. The iOS Git integration job timed out
+  while waiting for the simulator VM service. This attempt is historical and
+  was not accepted.
+- Historical attempt-2 snapshot at `2026-12-01T14:10Z`: both macOS jobs were
+  cancelled again without runner acquisition and iOS was still running. The
+  snapshot is retained for chronology, not as current status.
+- Terminal attempt-2 note at `2026-12-01T14:30:17Z`: run `46656500538`
+  completed with **failure**. Both macOS acquisition jobs were cancelled again.
+  The iOS job repeated the successful-build, simulator-launch and VM-service
+  wait until its 20-minute timeout. Pi 6's narrow workflow repair was source
+  reviewed, but hosted proof is pending for the new repaired App candidate.
+- Package acceptance remains blocked until a new hosted run passes all required
+  jobs for the new repaired App SHA and exact Core SHA. Do not substitute
+  `2c1275c...` as package proof, runners, or skipped targets. Do not tag,
+  publish or claim installer acceptance.
+- The workflow-dispatch run does not publish: its release job is gated on
+  release tags. No release tag or publication is authorized here.
+- iOS output is unsigned, OHOS output is unsigned, and macOS DMGs are ad-hoc
+  signed without notarization. Device installation and production signing are
+  not accepted. Physical-device latency is unmeasured.
+
+
+### Paired PR and integration checklist — lead-owned Git actions
+
+1. Review Pi 4's two saved PR-body drafts and the evidence below. Confirm both
+   PR heads still equal their stated immutable candidate SHAs.
+2. Open a Core PR from `feat/agent-conversation-ui` to `main` at
+   `cc67ceafc97cf20df07b4868946a5ff875815e8d`. Keep the App change out of it.
+   Require the existing Core check and both consumer jobs on the PR head.
+3. After the lead commits the workflow repair, open the App PR from
+   `feat/agent-conversation-ui` to `main` at the **new repaired App SHA**.
+   Record that full SHA before opening the PR. Do not use historical App SHA
+   `2c1275c421450fc154d58acea3f146624a2c9810` or its failed package run as
+   proof. State that the PR depends on the Core PR and requires Core to
+   integrate first. Require the focused App gate and a new complete installer
+   workflow for the repaired exact pair.
+4. Integrate Core before App. If Core merges fast-forward and its main head is
+   still `cc67ceafc97cf20df07b4868946a5ff875815e8d`, the existing App pin is
+   exact. If GitHub produces a different merge commit, or Core changes, update
+   App's Core pins to the exact integrated Core commit and rerun focused App,
+   Core/consumer as needed, and installers on the new immutable pair.
+5. Keep `CORE_BASE` as the candidate's actual comparison base
+   `bdf86f922eb259f191f4313508ed7156493b0cf1` unless the App branch is rebased;
+   if rebased, recompute it from Git ancestry, never set it to the Core head.
+6. Before each merge, compare the PR head against GitHub's current `main` API
+   state. Re-review any newly introduced divergence. No local `origin/main`
+   assumption replaces the server's branch SHA.
+7. After merge, record final Core/App merge SHAs, trees, PR URLs, actual required
+   check conclusions, package run attempt and artifact digests. Do not archive
+   this task or call integration complete before that evidence is recorded.
+
+### Active evidence owners and next checkpoints
+
+Production files are frozen for this phase. That freeze does not prevent the
+existing workers from completing their independent evidence/handoff outputs.
+Every row names an owner, a concrete file and its next checkpoint. Do not take
+over a worker's row when its relay/session is blocked; report the block to the
+lead and resume that owner's existing session.
+
+| Owner | Exclusive deliverable | Next checkpoint |
+| --- | --- | --- |
+| Lead `w6D:p1` | Paired PR creation/merge, exact pin, GitHub package gate | Review the saved external PR drafts, record terminal package failure and hosted-proof follow-up, then own all Git/integration decisions. |
+| Pi 1 `w6D:p2` | This `implement.md` update and `research/integration-handoff.md` | Both docs are saved; report this final consistency repair to lead. |
+| Pi 2 `w6D:p9` | `research/local-ui-acceptance.md` | DONE; handoff saved. |
+| Pi 3 `w6D:p4` | `research/reader-acceptance.md` | DONE; handoff saved. |
+| Pi 4 `w6D:p8` | External `E:/MyNewProjects/Temp/agent-conversation-ui-20261201/core-pr-body.md`, `app-pr-body.md` | SAVED; lead reviewed both external drafts. |
+| Pi 5 `w6D:p3` | `research/local-cloud-receipt.json` | DONE; exact local-gate pair and artifact metadata recorded. |
+| Pi 6 `w6D:p7` | `research/ios-plugin-timeout.md` and conditional App workflow repair | Source repair reviewed by Pi 1; hosted proof pending. |
+| Pi 7 `w6D:p6` | `research/macos-package-retry.md` | SAVED; fresh macOS acquisition evidence recorded. |
+| Pi 8 `w6D:pA` | `research/cloud-validation.md`, `research/lead-cloud-runs.md` | ACTIVE; maintain exact terminal run conclusions and artifact digests. |
+
+Pi 4 and Pi 7 statuses above are from the latest coordination report. Other
+rows remain owned and active; do not assume their output is complete until the
+named file and handoff are present. Canonical workspaces stay read-only, and
+existing dirty files are preserved.

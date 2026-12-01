@@ -1,6 +1,56 @@
 # Hosted candidate evidence
 
-## Current terminal package checkpoint — 2026-12-01 14:35:49 UTC observation
+## Current terminal package checkpoint — run 46679263746
+
+**Installer/package acceptance: FAILED/BLOCKED** for App
+`de9fba430f529b4e06f74375b5c033a597027a64` / Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+The exact-pair installer run [46679263746](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746)
+was dispatched once. Seventeen jobs completed successfully, including both
+macOS jobs. The sole failing required job was iOS `142756103630`, whose
+simulator integration timed out before producing a VM Service URI. The prior
+SDK-matched runtime repair was therefore insufficient. This run is not package
+acceptance.
+
+The lead owns the next source-only repair: a simulator log-start workaround
+plus a hosted ordering regression. It is pending a new App SHA and has no
+hosted result yet. Do not conflate that future candidate with this terminal
+failure or with the focused syntax/regression PASS below. Signing,
+physical-device performance and the deferred remote wave remain unverified.
+
+## Current focused validation — terminal PASS
+
+App `de9fba430f529b4e06f74375b5c033a597027a64` pins Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`. Focused run
+[46676719395](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46676719395),
+job `142746516488`, completed **success** at `2026-12-01T15:17:44Z`.
+
+- `Check installer workflow Bash and Python syntax` passed. The hosted log
+  shows `PyYAML==6.0.2` installed, invokes
+  `python3 tool/ci/check_run_blocks.py .github/workflows/app-installers.yml`,
+  and reports `75 bash run blocks parsed, 3 skipped, 0 failed`. It then prints
+  `compiled Boot an iPhone simulator` and
+  `compiled Collect the Runner system log`; these are the two quoted `PY`
+  heredoc bodies in the `git-ios-integration` job. The check compiles these
+  bodies only; it does not execute them.
+- Formatting passed: `Formatted 74 files (0 changed) in 0.41 seconds.`
+- Regression step passed: terminal log line `00:43 +691: All tests passed!`
+- Analysis, import-boundary, setup, source-pair recording, artifact retention,
+  and all post-job cleanup steps passed. Job conclusion is success.
+- Artifact `15504225665` (`agent-ui-verification-de9fba430f529b4e06f74375b5c033a597027a64`)
+  has size 19,365 bytes and digest
+  `sha256:9b3db55b21180a6662b96d4baf5e567f419fb23502d2cad419e6c46aa5d113de`.
+  GitHub API metadata gives expiry `2026-12-15T15:17:37Z`. It remains on
+  GitHub; no download was made.
+- The installer run `46679263746` was dispatched once for this exact candidate.
+  Its terminal failure is recorded above; Pi 8 did not dispatch or poll it.
+
+The separate historical package failure for App `2c1275c421450fc154d58acea3f146624a2c9810`
+remains failed/blocked as recorded below. This newer focused PASS does not
+rewrite or repair that older immutable pair's installer result.
+
+## Historical terminal package checkpoint — 2026-12-01 14:35:49 UTC observation
 
 **Installer/package acceptance: FAILED/BLOCKED** for App
 `2c1275c421450fc154d58acea3f146624a2c9810` / Core

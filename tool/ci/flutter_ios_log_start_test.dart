@@ -93,7 +93,9 @@ void main() {
           final LaunchResult result = await opening;
           expect(launchedBeforeReady, isFalse,
               reason: 'qfli launch preceded log initialization');
-          expect(result.started, isTrue);
+          expect(result.started, isTrue,
+              reason: 'launches=${control.launches}, starts=$starts; '
+                  'errors=${logger.errorText}; trace=${logger.traceText}');
           expect(result.vmServiceUri, Uri.parse('http://127.0.0.1:12345/token=/'));
           expect(control.launches, 1);
           expect(starts, 1);

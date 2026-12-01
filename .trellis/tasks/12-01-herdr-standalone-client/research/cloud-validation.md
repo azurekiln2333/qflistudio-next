@@ -1,5 +1,58 @@
 # Local conversation cloud validation candidate
 
+## Current terminal package checkpoint — run 46679263746
+
+**Installer/package acceptance: FAILED/BLOCKED** for App
+`de9fba430f529b4e06f74375b5c033a597027a64` / Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+The terminal installer run [46679263746](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746)
+was dispatched once for this exact pair. Seventeen jobs succeeded, including
+both macOS package jobs. The sole failing required job was iOS
+`142756103630`: its simulator integration timed out before a VM Service URI
+was produced. This is a terminal package failure, not package acceptance.
+
+The prior SDK-matched simulator-runtime repair was insufficient to recover the
+iOS integration. The lead now owns a source-only simulator log-start
+workaround and a hosted ordering regression. That repair is pending a new App
+SHA and has no accepted hosted result in this checkpoint. The successful
+focused run below remains separate from this package failure. Signing,
+physical-device performance and the deferred remote wave remain unverified.
+
+## Current focused validation — terminal PASS
+
+App `de9fba430f529b4e06f74375b5c033a597027a64` pins Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`. Focused workflow
+[46676719395](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46676719395),
+job `142746516488`, completed **success** at `2026-12-01T15:17:44Z`.
+
+- `Check installer workflow Bash and Python syntax`: **success**. The hosted
+  step installed `PyYAML==6.0.2`, ran
+  `tool/ci/check_run_blocks.py .github/workflows/app-installers.yml`, and
+  reported `75 bash run blocks parsed, 3 skipped, 0 failed`. The two expected
+  `git-ios-integration` blocks, `Boot an iPhone simulator` and
+  `Collect the Runner system log`, each emitted `compiled <step name>`.
+  This statically compiled both quoted `PY` heredoc bodies; it did not run the
+  simulator or diagnostic snippets.
+- `Check all Dart formatting changed by this task`: **success**; log reports
+  `Formatted 74 files (0 changed) in 0.41 seconds.`
+- `Run local Agent regression suites`: **success**; log ends
+  `00:43 +691: All tests passed!`
+- GitHub artifact `15504225665`,
+  `agent-ui-verification-de9fba430f529b4e06f74375b5c033a597027a64`, is
+  19,365 bytes with digest
+  `sha256:9b3db55b21180a6662b96d4baf5e567f419fb23502d2cad419e6c46aa5d113de`;
+  API metadata lists expiry `2026-12-15T15:17:37Z`. It remains on GitHub and
+  was not downloaded.
+- At an earlier checkpoint, the lead reported run `46679263746` queued for this
+  exact App/Core pair. That queue observation is superseded by the terminal
+  failure recorded above. Pi 8 did not dispatch or poll the installer run.
+
+This focused PASS is separate from the historical App
+`2c1275c421450fc154d58acea3f146624a2c9810` installer failure below. The old
+pair remains **FAILED/BLOCKED**; the new focused syntax pass does not change
+that terminal outcome or establish package acceptance.
+
 ## Current acceptance — terminal attempt 2
 
 **Installer/package acceptance: FAILED/BLOCKED** for App
