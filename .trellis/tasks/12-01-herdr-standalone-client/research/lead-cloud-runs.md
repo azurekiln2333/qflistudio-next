@@ -53,6 +53,26 @@ file-card, reasoning and narrow-editor tests that failed in the complete suite.
 The reader/Herdr/standalone integration is still separate and uncommitted.
 New hosted runs are required; first-candidate consumer success is not acceptance
 of this repair or the in-progress integration.
+
+App source: 95a16714c7ad2f613058ee937cded293ad18f0ab.
+- core-check: 46636702673, initially in progress.
+- core-consumer-check: 46636702685, initially in progress.
+- Focused Agent conversation UI: 46636845692, initially in progress.
 Cloud formatting diffs may be read as source text from logs and applied locally.
 Build artifacts, SDKs and caches stay on GitHub. Device latency and signing
 acceptance remain unverified.
+
+Terminal results for the repair pair:
+- Focused run 46636845692 passed its regression suite and import boundary.
+  Formatting and analysis failed. The three analyzer warnings were direct
+  protected hasListeners accesses in thinking_bubble_test.dart.
+- Core run 46636702673 passed its main test step, screenshots and negative
+  fixture-root checks. Formatting and analysis failed; analysis also stopped
+  the three complete-suite fixture-path jobs.
+- Consumer run 46636702685 passed both official and OHOS jobs.
+
+Core source 52a64fd2fb6275f74c03ce8fee147acf272e8b91 applies the six-file
+formatting diff emitted by focused run 46636845692 and uses a test notifier
+subclass to expose listener presence without protected-member violations.
+No local formatter or validation command was run. The integration remains
+uncommitted while reader owners finish source and branch handling.

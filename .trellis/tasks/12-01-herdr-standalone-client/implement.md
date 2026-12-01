@@ -80,6 +80,13 @@ Cloud repair ownership, 2026-12-01:
 - Pi 6 additionally owns test/harness_herdr_host_test.dart for exact default
   and injected reader opening, binding rejection, independent lease cleanup
   and authoritative ordering. No other worker may edit that root test.
+- Pi 5 now exclusively owns local/live_log_follower.dart and its existing
+  test/harness/local/live_log_follower_test.dart. Pi 3 retains the shared reader,
+  harness declarations and factory, excluding the follower.
+- Pi 2 now owns test/agent_ui/local_session_view_regression_test.dart instead
+  of Pi 7. Pi 7 finishes the exact lease and local host; its prior UI stays frozen.
+- Pi 4 owns new test/agent_ui/local_provider_parser_regression_test.dart and
+  the small optional super.source constructor plumbing in its three parsers.
 
 ## Sequence and gates
 
