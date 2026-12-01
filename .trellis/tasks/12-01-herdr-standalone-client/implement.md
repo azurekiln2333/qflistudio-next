@@ -106,6 +106,16 @@ Cloud repair ownership, 2026-12-01:
   reopens herdr_host.dart, herdr_session.dart and harness_herdr_host_test.dart
   for legacy terminal timeouts. Lead owns hosted workflow formatting-diff
   preservation even when one source file has a parse error.
+- After b828433 hosted run, lead applied the GitHub formatting diff for 31
+  files. Pi 5 reopens only follower source/tests; Pi 2 owns screenshot finder
+  and local-session/agents-entry/workbench-session test fixture repairs;
+  Pi 8 owns local_harness_regression_test.dart stalled lease diagnostics.
+  Lead retains exact_local_transcript.dart and shared engine ownership.
+- Lead now owns the remaining agents_entry_workbench_test.dart and
+  workbench_session_view_test.dart fixture repairs, plus temporary phase
+  diagnostics in local_harness_regression_test.dart. Pi 2 and Pi 8 confirmed
+  no competing edits. Pi 5 is frozen after its stream-delivery repair.
+  Pi 6 reviews the lease stall read-only; all production ownership stays frozen.
 
 ## Sequence and gates
 

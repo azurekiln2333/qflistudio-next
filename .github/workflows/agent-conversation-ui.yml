@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CORE_REF: b82843380865b16b226898f6a8f8a778eb51b68f
+  CORE_REF: d1c53da266207d64434cc7c510e8f87d039be5a1
   CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
   JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
   FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
@@ -132,6 +132,7 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/agent-ui-analyze.log"
 
       - name: Run local Agent regression suites
+        timeout-minutes: 8
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         working-directory: qflistudio-core
         env:

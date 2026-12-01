@@ -134,3 +134,45 @@ Both formatting workflows now emit their source diff even if another source
 file fails parsing, while still failing that gate. No local formatter runs.
 The next App push triggers the complete focused integration suite, including
 the newly committed local, Herdr, workspace and standalone session tests.
+
+App repair e413932fd916ad65c21b05c07507141fc243de52 pins that Core revision.
+- Focused App: 46646187169, in progress at dispatch inspection.
+- Core check: 46646096031, in progress at dispatch inspection.
+- Core consumers: 46646096171, in progress at dispatch inspection.
+
+The prior Core check 46643297402 concluded cancelled after the repair push
+superseded it. Its recorded failures remain evidence; it is not a passing run.
+
+## Integration runtime repair checkpoint
+
+On b828433, analysis and the import boundary passed. Consumer run 46646096171
+passed both jobs. Focused run 46646187169 reached 631 passed / 11 failed by
+1m15s, then remained on the independent lease polling widget test. Lead cancelled
+it after ten minutes to retrieve the log. Core run 46646096031 showed the same
+lease test reaching a ten-minute timeout; lead cancelled its remaining work.
+Neither cancelled run is acceptance. The screenshot job also found a predicate
+still expecting ChatMessageTile instead of the shared event tile.
+
+Lead applied the 31-file formatting source patch emitted by the focused job.
+No formatter was run locally. Pi 2 owns stale standalone-entry and screenshot
+test fixtures, Pi 5 owns follower delivery synchronization, and Pi 8 owns the
+stalled lease fixture investigation. Production repairs require concrete source
+evidence; assertions for ownership, independent views and delivery stay intact.
+
+Hosted consumer artifact metadata for b828433 (nothing downloaded):
+- Official: 15486549137, SHA-256
+  1fe58875d79a6bb76f959017e12d93d9f2bb4f77b02fa0b559733f767369aff8.
+- OHOS: 15488090840, SHA-256
+  cd88eb9081a5053c05f6049f3301fa743f8411a9339ff604c3432d4fe7e33f6e.
+
+Lead completed the private independent-view fixture and updated desktop entry
+tests to assert no project registration/editor, exact view ownership and safe
+hub replacement. Screenshot and local-title predicates follow the shared row
+and nested header contracts. Follower tests wait for asynchronous delivery
+before sampling counts. Existing behavior assertions remain in place.
+
+The next candidate temporarily prints lease test phases and gives those two
+tests a 45-second timeout. The focused regression step has an eight-minute cap.
+These diagnostics are not acceptance and must be removed after the hosted
+failure location is established. No production lease change is made in this
+candidate. All local activity was source, text, Git or Herdr coordination.
