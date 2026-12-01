@@ -1,6 +1,40 @@
 # Hosted candidate evidence
 
-## Foundation candidate
+## Current terminal package checkpoint — 2026-12-01 14:35:49 UTC observation
+
+**Installer/package acceptance: FAILED/BLOCKED** for App
+`2c1275c421450fc154d58acea3f146624a2c9810` / Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+The lead API confirmed run `46656500538` attempt 2 completed with
+`failure` at `2026-12-01T14:30:17Z`. Pi5's
+`research/local-cloud-receipt.json` records the terminal observation at
+`2026-12-01T14:35:49.2360390Z`; that later observation time is not a new run.
+
+- Fifteen successful jobs were reused and remain preserved as successful
+  workflow results, not fresh retry executions.
+- iOS retry `142692130489` completed with `failure` at `14:30:16Z`. The
+  integration step reproduced the same post-launch VM Service wait and then
+  timed out. No deeper application/plugin root cause is inferred.
+- macOS retries `142692130026` (arm64) and `142692130340` (x86_64) completed
+  cancelled at `14:10:35Z`, with no runner and zero steps. This is hosted
+  runner acquisition/capacity failure, not a pass and not a source/build/
+  signing conclusion.
+- The non-required publish job was skipped. Pi6's workflow-only repair has no
+  accepted hosted result and does not alter this terminal pair status.
+
+Correctness remains accepted separately: Core check `46654460206`, Core
+consumers `46654460207`, and focused App run `46656458358` passed on this exact
+pair. Physical-device performance, production signing and the deferred remote
+wave remain unverified. No installer artifact was downloaded.
+
+## Historical package snapshots
+
+The following material is retained as historical evidence. Its earlier queued,
+in-progress, or 14:17 UTC nonterminal descriptions do not override the
+terminal checkpoint above.
+
+
 
 Core source: 263642506cdba3938164de44be498bff6814dc71.
 Commit: feat(agent-ui): share conversation timeline and cache local sessions.
@@ -238,3 +272,34 @@ The following App commit changes only durable evidence. Its Core pin remains
 cc67ceafc97cf20df07b4868946a5ff875815e8d. Lead will dispatch App installers on
 that final App revision and record the exact run before integration acceptance.
 No main merge, release tag, publication, cleanup or device acceptance is implied.
+
+## Final exact-pair correctness and package gate
+
+App `2c1275c421450fc154d58acea3f146624a2c9810` pins Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+- Core check [46654460206](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460206): **success**, seven of seven jobs.
+- Core consumers [46654460207](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460207): **success**, official and OHOS.
+- Focused App [46656458358](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656458358), job `142674162796`: **success**. Formatting passed with 74 Dart files and zero changes. Import boundary and analysis passed. All 691 tests passed.
+
+Installer run [46656500538](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538) uses that exact App/Core pair.
+
+Attempt 1 ended incomplete. Fifteen required jobs passed. macOS jobs
+`142674492300` and `142674492388` were cancelled without runner acquisition;
+both had no runner name and no execution steps. iOS job `142674492215` booted
+the simulator, ran its plugin integration test for about 20 minutes, then the
+step failed and the enclosing job ended cancelled. This is not a package pass.
+
+Attempt 2 was already submitted as GitHub's failed-job rerun. At the latest
+single API snapshot, 15 jobs had succeeded. iOS job `142692130489` was still in
+progress on a runner. macOS jobs `142692130026` and `142692130340` had ended
+cancelled without runner acquisition. The run endpoint still showed queued at
+that same snapshot. No additional polling or dispatch was done here, so the
+attempt-2 terminal conclusion remains unknown.
+
+Package acceptance is **pending** the required iOS integration and both macOS
+DMG jobs passing on the exact pair. Preserve the failed first-attempt history.
+Do not substitute platforms or infer a result from an in-progress run. All
+artifacts remain on GitHub. No artifact archives were downloaded. Physical
+device latency and production-signing acceptance remain unverified. Remote
+integration remains deferred.

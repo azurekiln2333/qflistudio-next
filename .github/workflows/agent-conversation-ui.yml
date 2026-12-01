@@ -72,6 +72,51 @@ jobs:
           patch-upstream-core: "false"
           ohos-platform-tooling: "false"
 
+      - name: Check installer workflow Bash and Python syntax
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          python3 -m pip install --disable-pip-version-check --no-input 'PyYAML==6.0.2'
+          python3 tool/ci/check_run_blocks.py .github/workflows/app-installers.yml
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          import yaml
+
+          workflow = Path('.github/workflows/app-installers.yml')
+          document = yaml.safe_load(workflow.read_text(encoding='utf-8'))
+          job = document.get('jobs', {}).get('git-ios-integration')
+          if not isinstance(job, dict):
+              raise SystemExit('missing jobs.git-ios-integration')
+          steps = {
+              step.get('name'): step
+              for step in job.get('steps', [])
+              if isinstance(step, dict) and step.get('name')
+          }
+          expected = (
+              'Boot an iPhone simulator',
+              'Collect the Runner system log',
+          )
+          bodies = []
+          for name in expected:
+              step = steps.get(name)
+              if not isinstance(step, dict) or not isinstance(step.get('run'), str):
+                  raise SystemExit(f'missing run block: {name}')
+              matches = re.findall(
+                  r"(?ms)^[^\n]*<<[ \t]*'PY'[^\n]*\n(.*?)(?:^PY[ \t]*$)",
+                  step['run'],
+              )
+              if len(matches) != 1:
+                  raise SystemExit(f'{name}: expected exactly one quoted PY heredoc, found {len(matches)}')
+              bodies.append((name, matches[0]))
+          if len(bodies) != 2:
+              raise SystemExit(f'expected 2 installer PY heredocs, found {len(bodies)}')
+          for name, body in bodies:
+              compile(body, f'{workflow}:git-ios-integration:{name}', 'exec')
+              print(f'compiled {name}')
+          PY
+
       - name: Record immutable source pair
         run: |
           set -euo pipefail

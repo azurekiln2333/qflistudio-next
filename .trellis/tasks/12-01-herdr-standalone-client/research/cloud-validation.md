@@ -1,5 +1,75 @@
 # Local conversation cloud validation candidate
 
+## Current acceptance — terminal attempt 2
+
+**Installer/package acceptance: FAILED/BLOCKED** for App
+`2c1275c421450fc154d58acea3f146624a2c9810` / Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+This terminal checkpoint supersedes the pending/queued statements in the
+historical snapshots below. Source: Pi5's
+[`local-cloud-receipt.json`](local-cloud-receipt.json), observed
+`2026-12-01T14:35:49.2360390Z`, and the lead's run API confirmation.
+The receipt observation time is not the failure completion time.
+
+| Gate on this exact App/Core pair | Terminal result |
+| --- | --- |
+| Core check [46654460206](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460206) | **PASS**, all seven jobs. |
+| Core consumers [46654460207](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460207) | **PASS**, official and OHOS. |
+| Focused App [46656458358](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656458358) | **PASS**, job `142674162796`: 691 tests, analysis, import boundary and formatting (74 files, zero changes). |
+| Installer [46656500538 attempt 2](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538/attempts/2) | **FAILED/BLOCKED**, run `completed/failure` at `2026-12-01T14:30:17Z`; 15 successful jobs were reused, not freshly executed retries. |
+| iOS integration retry `142692130489` | `completed/failure` at `2026-12-01T14:30:16Z`; the integration step timed out after the same post-launch VM Service wait. No deeper application/plugin root cause is established. |
+| macOS arm64 retry `142692130026` / x86_64 retry `142692130340` | Both `completed/cancelled` at `2026-12-01T14:10:35Z`, with empty runner names and zero steps. Hosted acquisition/capacity cancellation, not source/build/signing failure and not a pass. |
+
+The non-required publish job was skipped, not passed. Pi6's workflow-only
+runtime-selection/diagnostic repair is a next-candidate source change with no
+accepted hosted result yet; it does not repair this pair's terminal evidence.
+Physical-device performance, production signing and the deferred remote wave
+remain unverified. Artifacts remain on GitHub; none were downloaded.
+
+## Historical acceptance snapshot — 2026-12-01 14:17 UTC
+
+The pending/nonterminal statements in this subsection describe only that
+historical observation. The terminal checkpoint above is authoritative.
+
+App `2c1275c421450fc154d58acea3f146624a2c9810` pins Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`.
+
+| Gate | Run and source | Result |
+| --- | --- | --- |
+| Core full check | [46654460206](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460206), Core `cc67ceafc97cf20df07b4868946a5ff875815e8d` | **PASS**, seven jobs including main, legacy, canonical, relocated, screenshots and both negative-root cases. |
+| Core consumers | [46654460207](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460207), same Core SHA | **PASS**, official and OHOS jobs. |
+| Focused App regression | [46656458358](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656458358), App `2c1275c421450fc154d58acea3f146624a2c9810`, Core `cc67ceafc97cf20df07b4868946a5ff875815e8d` | **PASS**, job `142674162796`: 74 Dart files, zero formatting changes; neutral import boundary, analysis and all 691 tests pass. |
+| Installer/package attempt 1 | [46656500538 attempt 1](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538/attempts/1), same pair | **INCOMPLETE**: 15 required jobs passed. macOS arm64/x86_64 were cancelled without runner acquisition. iOS integration test failed at its 20-minute timeout; enclosing job concluded cancelled. |
+| Installer/package attempt 2 | [46656500538 attempt 2](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538/attempts/2), same pair | **PENDING at the 2026-12-01 14:17 UTC snapshot**: Pi2 observed iOS in progress and both macOS jobs cancelled. Pi7's direct annotation review confirms both macOS jobs cancelled before runner acquisition, with zero execution steps and hosted capacity annotations. |
+
+Attempt 1 iOS simulator setup and boot passed. The integration step ran about
+20 minutes before timing out. The two macOS jobs had no runner assigned and no
+execution steps. Attempt 2 is a failed-job rerun, not a second workflow
+dispatch. Its run endpoint first reported queued while the job endpoint showed
+iOS in progress. Pi2 later observed the run in progress at 14:10 UTC, with iOS
+still running and both macOS retries cancelled. Pi7's direct API/annotation
+review at 14:17 UTC confirms both macOS retries ended without a runner or any
+execution steps; hosted annotations cite runner acquisition/capacity. This is
+an infrastructure blocker, not a code failure or package success. Pi5's
+14:08:30 UTC receipt is historical, not the current package status. Pi7 owns
+the annotation diagnosis. No additional polling or duplicate dispatch was
+performed here. The installer attempt remains nonterminal because iOS has no
+conclusion yet.
+
+The focused log says all 691 tests passed, formatting produced no changes for
+74 Dart files, and analysis and import-boundary steps passed. Its retained
+GitHub artifact is `15491844889`, SHA-256
+`98a57c688a00bc77e033c52c9fcb37aa9b94a3f5e71f3a656e7c72d40591f8f1`, expiring
+2026-12-15T13:29:02Z. Installer artifacts remain on GitHub; none were
+ downloaded.
+
+**Package acceptance remains pending** until the required iOS integration and
+both macOS DMG jobs pass on the same App/Core revisions. Do not count runner
+cancellations as passes, substitute a different platform, or infer a terminal
+attempt-2 result from an intermediate snapshot. Device latency and production
+signing remain unverified. Remote integration remains deferred.
+
 ## Lead integration evidence, 2026-12-01
 
 This section supersedes the candidate/pending statements in the historical
