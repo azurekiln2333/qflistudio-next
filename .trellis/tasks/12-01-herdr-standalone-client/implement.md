@@ -1,0 +1,87 @@
+# Execution and ownership
+
+## Workspaces
+
+App: E:/MyNewProjects/Temp/agent-conversation-ui-20261201/qflistudio-next
+Core: E:/MyNewProjects/Temp/agent-conversation-ui-20261201/qflistudio-core
+Both branch: feat/agent-conversation-ui
+Lead: Herdr w6D:p1. Eight existing Pi: all gpt-6.1-sol.
+Task: App .trellis/tasks/12-01-herdr-standalone-client/
+
+Workers read AGENTS.md/specs and task docs. Canonical roots are read-only.
+No commits/pushes/pulls/branch changes/worktrees/local validation/extra agents.
+Reply in your pane with changed paths, rationale, blockers and unverified checks.
+Use explicit Herdr IDs for authorized coordination. Do not cross file ownership.
+
+## Current wave: LOCAL FIRST
+
+The user explicitly requires local loading to be optimized before remote work.
+All eight assignments below belong to the local wave. No remote source edits
+in this wave. Remote integration from design.md is wave 2, after local cloud
+checks. Prioritize concrete local bottlenecks and visible local Agent routes.
+
+## Eight assignments
+
+| Pi | Pane | Exclusive write scope |
+| --- | --- | --- |
+| 1 | w6D:p2 | Core lib/agent_ui/models/**, controllers/**, agent_ui.dart, README.md: frozen event API, identity, bounded paging/merge controller. |
+| 2 | w6D:p9 | Core lib/agent_ui/widgets/**: shared lazy timeline, collapsible rich rows, scroll/expansion/live rendering. |
+| 3 | w6D:p4 | Core lib/harness/local/**, lib/harness/harness_host.dart: rich local readers, bounded/incremental loading, optional conversationEvent. |
+| 4 | w6D:p8 | Core lib/chat/**, lib/vibe_coding/**: built-in adapter and shared rows, preserve actions/attachments/approvals; trace store hot paths, request extra ownership before editing. |
+| 5 | w6D:p3 | Core lib/session/**: built-in session storage/read/paging performance. Audit actual open path, avoid whole-history work and repeated decoding, preserve persistence and oversized-record correctness. Coordinate runtime with Pi 4. |
+| 6 | w6D:p7 | Core lib/agent_ui/workspace/**, lib/harness/herdr/**: LOCAL Herdr workspace UI, authoritative order, exact session identity, real operations. Remove existing remote model coupling via local neutral contract if necessary. No remote_control edits. |
+| 7 | w6D:p6 | Core lib/harness/ui/**, lib/shell/**: shared LOCAL harness conversation timeline, independent PC/tablet entry, retained session loading and local UI performance. Coordinate Herdr source with Pi 6. No remote edits. |
+| 8 | w6D:pA | Core test/agent_ui/**, test/harness/**, test/session/** and focused existing chat/session test files; App .github/workflows/agent-conversation-ui.yml and task research/cloud-validation.md: LOCAL performance/correctness regression tests and hosted workflow. No execution or cloud dispatch locally. |
+
+Lead owns policies/planning/top-level integration/CORE_REF/Git/cloud dispatch.
+All workers may read source. Publish shared contracts early. Request ownership
+changes from lead before modifying another worker's files.
+
+Candidate test ownership update, 2026-12-01:
+
+- Pi 1 exclusively owns test/agent_ui/agent_conversation_controller_test.dart.
+- Pi 2 exclusively owns test/agent_ui/agent_conversation_widgets_test.dart.
+- Pi 4 exclusively owns test/agent_ui/local_facade_regression_test.dart.
+- Pi 5 exclusively owns test/agent_ui/local_store_tail_regression_test.dart.
+- Pi 8 owns the remaining local harness/workspace regressions and cloud evidence.
+  The four paths above are excluded from its write scope.
+- Lead owns .github/workflows/agent-conversation-ui.yml after the connection
+  recovery checkpoint. Pi 8 must not edit it.
+- Pi 4 additionally owns local/codex_log_reader.dart,
+  local/claude_code_log_reader.dart and local/pi_log_reader.dart. These three
+  files are excluded from Pi 3's write scope. Pi 3 retains shared reader I/O,
+  follower, log_reader_factory.dart and harness_host.dart.
+- Pi 7 takes local/exact_local_transcript.dart and local/local_harness_host.dart
+  from Pi 3, plus exclusive test/agent_ui/local_session_view_regression_test.dart.
+  This splits the remaining I/O engine from view lease ownership.
+- No additional agents are used.
+
+## Sequence and gates
+
+1. Freeze docs, preserve rules in both temporary roots, verify eight models.
+2. Immediately dispatch all assignments. Prioritize session-loading performance.
+3. Review concrete source evidence, interfaces, identity/cursor isolation, lazy
+   rendering, preserved actions, real operations and phone compatibility.
+4. Commit/push Core candidate to GitHub. Pin App to its exact SHA, commit/push.
+5. Dispatch existing/focused GitHub-hosted checks. Read jobs/logs remotely only.
+6. Repair failures through source edits/new commits. Never run local validation.
+7. Record revisions/run IDs/job conclusions and device/signing limitations.
+   Integrate only after required cloud gates pass.
+
+## Cloud regression matrix
+
+- Controller: A-B-A races, failed/retried opens, stable-ID replay, bounded pages.
+- Widgets: collapse/expand, hidden details not built, expansion on update,
+  session reset, prepend anchor, bottom following, touch/keyboard.
+- Built-in: edit/resend/raw attachments, pending approvals, live streaming.
+- Readers: malformed/oversized/partial JSONL, rotation, bounded initial read,
+  append updates, Pi branch identity, tool pairing, recorded reasoning.
+- Remote wave 2, deferred: exact binding, scoped cursors, stale responses, shared subscriptions,
+  authenticated access, unsupported capabilities, bounded request processing.
+- Herdr: authoritative order; exact targets for split/resize/move/swap/zoom;
+  failures cannot mutate unrelated panes.
+- Entry: independent PC/tablet Agent route and unchanged phone ownership.
+- Dependency guard: agent_ui has no remote_control/harness/vibe/editor imports.
+
+All formatting/analyzers/builds/tests run only in GitHub Actions. Do not treat
+source inspection as test execution or claim a stale green run validates changes.

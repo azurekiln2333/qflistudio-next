@@ -61,6 +61,11 @@ It overrides older task notes, specs, skills and examples that suggest local val
 - Treat GitHub `main` as the integration source. Audit branch/worktree changes before merging or cleaning.
 - Coordinate with other product owners through herdr. Do not delete shared WSL distributions or sibling worktrees.
 
+## Temporary worktree location
+
+- Create temporary Git worktrees only under `E:/MyNewProjects/Temp/`.
+- Apply the cloud-only execution policy to every temporary worktree and delegated agent.
+
 Canonical migrated checkout: `E:/MyNewProjects/QFLIProjects/qflistudio-next`.
 Canonical core sibling: `../qflistudio-core`; Dart package name remains `qfli_studio_core`.
 Migration evidence: `.trellis/tasks/11-26-github-main-migration/`.

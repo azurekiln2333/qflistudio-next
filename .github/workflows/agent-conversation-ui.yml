@@ -1,0 +1,158 @@
+name: Agent conversation UI
+
+on:
+  push:
+    branches: ["feat/agent-conversation-ui"]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-conversation-ui.yml"
+      - ".github/actions/app-setup/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-conversation-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CORE_REF: 263642506cdba3938164de44be498bff6814dc71
+  CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
+  JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
+  FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
+  FLUTTER_OHOS_REVISION: adaf911c35c9136a7d18fc424d714c9ec7724e60
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qflistudio
+
+jobs:
+  local-conversations:
+    name: Local conversation regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require GitHub-hosted execution
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -n "$GITHUB_RUN_ID"
+          test -n "$GITHUB_SHA"
+
+      - name: Check out exact App source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out Java fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-java
+          ref: ${{ env.JAVA_REF }}
+          path: qfli_java
+          persist-credentials: false
+
+      - name: Set up pinned OHOS Flutter and Core
+        id: setup
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_OHOS_TAG }}
+          flutter-commit: ${{ env.FLUTTER_OHOS_REVISION }}
+          flutter-mode: ohos
+          core-ref: ${{ env.CORE_REF }}
+          cache-scope: agent-conversation-ui
+          patch-upstream-core: "false"
+          ohos-platform-tooling: "false"
+
+      - name: Record immutable source pair
+        run: |
+          set -euo pipefail
+          [[ "$CORE_REF" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C ../qflistudio-core rev-parse HEAD)" = "$CORE_REF"
+          test "$(git -C ../qfli_java rev-parse HEAD)" = "$JAVA_REF"
+          printf 'app_sha=%s\ncore_sha=%s\njava_sha=%s\nrun_id=%s\n' \
+            "$GITHUB_SHA" "$CORE_REF" "$JAVA_REF" "$GITHUB_RUN_ID" \
+            | tee "$RUNNER_TEMP/agent-ui-revisions.log"
+          cat "$RUNNER_TEMP/agent-ui-revisions.log" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted correctness checks do not establish physical-device latency or production signing.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve Core packages
+        id: packages
+        working-directory: qflistudio-core
+        run: flutter pub get
+
+      - name: Check all Dart formatting changed by this task
+        working-directory: qflistudio-core
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$CORE_BASE"
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$CORE_BASE" HEAD -- '*.dart')
+          test "${#files[@]}" -gt 0
+          dart format "${files[@]}"
+          git diff --binary -- "${files[@]}" | tee "$RUNNER_TEMP/agent-ui-format.patch"
+          test ! -s "$RUNNER_TEMP/agent-ui-format.patch"
+
+      - name: Check reusable UI import boundary
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('lib/agent_ui').resolve()
+          violations = []
+          for source in root.rglob('*.dart'):
+              for uri in re.findall(r"(?:import|export)\s+['\"]([^'\"]+)['\"]", source.read_text(encoding='utf-8')):
+                  if uri.startswith(('dart:', 'package:flutter/')):
+                      continue
+                  if uri.startswith('package:qfli_studio_core/agent_ui/'):
+                      continue
+                  if ':' not in uri and (source.parent / uri).resolve().is_relative_to(root):
+                      continue
+                  violations.append(f'{source.relative_to(root)}: {uri}')
+          if violations:
+              raise SystemExit('\n'.join(violations))
+          print('Agent UI imports are provider-neutral.')
+          PY
+
+      - name: Analyze Core
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/agent-ui-analyze.log"
+
+      - name: Run local Agent regression suites
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        env:
+          QFLI_STUDIO_APP_ROOT: ${{ github.workspace }}/qflistudio
+          QFLI_STUDIO_JAVA_ROOT: ${{ github.workspace }}/qfli_java
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter expanded \
+            test/agent_ui test/harness \
+            test/harness_herdr_*_test.dart \
+            test/chat_transcript_test.dart test/chat_transcript_position_test.dart \
+            test/agent_session_test.dart test/agent_session_compaction_test.dart \
+            test/vibe_agent_facade_test.dart \
+            test/workbench_session_view_test.dart test/workbench_agent_pane_test.dart \
+            2>&1 | tee "$RUNNER_TEMP/agent-ui-test.log"
+
+      - name: Retain verification logs on GitHub
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: agent-ui-verification-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/agent-ui-*.log
+            ${{ runner.temp }}/agent-ui-format.patch
+          if-no-files-found: ignore
+          retention-days: 14
