@@ -29,6 +29,8 @@
 - 本机不跑构建、测试、分析和依赖安装。全部在 GitHub Actions 跑。gh 已登录，直接读 run 状态和日志。
 - 每次推送后修到 CI 全绿再汇报。
 - 仓库不放签名密钥。正式签名由私有仓 `qflistudio-release` 统一完成。仓库 CI 只产出未签名或 debug 签名的包。
+- 只保留 `main` 一个分支。分支合入 main 后，立刻删除本地分支、远端分支和对应的 worktree。
+- CI 状态用 gh 读：`gh run list --branch main`。main 最新提交的全部工作流都要是 success。
 - 在 Git Bash 里用 herdr 发 `/new`、`/model`、`/thinking` 这类斜杠命令时，先设 `MSYS_NO_PATHCONV=1`，或改用 PowerShell。否则 Git Bash 会把 `/new` 改写成 `D:/ProgramFiles/Git/new`。
 ```
 
@@ -59,6 +61,23 @@
 ### 1.4 CI 修到全绿
 
 每次推送后用 gh 跟踪。失败就读 `gh run view <id> --log-failed`，修掉，再推。
+
+### 1.5 分支收尾：只剩 main，CI 全绿
+
+1. 列出全部分支、worktree 和打开的 PR：`git fetch --prune`、`git branch -a`、`git worktree list`、`gh pr list`。
+2. 对每个非 main 分支检查是否已合入 main。
+   - 普通合并：`git merge-base --is-ancestor <分支> origin/main`。
+   - squash 或 cherry-pick 合并：`git cherry origin/main <分支>`。
+3. 已合入的分支：删除远端分支（`git push origin --delete <分支>`）和本地分支。删除对应的 worktree。在 `E:\MyNewProjects\Temp` 之外的 worktree 只报告路径，不要删除。
+4. 未合入的分支：
+   - 工作还需要：完成它，合入 main，CI 全绿后再删分支。
+   - 工作已过时：打 tag `archive/<分支名>` 推到远端保留提交，再删分支。把 SHA 记进 Trellis。
+5. 打开的 PR：合入或关闭。关闭时写明原因。
+6. 验收：
+   - `git branch -a` 只剩 `main` 和 `origin/main`。
+   - `gh pr list` 为空。
+   - 对 main 最新提交运行 `gh run list --branch main --commit <SHA>`，全部工作流都是 success。
+7. 汇报：删除了哪些分支，打了哪些 archive tag，main 的 SHA，各工作流的 run ID。
 
 ## 2. 应用仓库额外做（next、cpp、dart、go、java、json、lua、note、python、rust、sql、web）
 
