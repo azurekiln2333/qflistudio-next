@@ -176,3 +176,27 @@ tests a 45-second timeout. The focused regression step has an eight-minute cap.
 These diagnostics are not acceptance and must be removed after the hosted
 failure location is established. No production lease change is made in this
 candidate. All local activity was source, text, Git or Herdr coordination.
+
+## Lease cleanup diagnosis
+
+App fff1631b4c5d0ac7b3c95a7523e3bd195090987e pins Core
+d1c53da266207d64434cc7c510e8f87d039be5a1. Focused run 46651595697,
+job 142656955699, finished with 675 passed and two failed. All eleven prior
+fixture failures are resolved in this run. Analysis and import boundary pass;
+formatting still fails. Both failures are the instrumented lease tests, each
+timing out after 45 seconds during final cleanup.
+
+The independent test completed polling, hide/resume, first detach and both
+subscription cancellations. Its last marker is the final second detach at
+13:00:21Z. The lease detach method contains no await and never waits for stream
+close. Source review traced cleanup across an SDK root-zone cancellation
+completion and a fake-zone async detach. Lead moved each final cancel/detach
+sequence into tester.runAsync and removed all diagnostic prints. Poll counts,
+independence and final-output assertions remain unchanged. No production
+reader or lease behavior changed. Core cb392295025c67aafb686b3145a78f4c5d9ea75b
+contains the repair and the runner's formatting patch; hosted proof is pending.
+
+Core d1c53da consumers run 46651448551 passed both jobs. Core check
+46651448332 passed screenshots and both negative root-contract rows before
+the next candidate superseded its still-running complete suites. A cancelled
+or superseded job is not acceptance. No artifacts were downloaded.
