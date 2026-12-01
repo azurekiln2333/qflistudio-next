@@ -76,3 +76,61 @@ formatting diff emitted by focused run 46636845692 and uses a test notifier
 subclass to expose listener presence without protected-member violations.
 No local formatter or validation command was run. The integration remains
 uncommitted while reader owners finish source and branch handling.
+
+App source 63d1c71736e32d5e886aa01d0007f78a7929202d pins that repair.
+- Focused run 46638451194: in progress; formatting, import boundary and
+  analysis passed at the first inspection. Regression step still running.
+- Core check 46638292472: in progress with no failed steps at that inspection.
+- Core consumers 46638292095: in progress.
+
+Subsequent terminal results: focused run 46638451194 succeeded, including
+formatting, analysis, import boundary and regressions. Consumer run 46638292095
+succeeded for both official and OHOS. These are foundation-only results.
+
+Read-only integration review found follower visibility races before owner
+handoff: resume during an old poll must preserve the scheduling lane, and a
+hidden legacy read must not advance its accepted file stamp without delivery.
+Pi 5 owns the repairs and associated regression source. The exact leased
+reader separately preserves its in-flight final batch while hidden.
+
+## Full local integration checkpoint
+
+Core 6cfc76475280c6b38afcd52a67f83c5b54af8afd is committed and pushed.
+Core consumers 46643297558 succeeded. Core check 46643297402 found a missing
+test wrapper in live_log_follower_test.dart, a nullable ownership-key access in
+hub_session_view.dart and one unused import in workbench_local_session_view.dart.
+The positive portability rows failed analysis; screenshots failed compilation.
+The main job was still running when these findings were recorded. Lead repaired
+the source findings without local execution. New exact hosted checks are required.
+
+The earlier foundation Core check 46638292472 ended in failure only in the
+relocated workspace-session regression. Pi 1 is reviewing the stale saved owner
+list; this is not classified as harmless or accepted.
+
+Read-only engine review identified same-size rewrites outside the fixed samples.
+Lead adds same-size stat invalidation for live/history cursors, fresh stat checks,
+and fence checks before the unchanged shortcut. Pi 8 owns matching regressions.
+The bounded reader supports append-only logs; portable stat plus byte sampling
+cannot guarantee detection of an arbitrary rewrite preserving all observed
+metadata and sampled bytes. No whole-log polling or local validation is used.
+
+The integration main job also reported four legacy parser/host expectations
+where recognized Pi session metadata or Claude title summaries preceded real
+messages. Lead restored their metadata-only behavior while retaining unknown
+event preservation. Existing exact role/timestamp/first-message assertions stay.
+Six legacy Herdr tests timed out in open(). Pi 6 traced the completion callback
+returning the same wrapper Future from Map.remove, repaired it with a void block,
+and added concurrent-open and retry coverage. The 15 exact-view cases passed in
+that job; they bypass the legacy opening map. No terminal behavior was weakened.
+
+Pi 1 replaced the workspace regression's fixed wall-clock polling with the
+existing WorkspaceStore.settle completion signal. Both disk and memory owner
+assertions are unchanged. This repairs the synchronization defect; the next
+hosted full-suite results must establish whether it resolves the recorded failure.
+
+Repair Core b82843380865b16b226898f6a8f8a778eb51b68f is pushed with these fixes.
+The App setup, installer and focused workflow pins all use this immutable SHA.
+Both formatting workflows now emit their source diff even if another source
+file fails parsing, while still failing that gate. No local formatter runs.
+The next App push triggers the complete focused integration suite, including
+the newly committed local, Herdr, workspace and standalone session tests.

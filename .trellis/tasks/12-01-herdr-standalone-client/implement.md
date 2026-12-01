@@ -87,6 +87,25 @@ Cloud repair ownership, 2026-12-01:
   of Pi 7. Pi 7 finishes the exact lease and local host; its prior UI stays frozen.
 - Pi 4 owns new test/agent_ui/local_provider_parser_regression_test.dart and
   the small optional super.source constructor plumbing in its three parsers.
+- Lead subsequently owns the small exact-reader discovery guard and its
+  parser regression after Pi 4's source-ready handoff. Bound readers reject
+  discovery before I/O instead of stamping their identity onto neighbor files.
+- Lead takes transcript_log_reader.dart, log_reader_factory.dart and
+  harness_host.dart after interrupting Pi 3's unsaved engine work. Pi 3 freezes
+  those files and becomes a read-only reviewer. Pi 5 retains follower ownership.
+- After the integration snapshot, lead owns the missing follower-test wrapper,
+  hosted nullable-handle/import repairs and cursor-generation repairs. Pi 8
+  reopens only local_harness_regression_test.dart for same-size middle rewrite
+  regressions. All other source ownership remains frozen.
+- Pi 1 reopens only test/main_workspace_sessions_test.dart to replace fixed
+  wall-clock polling after unmount with WorkspaceStore.settle(), preserving
+  both exact persisted and in-memory owner assertions. No editor/store edits.
+- Hosted integration repair: lead owns pi_log_reader.dart and
+  claude_code_log_reader.dart for recognized session-header filtering after
+  Pi 7's relay reached its turn limit without a write. Pi 6
+  reopens herdr_host.dart, herdr_session.dart and harness_herdr_host_test.dart
+  for legacy terminal timeouts. Lead owns hosted workflow formatting-diff
+  preservation even when one source file has a parse error.
 
 ## Sequence and gates
 
