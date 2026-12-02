@@ -482,7 +482,7 @@ async function probeByStart(bundleName: string): Promise<ProbeAnswer> {
     return {
       installed: true,
       available: false,
-      diagnostic: `无法确认 ${bundleName}（${failure.code}）`,
+      diagnostic: `探测 ${bundleName} 失败（错误码 ${failure.code}）`,
     };
   }
   return {
