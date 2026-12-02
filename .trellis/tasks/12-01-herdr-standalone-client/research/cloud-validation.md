@@ -1,6 +1,146 @@
 # Local conversation cloud validation candidate
 
-## Current terminal package checkpoint — run 46679263746
+## Core post-merge PR check update — head cd2a2d32
+
+Lead reports Core PR head `cd2a2d32d031ef664a4d2003cb096fe7cf149c3e` after
+main integration. Both checks were pending at the lead's handoff. At Pi 8's
+subsequent GitHub API read, Core check run
+[46788671094](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46788671094)
+was not terminal: the run endpoint said `queued`, while its `check` and
+canonical interop jobs were `in_progress` and five other jobs were queued.
+Core consumer run
+[46788671089](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46788671089)
+completed success with both official and OHOS jobs successful. Both runs use
+Core head `cd2a2d32d031ef664a4d2003cb096fe7cf149c3e`. The lead reports an
+initial TLS push failure was retried successfully; the transport retry is not
+a CI result. These Core-head checks do not change the exact Core SHA recorded
+for the App installer/focused runs below.
+
+## Latest PR package and focused validation — run 46730667931
+
+**Installer/package workflow: SUCCESS** for PR #1, App head
+`4ad8dd480461607ff6a1c9b2d5ec6395b1441d40`, pinned Core
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`. GitHub run
+[46730667931](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46730667931)
+was a `pull_request` event on `feat/agent-conversation-ui`, attempt 1, created
+`2026-12-01T19:49:20Z`. The terminal run API reports `completed/success`,
+updated `2026-12-01T21:58:07Z`, with 18 successful required jobs and one
+skipped job. Pi 8 read the run/job/log/artifact APIs on 2026-12-02; the lead
+independently read the complete iOS job log. The skipped job is the
+conditional `Publish verified release or preview` job, which only runs for
+versioned release/preview tags. The workflow produced packages and verification
+artifacts; it did not publish a release.
+
+GitHub's PR workflow checked out synthetic merge commit
+`18b9c301ac6573149545ef62545773514331fd7d`, whose parents are base
+`9b727ecb26fdaba4bcca2a5294e620ad3e971588` and PR head
+`4ad8dd480461607ff6a1c9b2d5ec6395b1441d40`. The tested Core checkout was
+`cc67ceafc97cf20df07b4868946a5ff875815e8d`; the iOS integration also pinned
+Flutter `3.50.0` / `ab2912035e160d9cad6306df307576da6128ebdb`, Java fixture
+`60d97c783f29da767fafe503980812101f6aa61f`, and qfli_git plugin
+`697291a27818612ae9dc53d83d4f99fa5887908e`.
+
+All 18 required installer jobs concluded success: hosted-runner guard, App
+OHOS verification, Node companion on Ubuntu and Windows, Java foreground
+receiver, Flutter stable resolution, Core OHOS verification, iOS unsigned IPA,
+Linux x64 and arm64 packages, macOS arm64 and x86_64 DMGs, Windows arm64 and
+x64 installers, Studio Git iOS integration, Android release APKs, Windows
+assistant package, and OHOS unsigned HAP. The release/publish job concluded
+`skipped`, not success.
+
+The iOS integration job
+[142951512142](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46730667931/job/142951512142)
+completed success on an iPhone 16 simulator using iOS 18.5 runtime
+`com.apple.CoreSimulator.SimRuntime.iOS-18-5` (UDID
+`E60E0F56-3267-4D04-A12E-6645AD9F21FC`). Job API timestamps are
+`2026-12-01T20:43:41Z` to `2026-12-01T20:54:58Z`. The following hosted log
+lines establish VM discovery and real flow completion. All times are UTC on
+2026-12-01; URI authentication paths are redacted here and remain in the
+original GitHub job log.
+
+| Log time | Evidence |
+| --- | --- |
+| 20:53:35.6324860Z | `VM Service URL on device: http://127.0.0.1:52435/<redacted-token>/` |
+| 20:53:37.5151310Z | `VM Service uri is available at http://127.0.0.1:52452/<redacted-token>/` |
+| 20:53:37.8659520Z | `[qfli-git-flow] setup: ensureInitialized start` |
+| 20:53:38.0594150Z | `[qfli-git-flow] setup: ensureInitialized done` |
+| 20:53:38.7658210Z | `[qfli-git-flow] stage: clone done` |
+| 20:53:38.9522020Z | `[qfli-git-flow] stage: diverged branch created` |
+| 20:53:38.9641090Z | `[qfli-git-flow] stage: merge done with conflicts` |
+| 20:53:38.9750480Z | `[qfli-git-flow] stage: merge commit done` |
+| 20:53:39.0097480Z | `[qfli-git-flow] stage: push done` |
+| 20:53:39.0225200Z | `[qfli-git-flow] stage: remote verified` |
+| 20:53:41.9403150Z | `00:04 +1: All tests passed!` |
+| 20:53:41.9633690Z | `test package returned with exit code 0` |
+| 20:53:43.1798110Z | `simulator_log_start_workaround=restored` |
+
+The simulator-only Flutter tool workaround was applied before launch and
+restored after the test. This run clears the previously observed VM Service
+wait for this recorded SDK/runtime/tool-correction combination; it is not
+proof that unpatched upstream Flutter or every simulator runtime is fixed.
+The iOS job uploaded diagnostics,
+artifact `15537388528`, `git-ios-integration-46730667931`, 122,231 bytes,
+`sha256:7ed9938a59c30e1ba31122105abbe326a38407c04895d5b2e490e16ec34db60c`,
+expiring `2026-12-15T20:54:05Z`.
+
+Focused App workflow [46730667926](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46730667926)
+was also a `pull_request` event on App head `4ad8dd480461607ff6a1c9b2d5ec6395b1441d40`,
+attempt 1. Its run API reports `completed/success`, updated
+`2026-12-01T20:01:25Z`, with both jobs successful:
+
+- `142940828291` — pinned iOS simulator log-start regression. The workflow
+  analyzed the simulator source with `No issues found!`, passed 53 simulator
+  and ordering tests, restored the pinned source, and proved the ordering test
+  rejects the original unpatched source. That intentional negative-control test
+  emitted a test failure as expected; its enclosing verification step passed.
+- `142940828929` — local conversation regressions. The log recorded App merge
+  SHA `18b9c301ac6573149545ef62545773514331fd7d`, Core SHA
+  `cc67ceafc97cf20df07b4868946a5ff875815e8d`, Java SHA
+  `60d97c783f29da767fafe503980812101f6aa61f`, and run ID `46730667926`.
+  Formatting passed: 74 files, zero changes. The import boundary and Core
+  analysis steps passed; analysis reported 50 info-level lints under the
+  configured no-fatal-infos policy. All 691 regression tests passed. Installer
+  workflow parsing reported 77 Bash run blocks parsed, 3 skipped, 0 failed.
+
+Focused artifact `15534651705`,
+`agent-ui-verification-18b9c301ac6573149545ef62545773514331fd7d`, is 19,247
+bytes with `sha256:de83f38418b5f98212509aa764ff768002350f4eaa3ce6b12e28adcf80c7ec7a`;
+GitHub lists expiry `2026-12-15T20:01:13Z`.
+
+Installer artifact metadata (GitHub API only; no archive downloads). Digests
+identify the GitHub artifact archives, not individual package-file checksums:
+
+| Artifact ID | Name | Size (bytes) | SHA-256 | Expires UTC |
+| --- | --- | ---: | --- | --- |
+| 15544442040 | `qflistudio-5.0.14-macos-x86_64` | 22989595 | `854545c4c4f7bde2195a4a3423ca72205a310248ef3d7fbd4b7679bb63dfdcba` | 2026-12-15T21:57:28Z |
+| 15538983294 | `qflistudio-5.0.14-ios-arm64` | 18246671 | `0036b51877dba24a70a89fce517d4b62ddc33e0a6118d61946a7849f82da9aab` | 2026-12-15T20:51:19Z |
+| 15537388528 | `git-ios-integration-46730667931` | 122231 | `7ed9938a59c30e1ba31122105abbe326a38407c04895d5b2e490e16ec34db60c` | 2026-12-15T20:54:05Z |
+| 15537345006 | `qfli-remote-assistant-5.0.14-windows-x64` | 186360174 | `400a1cf38c815812608e643d8207737f1cf059ba9edbec097a1f7e050d91563b` | 2026-12-15T20:26:58Z |
+| 15537021600 | `qflistudio-5.0.14-android-armeabi-v7a` | 17722114 | `0c96d5b0e879447ea23cda2dd5831a6ddf3a2144dcfa91ea8415cffbed6eb597` | 2026-12-15T20:31:46Z |
+| 15536836802 | `qflistudio-5.0.14-android-x86_64` | 18123634 | `1e5956ed0d96b5f9e333e45301ef7bcbbd0c51b14075b0fa0db07bc2a2689a33` | 2026-12-15T20:31:44Z |
+| 15536796199 | `verification-windows-assistant` | 2244 | `ae7c72ab3a85b85bb88606c8cdd65e3758b635214a7f05a3292125cf43fedd48` | 2026-12-15T20:27:17Z |
+| 15536672529 | `qflistudio-5.0.14-macos-arm64` | 21812706 | `2f3f36160ee4ec9a29e4ca5eac0cbeb57ffc8bd3a8b0502e3b6a53d59f403b16` | 2026-12-15T20:27:36Z |
+| 15536299601 | `qflistudio-5.0.14-android-arm64-v8a` | 17993014 | `9f93402eea5203ca0229afaa9961aae118ef365ac061694c5176c5f645bf0b32` | 2026-12-15T20:31:48Z |
+| 15536103580 | `qflistudio-5.0.14-windows-x64` | 36801950 | `431658953821521ff9477fec91edda5f04ccfce8a2a107e6a49c4059fa73fe9e` | 2026-12-15T20:30:20Z |
+| 15535792573 | `verification-flutter-core` | 220466 | `6868642d2d38ecf727680c7949a272bb53b5557449f4b4fd5808ccfedc8cfb79` | 2026-12-15T20:21:49Z |
+| 15535790791 | `qflistudio-5.0.14-ohos-arm64` | 20333278 | `cdd2da1d9a95782d3c09838e31fd8c85c392a0eea08c7a284eb533f2d6c647ff` | 2026-12-15T20:09:44Z |
+| 15535776875 | `verification-companion-ubuntu-24.04` | 8035 | `abcb448ea2727f7eee16769a7533352f1e4814bd9aa0b59a925334284e46468e` | 2026-12-15T20:17:05Z |
+| 15535216808 | `qflistudio-5.0.14-windows-arm64` | 35450101 | `014b53765a277ffd59824cdae6e0ebd4b1c1d3c432bd3fdbf29b5e4ebce9a118` | 2026-12-15T20:15:41Z |
+| 15534807701 | `verification-flutter-app` | 2268 | `5ecc229508fcdd91ef817693ef343a249102b18a3bf68a109a4b47ee79a2d37c` | 2026-12-15T20:06:20Z |
+| 15534794804 | `verification-companion-windows-2022` | 7647 | `5d9273426d1d119ac905d089bd37a4da4b5017d91b05d3b8ae5ef4f302db1a66` | 2026-12-15T20:15:13Z |
+| 15534522698 | `qflistudio-5.0.14-linux-arm64` | 32527332 | `41f38903b7e44cc5f45402a05d88a128b1dd5843c08e91ce78a1622df4f3054c` | 2026-12-15T20:15:40Z |
+| 15533706877 | `verification-java-interop` | 801 | `82957081749c98144d69f96a8758e381a29028297d57694f945c554b47ac684f` | 2026-12-15T19:59:59Z |
+| 15533509036 | `qflistudio-5.0.14-linux-x64` | 33245380 | `5a9a96d41d1ab0109dbe245ced71660ff4280cf2cfaea5b6a49b23aaf0f26610` | 2026-12-15T20:12:22Z |
+
+All package artifacts remain on GitHub. No artifact archive was downloaded.
+Build success does not establish production signing: Android uses a CI debug
+key, Windows packages are unsigned, macOS DMGs are ad-hoc signed and not
+notarized, and iOS/OHOS packages require owner signing. Physical-device
+acceptance is not established. This successful run is a different immutable
+App candidate from the failed installer run `46679263746` recorded below; that
+failure remains historical and unchanged.
+
+## Historical terminal package checkpoint — run 46679263746
 
 **Installer/package acceptance: FAILED/BLOCKED** for App
 `de9fba430f529b4e06f74375b5c033a597027a64` / Core
@@ -19,7 +159,7 @@ SHA and has no accepted hosted result in this checkpoint. The successful
 focused run below remains separate from this package failure. Signing,
 physical-device performance and the deferred remote wave remain unverified.
 
-## Current focused validation — terminal PASS
+## Historical focused validation — terminal PASS
 
 App `de9fba430f529b4e06f74375b5c033a597027a64` pins Core
 `cc67ceafc97cf20df07b4868946a5ff875815e8d`. Focused workflow
@@ -53,7 +193,7 @@ This focused PASS is separate from the historical App
 pair remains **FAILED/BLOCKED**; the new focused syntax pass does not change
 that terminal outcome or establish package acceptance.
 
-## Current acceptance — terminal attempt 2
+## Historical acceptance — terminal attempt 2
 
 **Installer/package acceptance: FAILED/BLOCKED** for App
 `2c1275c421450fc154d58acea3f146624a2c9810` / Core
