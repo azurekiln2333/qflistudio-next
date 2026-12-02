@@ -1,0 +1,6 @@
+{"file":".trellis/spec/frontend/interop.md","reason":"Preserve qfli-interop/1 compatibility"}
+{"file":".trellis/spec/frontend/process-lifecycle.md","reason":"Subprocess ownership, deadlines and cleanup"}
+{"file":".trellis/spec/frontend/editor-terminal.md","reason":"Editor and terminal routing"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Native and Dart protocol boundaries"}
+{"file":".trellis/tasks/12-02-cross-app-toolchains/research/android-toolchain-contract.md","reason":"Existing binaries, package identities and runtime constraints"}
+{"file":".trellis/tasks/12-02-cross-app-toolchains/research/ohos-toolchain-contract.md","reason":"Existing receiver and file grant behavior"}
