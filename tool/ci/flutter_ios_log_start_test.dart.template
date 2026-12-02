@@ -154,9 +154,9 @@ void main() {
       fakeAsync((async) {
         platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
         plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-        final _Control control = _Control();
+        final control = _Control();
         final IOSSimulator device = _simulator(control, logger);
-        final package = _fixture(fileSystem);
+        final PrebuiltIOSApp package = _fixture(fileSystem);
         control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
           expect(fileSystem.file(stdoutPath).readAsBytesSync(), isEmpty);
           expect(fileSystem.file(stderrPath).readAsBytesSync(), isEmpty);
@@ -193,9 +193,9 @@ void main() {
       final File stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
         ..createSync(recursive: true)
         ..writeAsStringSync('The Dart VM service is listening on http://127.0.0.1:9/stale=/\n');
-      final _Control control = _Control();
+      final control = _Control();
       final IOSSimulator device = _simulator(control, logger);
-      final package = _fixture(fileSystem);
+      final PrebuiltIOSApp package = _fixture(fileSystem);
       final paths = <String>[];
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         expect(stdoutPath, startsWith('/runner/stdio/launch-'));
@@ -233,9 +233,9 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final _Control control = _Control();
+      final control = _Control();
       final IOSSimulator device = _simulator(control, logger);
-      final package = _fixture(fileSystem);
+      final PrebuiltIOSApp package = _fixture(fileSystem);
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stdoutPath).writeAsStringSync(
           '${'x' * (64 * 1024 - 1)}\n$_currentAnnouncement',
@@ -263,9 +263,9 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final _Control control = _Control();
+      final control = _Control();
       final IOSSimulator device = _simulator(control, logger);
-      final package = _fixture(fileSystem);
+      final PrebuiltIOSApp package = _fixture(fileSystem);
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stderrPath).writeAsStringSync('x' * (64 * 1024 + 1));
       };
@@ -326,9 +326,9 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', 'other.bundle');
-      final _Control control = _Control();
+      final control = _Control();
       final IOSSimulator device = _simulator(control, logger);
-      final package = _fixture(fileSystem);
+      final PrebuiltIOSApp package = _fixture(fileSystem);
       LaunchResult? result;
       device.startApp(
         package,
