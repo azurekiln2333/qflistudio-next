@@ -1,0 +1,3 @@
+{"file":".trellis/spec/frontend/process-lifecycle.md","reason":"External process ownership, cancellation and disposal"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Provider protocol to shared event/store/UI contracts"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/prd.md","reason":"User-authorized interface-only scope and priority"}
