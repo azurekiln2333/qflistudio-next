@@ -1,11 +1,16 @@
-# 契约草案
+# 契约冻结
 
 # Cross-app toolchain contract
 
-Status: incremental draft for root review. This document specifies the selected
-architecture; it is not a freeze announcement. Root owns final review, edits,
-commit, PR, validation and the freeze notification. Cross-app implementation
-must not start on the assumption that this draft is frozen.
+Status: revision 1 frozen on December 2, 2026 after source review. The draft
+contract was committed as 549e5f2c50bba5813a9624a46f361b64bf0d6d93; the
+implementation plan and evidence matrix were committed separately before this
+freeze. The commit containing this heading is the immutable contract receipt.
+Owners may implement their assigned boundaries after receiving that receipt.
+Core's implementation SHA follows its own passing PR and is not a contract SHA.
+Any wire or capability change requires a reviewed amendment and a new freeze
+receipt sent to every owner. All runtime, device and signing gates remain open
+until their exact source revisions pass the hosted acceptance matrix.
 
 ## 1. Scope, owners and non-negotiable boundaries
 
