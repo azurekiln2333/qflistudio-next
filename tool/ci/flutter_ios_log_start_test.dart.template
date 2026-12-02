@@ -177,6 +177,7 @@ void main() {
         expect(processes, hasNoRemainingExpectations,
             reason: 'stdio transport must not start a unified-log subprocess');
         async.elapse(const Duration(milliseconds: 50));
+        async.flushMicrotasks();
         expect(result?.started, isTrue);
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
         device.getLogReader(app: package).dispose();
@@ -216,6 +217,7 @@ void main() {
         async.flushMicrotasks();
         expect(result, isNull);
         async.elapse(const Duration(milliseconds: 50));
+        async.flushMicrotasks();
         expect(result?.started, isTrue);
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
       }
@@ -249,6 +251,7 @@ void main() {
       async.elapse(const Duration(milliseconds: 50));
       expect(result, isNull, reason: 'one tick must read at most 64 KiB per file');
       async.elapse(const Duration(milliseconds: 50));
+      async.flushMicrotasks();
       expect(result?.started, isTrue);
       expect(result?.vmServiceUri, Uri.parse(_currentUri));
       device.getLogReader(app: package).dispose();
@@ -274,6 +277,7 @@ void main() {
       ).then((value) { result = value; });
       async.flushMicrotasks();
       async.elapse(const Duration(milliseconds: 100));
+      async.flushMicrotasks();
       expect(result?.started, isFalse);
       expect(logger.errorText, contains('Launch stdio line exceeded 64 KiB'));
       device.getLogReader(app: package).dispose();

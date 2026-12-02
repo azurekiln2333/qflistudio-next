@@ -101,7 +101,10 @@ def patched_source(original):
         await _simControl.launch(id, bundleIdentifier, launchArguments);
       } else {
         if (bundleIdentifier != 'com.example.qfliGitExample') {
-          throwToolExit('Simulator stdio capture requires the exact plugin fixture bundle');
+          globals.printError('Simulator stdio capture requires the exact plugin fixture bundle');
+          await vmServiceDiscovery?.cancel();
+          qfliStdioReader?.dispose();
+          return LaunchResult.failed();
         }
         await _simControl.launchWithStdio(
           id,
