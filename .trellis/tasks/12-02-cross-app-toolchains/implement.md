@@ -109,10 +109,36 @@ S8 等全部 PR 全绿并合入 `main`。
 5. **接收端框架**。放 `qflistudio-core/interop/ohos/`。
    负责 `seq` 分配、终态唯一、终帧不越过在途输出、路径/数量/摘要校验、
    generation 与 busy 表、取消状态、回调封装。各语言仓引入同一份源码，生成 provenance SHA 文件。
+   冷启动与暖启动都先认证。
+   认证后再进入就绪队列。
+   每个接收端实例最多排队一项。
+   队列只接收已认证请求。
+   队列等待计入原 deadline。
+   不另开计时。
+   队列满或运行时忙时返回关联的 busy 结果。
+   就绪后重查 generation 与 deadline。
+   只取出仍有效的请求。
+   排队期间取消或超时后，禁止启动运行时。
 6. **Wire 增量**。保持 `qfli-interop/1`、现有通道名与旧字段类型。
    新增可选字段 `extensionRevision="1"`、`purpose=capabilities|execute|cancel`、
-   `capabilitiesJson`、`artifactDescriptorsJson`、`artifactGrantJson`。
+   `capabilitiesJson`、`capabilitiesDigest`、`artifactDescriptorsJson`、`artifactGrantJson`。
+   `generation` 类型为 Want 安全整数，范围 1..9007199254740991。
+   `receiverVersion` 是 versionCode 的十进制字符串。
+   `capabilitiesDigest` 是规范 `capabilitiesJson` 的 SHA-256。
+   `reason` 词表含 `busy`。
    `languages` 仍是 `string[]`。终态加 `resultJson`（规范 JSON 字符串），`exitCode` 参数保留给旧解码器，两者必须一致。
+   revision 1 必填原生 Want 布尔值 `stdinPresent`。
+   缺失、错误类型及字符串布尔值都拒绝。
+   capabilities/cancel 的 flag 设为 false。
+   旧 `stdin` 保持空串。
+   execute 必须显式提供布尔值。
+   输入长度不决定该值。
+   false 要求空串。
+   true 允许显式空输入。
+   按动作声明的 stdin 策略选输入。
+   未声明策略时不设默认值。
+   legacy probe 不加该字段。
+   旧 Java 路径保持原义。
    字段表以 `design.md` §11.3 为准，本文件不复制枚举。
 7. **认证**。调用方身份只取系统注入的 Want 字段 `ohos.aafwk.param.callerBundleName`、
    `ohos.aafwk.param.callerToken`、`ohos.aafwk.param.callerUid`，规则见 `design.md` §11.1。
@@ -123,32 +149,75 @@ S8 等全部 PR 全绿并合入 `main`。
    不用 `IPCSkeleton.getCallingUid()` 当调用方身份，不用特权 UID 反查，不用 `startAbilityAsCaller`。
    `sessionToken` 由 Studio 用 CSPRNG 生成，恰好 32 字节，编码为 64 个小写十六进制字符。
    它来自 Studio，不是 Want 的 `callerToken`，两者不得互相复制或比对。
-   `sessionId` 是独立的根会话代号，语法按 `design.md` §11.3 表。
-   `onCreate` 与 `onNewWant` 都在替换 pending Want、复制 URI、变动 busy 状态、执行取消之前完成认证。
+   revision 1 的 `sessionId` 来自恰好 16 字节 CSPRNG。
+   编码为 32 个小写十六进制字符，匹配 `^[0-9a-f]{32}$`。
+   legacy sessionId 语法不变。
+   `onCreate` 与 `onNewWant` 都先认证，再改会话状态。
+   系统调用方身份缺失或不可信时静默拒绝，不发回调。
+   回调只发给固定 Studio 目标和 action。
+   身份与会话绑定可信后，才回传关联错误。
+   无效暖启动不替换合法 Want。
+   无效暖启动不改授权或 stop handle。
 8. **协商顺序**。先 legacy payload-free `analyze`。
    再 `action=analyze`、`purpose=capabilities`、空 payload、revision 1。
    再 `purpose=execute`。未协商收到新 action 枚举即拒。
 9. **OHOS 截止与取消**。前台 deadline 从 URI 复制前开始，等于请求 timeout 加 3 秒回调宽限，见 §11.2。
-   超时发取消，保留租约到真实清理，报 `timeout`。
+   超时后发送取消。
+   清理确认前保留租约。
+   结果报告 `timeout`。
    取消是控制请求，不新增 action 枚举。字段见 `design.md` §11.3。
-   `confirmedStop=true` 只在运行时、URI 授权、会话资源都停止后出现。
+   先清理运行时、输入 ZIP 授权和执行资源。
+   完成清理后确认停止。
+   `confirmedStop=true` 只在真实清理完成后出现。
+   排队取消时阻止后续启动。
+   再清理本会话资源。
+   迟到终帧只结清原会话。
+   不完成新 UI 会话。
+   产物授权独立到期，不延迟停止确认。
    无接收端终帧时结论是 `cancelRequested` 与 `confirmedStop=false`，不是 `stopped`。
 10. **D2 落地**。generation/busy 表是取消会话状态的唯一权威来源。
     现有 `cancelledSessions` 集合（`StudioInterop.ets:65`，读写位于 `:261`、`:267`）并入该表，
     不保留第二份取消集合，也不删除取消语义。
 11. **Dart 调用层**。接受完整规范化文档，只投影 `platforms.<当前平台>`。
     未知 wire 动作显示时忽略，执行时拒绝。
+    异步派发前登记 session、generation 和 deadline。
+    等待 Dart 监听器前先登记会话。
+    此举保留同步回调。
+    每会话只暂存一份已认证终态。
+    监听器就绪后只投递一次。
+    信箱等待计入原 deadline。
+    不积累无界回调。
+    超时后的终帧只结清原资源。
+    终帧不完成新 UI 会话。
     Android 侧会话 deadline 从资源准备前开始，精确口径见 §6.1，与 OHOS 前台 deadline 分开计时。
     超时发取消、有限等待，报 124。
 12. **OHOS 传输与产物授权**。按 `design.md` §12 执行。
     请求上限不变：256 KiB 解码普通文件、64 个文件、240 字符相对路径、4 KiB UTF-8 `stdin`、
     timeout 1000..120000 ms。超限拒绝，不截断。
     保留 `files`/`filesDigest` 序列化校验，并加上 ZIP 清单校验。
+    每个 session/generation 独占一个 ZIP 路径。
+    并发会话与 probe 不共享或覆盖 ZIP。
+    `zipPath` 只留本地通道。Want 用实际 URI 与读授权。
+    复制、授权与执行所有权结清后，清理本会话 ZIP。
     编译、格式化、查询的字节走独立只读 URI 授权，不进 Want 文本帧。
     `artifactGrantJson` 字段为 `{schema:1,uri,size,sha256,files}`，`files` 用 §7 的类型描述符。
     上限 32 MiB 解码输出、64 个普通文件，逐文件 SHA-256 与总量都校验。
-    Studio 先复制到自有 staging 再校验。接收端保留到自己确认导入/释放或有限租约到期，
-    之后撤销授权并只删自己会话内的数据。
+    Studio 先复制到自有 staging 再校验。
+    授权从创建起固定保留 900000 ms，即 15 分钟。
+    接收端用单调时钟计时。
+    不增加 renew/release 请求。
+    Studio 在到期前完成复制与校验。
+    导入未完成或授权已到期时，返回交付不可用。
+    到期时撤销授权。
+    只清理该授权持有的数据。
+    持久化原期限。进程重启不得重置或延长期限。
+    同一单调时钟周期可恢复原 deadline。
+    原期限无法安全恢复时，按已到期处理。
+    重启后先清扫过期授权。
+    清扫后才提供或重发授权。
+    正常运行时有界定时清扫。
+    清理操作保持幂等。
+    产物保留不占执行/包租约，不延长预览或会话。
     旧 `artifacts:["name"]` 不承诺字节交付。取不到授权产物就报交付不可用，不报编译成功。
 
 验收：
@@ -201,6 +270,10 @@ S8 等全部 PR 全绿并合入 `main`。
    收尸、排空 stdout/stderr、关 fd，发出确认清理，最多再等 3 秒。
    无确认即 `confirmedStop=false`，不报干净停止。
    取消发生在准备阶段则禁止后续 spawn。迟到的 ProcessBuilder 结果必须先登记再立即终止并排空，不得挂到新会话。
+   派发前登记 session、generation 和 deadline。
+   登记后再开始异步准备。
+   准备完成后再等待引擎回调。
+   超时或取消只在进程树退出、输出排空、输入关闭和 fd 清理后确认。
    自然结束也要先 reap 后代再完成。返回 `{exitCode,confirmedStop,reason}`。
    用户取消 130，超时 124。
 6. **请求与事件**。目标 argv 固定为
@@ -208,6 +281,17 @@ S8 等全部 PR 全绿并合入 `main`。
    请求是单个 UTF-8 JSON 对象，≤64 KiB，mode 0600，位于随机会话目录。
    字段名与约束见 `design.md` §6.1：`protocol`、`sessionId`、`action`、`language`、
    `projectRoot`、`entry`、`outputDir`、`assetsRoot`、`timeoutMs`、`argv`、`lease`、`options`。
+   revision 1 还要求 `stdinPresent` JSON boolean。sessionId 恰为 32 位小写十六进制。
+   布尔值不按输入长度推断。
+   true 可表示空输入。
+   false 要求零请求字节。
+   按已声明的动作策略选输入。
+   未声明时不推断缺省策略。
+   关联可信后先发完整 lease 的 `accepted`。
+   再处理语义错误。
+   请求文件、信封或租约无法解析时，不发 JSONL。
+   关联失败时 stderr 只写固定诊断。
+   进程退出码为 2。
    stdin 是有限原始字节，写完关闭管道。v1 没有交互式 REPL 或 TTY 契约。
    事件是 UTF-8 JSON Lines。`seq` 从 1 起严格 +1。唯一终态。
    事件种类与字段见 `design.md` §6.3。未知事件种类拒绝。
@@ -224,7 +308,9 @@ S8 等全部 PR 全绿并合入 `main`。
    监听 `127.0.0.1` 端口 0，记录实际绑定端口。每会话生成 32 字节随机 token。
    只服务 token 前缀路由，不把 token 写日志。
    公开 startURL 是 `http://127.0.0.1:<实际端口>/<token>/...`。
-   `preview-ready.preview` 固定为 `{presentation:"caller",upstreamHost:"127.0.0.1",upstreamPort:<1..65535>}`。
+   `preview-ready.preview` 按 design §10 校验实际端口、会话 URL 和健康检查结果。
+   Note 驱动先交付 `html-document`。Next 校验后用直连桥展示。
+   云端用未保存的 Markdown 和嵌套图片验证转换、资源访问和关闭后的 URL 失效。
    端口竞争最多重试 3 次，失败即失败。不报保留但未绑定的端口。
    取消、终态、驱动死亡、页面或应用销毁时关监听器、watcher、WebSocket、HTTP 客户端，
    停 Nginx 树，撤销 token，释放租约。会话结束后旧 URL 必须失败。
@@ -233,6 +319,22 @@ S8 等全部 PR 全绿并合入 `main`。
    `languages` 回填真实协商结果（现为 `:430` 写空数组）。回调先校验系统注入的接收端 bundle、UID、token，
    再校验会话、generation、`sessionToken`、`receiverVersion` 与 `seq`。
    首次有效回调绑定接收端身份，后续不匹配即丢弃。
+    系统身份或 session 未绑定时静默拒绝。
+    只向固定 Studio 目标/action 回调。
+    异步启动前登记 session、generation 与原 deadline。
+    readiness 队列只收已认证请求。
+    每个接收端最多排队一项。
+    队列等待计入原 deadline。
+    队列满时返回关联 busy。
+    不替换待处理项。
+    ready 后重查 generation 与 deadline。
+    有效请求只派发一次。
+    取消或超时项不得启动。
+    Dart listener 未 ready 时暂存终态。
+    每会话最多暂存一份。
+    listener ready 后投递一次。
+    信箱等待计入原 deadline。
+    不积累无界回调。
    前台 deadline 从 URI 复制前开始，等于请求 timeout 加 3 秒。
    超时报 `timeout` 并请求取消。终帧只在 `design.md` §11.2 规定的情形出现。
 10. **D4 落地**。主应用只按 `design.md` §13.1 的固定 artifact 名与单 APK 路径选取扩展。
@@ -314,6 +416,11 @@ Lua 与 Python 的现有构建需要新工作，不靠改名：
 - Lua 的 `stdinPolicy` 是 `request-preferred-project-input-file-fallback`。
   请求带显式 `stdinPresent`。为真时有限原始字节优先，包括显式空序列。
   为假只读项目根 `input.txt`，缺失即刻 EOF。不读继承的全局 stdin。
+  Android request.json 用 JSON boolean；OHOS Want 用原生 boolean。
+  输入长度不推断 flag。
+  false 要求零请求字节。
+  true 可显式传空序列。
+  未声明 `stdinPolicy` 的动作不套用 Lua 默认策略。
   原始 stdout/stderr 按字节走有界 Unicode 安全事件，不裁剪、不按行切、不归一化 CR/LF、不丢末尾换行。
 - Python 当前 Android 是 Kotlin/JNI 加载 `libqfli_py.so`，OHOS 是 NAPI，没有 CLI `main`。
   新驱动必须是与 JNI 无关的执行文件，复用同一 MicroPython 源码与桥语义，
@@ -335,28 +442,39 @@ Lua 与 Python 的现有构建需要新工作，不靠改名：
 
 ### S6 release：中央签名
 
-- **Owner**：release owner（w82）。工作顺序按 `design.md` §13.2。
-- **文件边界**：`qflistudio-release/apps.json`、签名工作流。
-- **输入**：S5 的 universal APK、`androidToolchain` 条目、provenance。
+- **Owner**：release owner（w82）。工作顺序按 `design.md` §13.2.1。
+- **文件边界**：`qflistudio-release/apps.json`、producer 工作流、Next reusable gate、签名工作流。
+- **输入**：S5 universal APK、`androidToolchain` 条目、candidate provenance、Next gate receipt 与 promotion receipt。
+
+Release handoff source is immutable research from
+`azurekiln2333/qflistudio-release` commit
+`21805d9fdb77d5c4eabfe4e928a6cbb41c768399`, adopted by amendment 1 in
+[the draft](release-gate/next-gate-contract-draft.md),
+[the schema](release-gate/next-gate-records.schema.json),
+[the provenance example](release-gate/next-gate-provenance.example.json),
+[the gate receipt example](release-gate/next-gate-receipt.example.json),
+and [the promotion example](release-gate/next-gate-promotion.example.json).
+The JSON Schema defines the adopted closed record types; all example pins,
+IDs, hashes, signatures, jobs and results are synthetic. Implement against the
+amendment commit. Before eligibility, fix the actual upload/verifier/generator/
+test-catalog pins in reviewed implementation receipts and prove authenticated
+attestation claims plus the complete hosted gate. Schema adoption is not runtime
+acceptance.
 
 执行步骤：
 
-1. 在指定集成分支上定一个不可变 source SHA，在该 SHA 上读 `.github/release-artifacts.json`。
-2. 选出 `head_sha` 等于该 SHA 的成功 run。拒 PR 与 merge-ref run。
-3. 只在该 run 下列 artifact。要求恰好一个未过期的精确名。
-   记录 artifact ID 与 API digest，核对 repo、workflow、run、head branch、head SHA。
-   provenance 的 `runId`、`runAttempt`、`sourceSha` 必须与选中的 attempt 一致。
-   不同 attempt 的旧 artifact 直接失败，不静默复用。
-4. 只在 hosted release runner 下载。做归档与成员安全检查、单文件 glob 与基数检查、
-   `SHA256SUMS` 校验、APK applicationId/版本/ABI/驱动/meta-data/能力一致性检查、全部包装门禁。
-5. 签名前 zipalign，`-P 16`。用主应用当前中央密钥签名。
-   校验签名、signer 集合相等、对齐、最终 APK 身份与载荷清单。
-   签名后重算校验和，记录输入与输出哈希、源 producer run 与签名 run。
-6. 只发布校验通过的扩展 APK 与最终校验和，附 source revision 与签名证据。
-   不替换或删除源 artifact，不把 producer 的 debug 输出当官方签名。
+1. Producer 同一 workflow run/attempt 内由 `toolchain_candidate` 构建并上传 run/attempt 唯一 candidate，直接输出真实 artifact ID/API digest、APK SHA、上传 job ID 与 attempt。
+2. `toolchain_gate` 作为 job-level reusable workflow，固定完整 Next commit；所有 candidate identity 只取 `needs.toolchain_candidate.outputs.*`，不允许 fallback、dispatch 覆写或旧 attempt。Next 通过 `package_checks`、API 29 x86_64/4 KiB 与 API 35+ x86_64/16 KiB probes，生成并上传有签名的 gate receipt 与证据。
+3. Gate 仅给测试副本使用临时共同 debug key：Next、instrumentation 与 candidate APK 使用同一 key；比较 candidate/test payload inventory。保留原始 candidate APK 和 provenance/checksum 字节。该签名只供测试，不作为中央 release 签名证据。
+4. `toolchain_promote` 直接依赖 candidate 与 gate，在当前 attempt 重新核验 job、receipt、attestation、artifact 与 API/member 哈希。只将 candidate 的三个原始成员原样上传到 §13.1 冻结的无后缀 artifact 名，并由本 job 的 `upload_final` 输出 final artifact ID/digest；禁止上传 test-signed APK。
+5. Final artifact 后单独生成并上传 promotion receipt。新 attempt 必须重建 candidate 并完整重跑 gate；已有不可变 final 名冲突时启动新 workflow run，不覆盖、不删除、不跨 attempt 复用。
+6. Release coordinator 只在 hosted runner 按 producer source SHA 读取 catalog/manifest，要求完整 workflow run 及同一 attempt 全部 success，再下载 final artifact 并复核其与 candidate 三个成员逐字节一致、包身份/ABI/签名状态/所有 gate 证据。复核后才 zipalign、用当前中央密钥签名、验证 signer 集合/对齐/载荷并记录官方 signed hash。
+7. 全流程只追加发布证据，不替换来源 artifact。Producer 或临时 test key 的签名都不代表官方签名。
+
+必须按同一个 run ID 与 attempt 绑定 candidate、Next gate、promotion 和 release 验证。Artifact API 不提供认证后的 uploader job/attempt；必须结合签名记录、固定 YAML 的直接 output/needs 映射、attempt-scoped jobs API、实际 artifact ID/digest 与下载成员校验，不得从名字或时间戳推断。Gate 在 caller run 尚未结束时不得宣称 whole run success；release verifier 才要求完整 run 已完成且成功。
 
 验收：`apksigner verify` 通过，`apksigner` 输出的主体证书集合与主应用当前 signer 集合精确相等，
-applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK。覆盖 A28、A34、A36。
+applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK。覆盖 A28、A34、A36；另需验证闭合 schema/canonical bytes、direct output 来源、同 attempt 约束、promotion 原始成员不变、attestation claims 与 rerun/tamper negatives。所有 hosted 结果记录 immutable SHA、run ID、attempt、job conclusions 与 digest；research snapshot 本身不宣称 gate 已通过。
 
 回滚：release 仓 revert。已发布产物按版本号作废，不覆盖。
 
@@ -501,6 +619,7 @@ Android 跨应用动作上线需要三件事同时成立：真实 PIE 驱动、S
 - Lua 结论保留并加强：compile 走无执行 `lua_dump`，v1 只接 Lua。
 - 文本上限与对齐数值分开写：D1 用 Android 64 KiB 文本上限与 OHOS 4 KiB，A28 用 Android 16 KiB 装载对齐。
 - 补 wire 终态说明：`resultJson` 是新增规范 JSON 字符串（`status`/`exitCode`/`confirmedStop`/`reason`/`outputTruncated`），`exitCode` 参数保留给旧解码器，两者必须一致。
+- 明确 `capabilitiesDigest` 名称和标量类型，并把 `busy` 加入原因词表。
 
 ## 8. 证据边界
 

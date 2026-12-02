@@ -191,8 +191,10 @@ Android applicationId 与 product-rollout 2.4 的 OHOS bundleName 末段有 5 �
   OHOS 是 `receiver`（语言接收端拥有预览 UI 与资源）。
 - `engine` 写实际引擎，例如 nginx 或 owner 的渲染器标识。
 
-Android 的 `preview-ready.preview` 只报会话内 `upstreamHost` 与 `upstreamPort`，
-`presentation` 固定 `caller`。OHOS 声明 `presentation=receiver`、`delivery=final`，
+Android 的 `preview-ready.preview` 按 design §10 返回桥地址、实际端口和会话 URL。
+Web 使用 Nginx，Note 使用直连桥。Note 驱动先交付已校验的 `html-document`。
+Note 的产品标识是 `note`，预览请求使用 `markdown`，扩展名为 `.md` 或 `.markdown`。
+Android 的 `presentation` 固定为 `caller`。OHOS 声明 `presentation=receiver`、`delivery=final`，
 终帧只在用户关闭、超时、确认取消或接收端失败后发一次。
 
 ### 4.5 跨应用列目前全空，预研不算支持

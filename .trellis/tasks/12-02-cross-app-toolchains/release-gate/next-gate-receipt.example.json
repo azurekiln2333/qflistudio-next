@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "recordType": "qfli-next-toolchain-gate",
+  "toolchainId": "cpp",
+  "producer": {
+    "repository": "azurekiln2333/qflistudio-cpp",
+    "repositoryId": 1000000001,
+    "repositoryOwnerId": 1000000002,
+    "workflowPath": ".github/workflows/app-installers.yml",
+    "workflowId": 1000000003,
+    "sourceSha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "event": "push",
+    "runId": 50000000001,
+    "runAttempt": 2
+  },
+  "pins": {
+    "contractSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "coreSha": "2222222222222222222222222222222222222222",
+    "nextSha": "3333333333333333333333333333333333333333"
+  },
+  "applicationId": "com.azurekiln.qfli.cpp.toolchain",
+  "version": "1.2.3",
+  "longVersionCode": "10203",
+  "abis": ["arm64-v8a", "x86_64"],
+  "candidate": {
+    "artifact": {
+      "id": 60000000001,
+      "name": "qfli-toolchain-cpp-android-candidate-50000000001-2",
+      "size": 100005000,
+      "sha256": "3030303030303030303030303030303030303030303030303030303030303030"
+    },
+    "provenance": {
+      "path": "toolchain-provenance.json",
+      "size": 2500,
+      "sha256": "4040404040404040404040404040404040404040404040404040404040404040"
+    },
+    "checksums": {
+      "path": "SHA256SUMS",
+      "size": 214,
+      "sha256": "5050505050505050505050505050505050505050505050505050505050505050"
+    },
+    "buildJob": {
+      "jobKey": "toolchain_candidate",
+      "jobId": 70000000001,
+      "jobName": "Toolchain candidate",
+      "conclusion": "success"
+    },
+    "uploadStepId": "upload_candidate"
+  },
+  "candidateApk": {
+    "path": "packages/qfli-toolchain-cpp-1.2.3-android-arm64-x64.apk",
+    "size": 100000000,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "gateWorkflow": {
+    "repository": "azurekiln2333/qflistudio-next",
+    "path": ".github/workflows/android-toolchain-gate.yml",
+    "sha": "3333333333333333333333333333333333333333",
+    "callerJobKey": "toolchain_gate",
+    "callerJobName": "Next toolchain gate"
+  },
+  "checkouts": {
+    "next": {
+      "repository": "azurekiln2333/qflistudio-next",
+      "sha": "3333333333333333333333333333333333333333"
+    },
+    "core": {
+      "repository": "azurekiln2333/qflistudio-core",
+      "sha": "2222222222222222222222222222222222222222"
+    }
+  },
+  "testPlan": {
+    "kind": "generated-per-candidate",
+    "generator": {
+      "repository": "azurekiln2333/qflistudio-next",
+      "sourceSha": "3333333333333333333333333333333333333333",
+      "path": "toolchain/gate/generate-execution-plan.py",
+      "size": 12000,
+      "sha256": "0303030303030303030303030303030303030303030303030303030303030303"
+    },
+    "testCatalog": {
+      "repository": "azurekiln2333/qflistudio-next",
+      "sourceSha": "3333333333333333333333333333333333333333",
+      "path": "toolchain/gate/test-catalog.json",
+      "size": 16000,
+      "sha256": "0404040404040404040404040404040404040404040404040404040404040404"
+    },
+    "executionPlan": {
+      "path": "evidence/execution-plan.json",
+      "size": 4000,
+      "sha256": "6060606060606060606060606060606060606060606060606060606060606060"
+    }
+  },
+  "testPlanSha256": "6060606060606060606060606060606060606060606060606060606060606060",
+  "packageChecks": {
+    "artifact": {
+      "id": 60000000002,
+      "name": "qfli-toolchain-cpp-android-package-50000000001-2",
+      "size": 255050000,
+      "sha256": "0505050505050505050505050505050505050505050505050505050505050505"
+    },
+    "subject": {
+      "path": "evidence/package-checks.json",
+      "size": 15000,
+      "sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+    },
+    "uploadStepId": "upload_package_checks",
+    "job": {
+      "jobKey": "package_checks",
+      "jobId": 70000000002,
+      "jobName": "Next toolchain gate / Package checks",
+      "conclusion": "success"
+    }
+  },
+  "testSigning": {
+    "mode": "ephemeral-common-debug",
+    "currentSignerSha256": ["7070707070707070707070707070707070707070707070707070707070707070"],
+    "nextApk": {
+      "applicationId": "com.azurekiln.qflistudio",
+      "version": "1.2.3",
+      "longVersionCode": "10203",
+      "apk": {
+        "path": "test-apks/next-debug.apk",
+        "size": 150000000,
+        "sha256": "8080808080808080808080808080808080808080808080808080808080808080"
+      },
+      "currentSignerSha256": ["7070707070707070707070707070707070707070707070707070707070707070"]
+    },
+    "extensionApk": {
+      "applicationId": "com.azurekiln.qfli.cpp.toolchain",
+      "version": "1.2.3",
+      "longVersionCode": "10203",
+      "apk": {
+        "path": "test-apks/extension-debug.apk",
+        "size": 100004096,
+        "sha256": "9090909090909090909090909090909090909090909090909090909090909090"
+      },
+      "currentSignerSha256": ["7070707070707070707070707070707070707070707070707070707070707070"]
+    },
+    "instrumentationApk": {
+      "applicationId": "com.azurekiln.qflistudio.test",
+      "version": "1.2.3",
+      "longVersionCode": "10203",
+      "apk": {
+        "path": "test-apks/next-instrumentation.apk",
+        "size": 5000000,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "currentSignerSha256": ["7070707070707070707070707070707070707070707070707070707070707070"]
+    }
+  },
+  "payloadInvariant": {
+    "algorithm": "apk-entry-inventory/1",
+    "candidatePayloadSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "testPayloadSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "manifestSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "capabilitiesSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "candidateInventory": {
+      "path": "evidence/candidate-payload.json",
+      "size": 10000,
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "testInventory": {
+      "path": "evidence/test-payload.json",
+      "size": 10000,
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  },
+  "probes": [
+    {
+      "profile": "api29",
+      "job": {
+        "jobKey": "probe_api29",
+        "jobId": 70000000003,
+        "jobName": "Next toolchain gate / Next UID API 29",
+        "conclusion": "success"
+      },
+      "apiLevel": 29,
+      "abi": "x86_64",
+      "pageSize": 4096,
+      "systemImage": {
+        "package": "system-images;android-29;google_apis;x86_64",
+        "revision": "1",
+        "archiveSha256": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc"
+      },
+      "nextUid": 10123,
+      "extensionUid": 10124,
+      "driverUid": 10123,
+      "extensionNativeLibraryDir": "/data/app/illustrative-cpp-api29/lib/x86_64",
+      "driverExecutable": "/data/app/illustrative-cpp-api29/lib/x86_64/libqfli_toolchain.so",
+      "executedActions": ["compile", "run"],
+      "executedCommands": ["clang", "clang++"],
+      "report": {
+        "artifact": {
+          "id": 60000000003,
+          "name": "qfli-toolchain-cpp-android-probe-api29-50000000001-2",
+          "size": 21000,
+          "sha256": "0606060606060606060606060606060606060606060606060606060606060606"
+        },
+        "subject": {
+          "path": "evidence/api29.json",
+          "size": 20000,
+          "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        },
+        "uploadStepId": "upload_probe_report",
+        "job": {
+          "jobKey": "probe_api29",
+          "jobId": 70000000003,
+          "jobName": "Next toolchain gate / Next UID API 29",
+          "conclusion": "success"
+        }
+      }
+    },
+    {
+      "profile": "x86_64-16k",
+      "job": {
+        "jobKey": "probe_16k",
+        "jobId": 70000000004,
+        "jobName": "Next toolchain gate / Next UID x86_64 16 KiB",
+        "conclusion": "success"
+      },
+      "apiLevel": 35,
+      "abi": "x86_64",
+      "pageSize": 16384,
+      "systemImage": {
+        "package": "system-images;android-35;google_apis_ps16k;x86_64",
+        "revision": "1",
+        "archiveSha256": "dededededededededededededededededededededededededededededededede"
+      },
+      "nextUid": 10123,
+      "extensionUid": 10124,
+      "driverUid": 10123,
+      "extensionNativeLibraryDir": "/data/app/illustrative-cpp-16k/lib/x86_64",
+      "driverExecutable": "/data/app/illustrative-cpp-16k/lib/x86_64/libqfli_toolchain.so",
+      "executedActions": ["compile", "run"],
+      "executedCommands": ["clang", "clang++"],
+      "report": {
+        "artifact": {
+          "id": 60000000004,
+          "name": "qfli-toolchain-cpp-android-probe-x86_64-16k-50000000001-2",
+          "size": 23000,
+          "sha256": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "subject": {
+          "path": "evidence/x86_64-16k.json",
+          "size": 22000,
+          "sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        },
+        "uploadStepId": "upload_probe_report",
+        "job": {
+          "jobKey": "probe_16k",
+          "jobId": 70000000004,
+          "jobName": "Next toolchain gate / Next UID x86_64 16 KiB",
+          "conclusion": "success"
+        }
+      }
+    }
+  ],
+  "evidenceFiles": [
+    {
+      "path": "evidence/api29.json",
+      "size": 20000,
+      "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    },
+    {
+      "path": "evidence/candidate-payload.json",
+      "size": 10000,
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    {
+      "path": "evidence/execution-plan.json",
+      "size": 4000,
+      "sha256": "6060606060606060606060606060606060606060606060606060606060606060"
+    },
+    {
+      "path": "evidence/package-checks.json",
+      "size": 15000,
+      "sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+    },
+    {
+      "path": "evidence/signature-alignment.txt",
+      "size": 8000,
+      "sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    {
+      "path": "evidence/test-payload.json",
+      "size": 10000,
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    {
+      "path": "evidence/x86_64-16k.json",
+      "size": 22000,
+      "sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+    },
+    {
+      "path": "test-apks/extension-debug.apk",
+      "size": 100004096,
+      "sha256": "9090909090909090909090909090909090909090909090909090909090909090"
+    },
+    {
+      "path": "test-apks/next-debug.apk",
+      "size": 150000000,
+      "sha256": "8080808080808080808080808080808080808080808080808080808080808080"
+    },
+    {
+      "path": "test-apks/next-instrumentation.apk",
+      "size": 5000000,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    }
+  ],
+  "writer": {
+    "job": {
+      "jobKey": "receipt",
+      "jobId": 70000000005,
+      "jobName": "Next toolchain gate / Receipt"
+    },
+    "authentication": {
+      "profile": "github-oidc-sigstore-v1",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "sourceRepository": "azurekiln2333/qflistudio-cpp",
+      "sourceRepositoryId": 1000000001,
+      "sourceRepositoryOwnerId": 1000000002,
+      "sourceSha": "1111111111111111111111111111111111111111",
+      "sourceRef": "refs/heads/main",
+      "callerWorkflowPath": ".github/workflows/app-installers.yml",
+      "callerWorkflowSha": "1111111111111111111111111111111111111111",
+      "signerRepository": "azurekiln2333/qflistudio-next",
+      "signerWorkflowPath": ".github/workflows/android-toolchain-gate.yml",
+      "signerWorkflowSha": "3333333333333333333333333333333333333333",
+      "invocationUri": "https://github.com/azurekiln2333/qflistudio-cpp/actions/runs/50000000001/attempts/2",
+      "runnerEnvironment": "github-hosted"
+    }
+  }
+}

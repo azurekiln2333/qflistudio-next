@@ -2,10 +2,12 @@
 
 # Cross-app toolchain contract
 
-Status: revision 1 frozen on December 2, 2026 after source review. The draft
-contract was committed as 549e5f2c50bba5813a9624a46f361b64bf0d6d93; the
-implementation plan and evidence matrix were committed separately before this
-freeze. The commit containing this heading is the immutable contract receipt.
+Status: revision 1, amendment 1 frozen on December 2, 2026 after source review.
+This amendment supersedes the changed boundaries of the original freeze
+`8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c`: request correlation and stdin,
+OHOS authentication/scalars/expiry, Note preview, JSON shared-runtime scope,
+Python assets, and the candidate/gate/promotion records adopted in §13.2.1.
+The commit containing this amendment heading is its immutable contract receipt.
 Owners may implement their assigned boundaries after receiving that receipt.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
 Any wire or capability change requires a reviewed amendment and a new freeze
@@ -96,6 +98,19 @@ assets/qfli-toolchain/capabilities.json
 - Driver and language app use the same pinned runtime source/build inputs and
   same-ABI runtime artifacts. Wrappers may differ, but must not substitute an
   unrelated interpreter/compiler. CI records runtime source identity/digests.
+
+For JSON, this equality applies to the runtime and trusted worker that perform
+the advertised `validate` and `format` operations. The JSON product and the
+extension must package and execute the same standalone worker and same-ABI
+runtime bytes for those operations. JSON may keep its Flutter editor's
+incremental parser for editing; that parser is not the advertised execution
+backend. Hosted parity tests must compare editor and shared-worker semantics,
+including errors, Unicode, limits and formatting. Record exact runtime source,
+build inputs, worker and per-ABI output hashes in both package inventories.
+Sharing Dart source or a Dart version label alone is insufficient. This scope
+clarification approves the shared-backend architecture, not an unreviewed VM
+revision or a separately rebuilt substitute. The JSON owner fixes immutable
+runtime pins and integrates the backend into both products before availability.
 
 ### 2.1 Mandatory foreign-native-directory execution gate
 
@@ -300,10 +315,12 @@ compile action must not execute the source. Existing FFI `qfli_lua_compile` is
 source evidence, not an extension command.
 
 Lua declares `stdinPolicy=request-preferred-project-input-file-fallback`.
-The request carries an explicit `stdinPresent` boolean. When true, the finite
-raw request bytes win, including an explicitly empty byte sequence. When false,
-the driver reads only receiver-owned project-root `input.txt`; a missing file
-means immediate EOF. It never reads inherited/global stdin. The driver forwards
+The request carries an explicit `stdinPresent` boolean. Input length never infers
+this flag. The selected action follows its declared `stdinPolicy`; this contract
+assigns no default when a policy is absent. For Lua, true forwards finite request
+bytes exactly, including an explicitly empty sequence. False requires zero
+request bytes and reads only receiver-owned project-root `input.txt`; a missing
+file means immediate EOF. Lua never reads inherited/global stdin. It forwards
 raw stdout/stderr bytes through bounded UTF-8-safe events without trimming,
 line-splitting, CR/LF normalization or dropping final newlines. A deadline is a
 structured `timeout` outcome with exit code 124; a user cancel is `cancelled`
@@ -399,6 +416,13 @@ proof. The mandatory driver has `kind=pie` in every delivered ABI.
 - Paths are 1..240 UTF-8 bytes with `/` separators, no leading slash/drive,
   NUL, controls, backslash, empty/`.`/`..` component, duplicate destination or
   file/directory prefix conflict. Reject symlink and nonregular sources.
+  Destination collision checks apply independently to each materialized layout:
+  `common` plus `arm64-v8a`, and `common` plus `x86_64`. Mutually exclusive ABI
+  rows may use the same destination (for example `dart-sdk/lib/...`); a common
+  row must never collide with either ABI row. Check file/link destinations
+  together and reject duplicate `(abi,path)` entries and prefix conflicts.
+  Validate both inventories before selecting a device ABI; install only its
+  selected layout. Archive IDs and APK source paths retain unambiguous identity.
 - Reject an extracted ELF header even when the extension calls the entry data.
   Native code belongs to the installed native directory. Bytecode, Kernel,
   MIR/sysroot metadata, headers, link-time stubs and licenses remain data.
@@ -520,7 +544,7 @@ mandatory:
 | Field | Type / validation |
 |---|---|
 | `protocol` | `qfli-toolchain/1` |
-| `sessionId` | 32 lowercase hex random bytes representation, fresh per run |
+| `sessionId` | exactly 32 lowercase hex characters matching `^[0-9a-f]{32}$`, encoded from exactly 16 CSPRNG bytes; fresh per run |
 | `action` | one of section 3.1, advertised by selected Android profile |
 | `language` | member of selected ActionDescriptor languages |
 | `projectRoot` | absolute canonical readable local directory, no NUL, at most 4096 UTF-8 bytes |
@@ -528,13 +552,17 @@ mandatory:
 | `outputDir` | canonical Next-owned mode-0700 session directory, not user-specified |
 | `assetsRoot` | exact verified leased layout root |
 | `timeoutMs` | integer within effective 1000..120000 budget |
+| `stdinPresent` | required JSON boolean; never infer from stdin length |
 | `argv` | finite string array within section 4.2; program args only, not arbitrary driver switches |
 | `lease` | `{packageName,longVersionCode,abi,manifestSha256}` exactly matches pinned snapshot |
 | `options` | absent or validated action-specific object; no arbitrary env/executable paths |
 
-The host supplies finite raw stdin bytes then closes the pipe. No terminal
-control messages share stdin. Empty input means immediate EOF; never leave an
-unowned open pipe. In revision 1 there is no interactive REPL/TTY contract.
+`stdinPresent=true` forwards finite raw bytes exactly, including zero bytes;
+`false` requires zero request bytes. The host closes the pipe in both cases. No
+terminal control message shares program stdin. The adapter follows the selected
+action's declared `stdinPolicy`; no default is inferred when one is absent. An
+empty supplied pipe means immediate EOF. Revision 1 has no interactive REPL/TTY
+contract.
 Project paths from SAF/content URIs must first be materialized into a local
 project-owned directory under the existing external-folder policy; they are
 not cast to filesystem paths. Action input sources and output files must be
@@ -556,6 +584,12 @@ map or inherited compiler/package-manager settings. Required base values:
 Android platform bootstrap variables actually required by the native runtime;
 no inherited `LD_PRELOAD`, arbitrary linker search roots or shell profile.
 The owner adapter adds only documented language variables from pinned assets.
+
+Python's ordinary CLI adapter receives `QFLI_PYFLOW_ASSETS_ROOT` equal to the
+verified leased `assetsRoot`. Its inventoried `stdlib` subdirectory is appended
+to `sys.path` after the project entries. The action driver uses request
+`assetsRoot` directly. Both routes use the same inventoried lease; neither
+inherits an external assets-root override or invents another request field.
 
 Dart requires `DART_SDK` and `QFLI_DART_SDK` equal the leased versioned SDK
 layout root; `TMPDIR` is per-session writable tmp, and `LD_LIBRARY_PATH` uses
@@ -579,14 +613,40 @@ never contains raw compiler/program output. Raw process stderr is reserved for
 driver diagnostics and is independently drained/bounded by Next. Driver captures
 true program stdout/stderr and puts them in the `text` field of events.
 
-Every line has mandatory:
+Every line requires protocol, canonical sessionId, seq and event fields. The
+first event is `accepted` with the complete matching lease. Example values:
 
 ```json
-{"protocol":"qfli-toolchain/1","sessionId":"<32 hex>","seq":1,"event":"accepted"}
+{"protocol":"qfli-toolchain/1","sessionId":"0123456789abcdef0123456789abcdef","seq":1,"event":"accepted","lease":{"packageName":"com.azurekiln.qfli.go.toolchain","longVersionCode":"1","abi":"arm64-v8a","manifestSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}
 ```
 
+The driver validates the Next-owned mode-0600 request, its closed envelope and
+closed lease object before correlation. Next compares the lease with the installed
+package snapshot before launch. The driver needs no extra lease environment/file,
+no self-embedded manifest hash, and no separate source for that snapshot. It
+echoes the exact validated lease in `accepted`. Validate packageName syntax,
+decimal-string longVersionCode, a supported ABI value and 64 lowercase hex
+manifestSha256.
+
+An unreadable or unsafe request file, unparseable envelope, wrong protocol,
+noncanonical sessionId or malformed/missing lease cannot establish trusted
+protocol/session/lease correlation. Emit no stdout or JSONL, write one fixed UTF-8
+diagnostic to raw stderr (at most 4096 bytes including LF), exit 2, and cause no
+action side effect. The diagnostic contains no caller-controlled values. Next maps
+this rejection through the launcher/session-generation handle registered before
+dispatch.
+
+Once the owned request envelope and closed lease are trusted, emit `accepted`
+before operation side effects. Semantic validation of action, language, paths,
+options and other request fields follows correlation. Any failure, including
+`bad_request`, `unsupported_action` or `unsupported_language`, uses a correlated
+structured `error`; do not execute until full validation completes. `accepted`
+confirms correlation; it does not authorize work or prove every field valid.
+Admitted JSONL runs require exactly one terminal. Uncorrelatable pre-accept
+rejection is the explicit no-JSONL exception; invent no event or sessionId.
+
 `seq` starts at 1 and increases by exactly one; no gap, duplicate, reuse or
-post-terminal event is accepted. Exactly one terminal is required. Event kinds:
+post-terminal event is accepted. Event kinds:
 
 | `event` | Additional fields / meaning |
 |---|---|
@@ -824,9 +884,63 @@ until explicit close/timeout/cancel/failure. On terminal cleanup Next closes
 its bridge, listeners, watchers, WebSockets and HTTP clients; supervisor stops
 the Nginx tree; Next revokes both tokens and releases leases. A stale URL fails.
 
-Note preview uses its owner-proven renderer and the same owned-document lifetime;
-it must not claim an unimplemented native Markdown renderer. Missing extension
-or unsupported renderer produces an installation/capability result.
+#### Note Markdown preview
+
+The catalog key and capability root `language` are `note`. The sorted root
+`languages` is `["markdown","note"]`. Each supported platform has one `preview`
+descriptor with `languages:["markdown"]`, `mode:"document-preview"`,
+`inputs:["source"]`, `acceptedExtensions:[".md",".markdown"]`, `stdinPolicy:"none"`
+and `commands:[]`. The request `language` is `markdown`. The Android descriptor
+has `outputs:["html-document"]`. The OHOS descriptor has `outputs:[]` because
+the receiver shows the document on its own screen. Each platform advertises
+the descriptor only after its actual renderer passes its platform gate.
+
+Next captures the current editor text once, including unsaved and empty text,
+as UTF-8 at the validated project-relative `entry` in a fresh session staging
+tree. For a saved file with no open buffer it copies the selected file. A new
+untitled document needs a valid logical `.md` or `.markdown` entry before
+dispatch. Preserve its relative directory layout. For each relative resource
+the document references, resolve against the entry's parent and copy only
+user-authorized regular files inside the selected project. In-memory buffers
+take precedence for selected open text resources. Reject escapes and symlinks
+before reading. An unavailable image gets the renderer's missing-image
+placeholder. The OHOS ZIP carries the same staged bytes, paths and digest
+inventory within §12 bounds. A transfer over the limit fails before launch.
+The renderer's document base is `dirname(stagedRoot/entry)`. The extension
+runtime's `assetsRoot` still identifies its separately verified runtime data.
+
+Use the exporter's title rule: a nonblank frontmatter title wins, otherwise use
+the final entry basename without its extension. Revision 1 uses `dark=false`.
+These are derived rendering inputs. Source references must not grant access
+to any original path, absolute `file:` URI, network share or remote origin.
+Keep safe fragment links and bounded raster data images. Map admitted raster
+resources to the session's token-protected route by canonical staged path.
+Show a placeholder for disallowed or missing targets. Generated HTML must
+preserve Note's offline sanitizer, heading/anchor behavior and resource policy.
+Before display, Next also enforces a script-free document and session-only
+resource loading. Source evidence is Note `lib/markdown/md_export.dart:73` and
+`lib/markdown/md_resource_policy.dart:223`. Its existing exporter can produce
+`file:` image URLs. The adapter must translate admitted references or emit
+safe relative references before the document reaches the caller.
+
+Android uses exactly the §10 options above with `frontMode:"none"`. Next owns
+the tokenized loopback bridge and starts its health route before launching the
+driver. The Note driver emits exactly one §7 `artifact` before `preview-ready`:
+`id:"document"`, `type:"html-document"`, `path:"preview/index.html"`, `abi:"none"`,
+`runMode:"none"`, actual `size` and `sha256`. Next verifies and imports these
+bytes into session-owned storage. It serves the imported document at
+`bridgeBasePath + "index.html"`, and admitted resources only under
+`bridgeBasePath + "assets/"` with individually encoded canonical path segments.
+The renderer emits asset URLs relative to `index.html` as `assets/<segments>`.
+The caller opens the document only after artifact verification and a valid
+`preview-ready` for that exact path. The ready object uses the preceding closed
+result schema: direct-mode `frontHost` and `frontPort` equal `bridgeHost` and
+`bridgePort`, `frontHealthPath` equals `bridgeHealthPath`, and `startURL` names
+the exact tokenized `index.html`. Keep the token-bearing URL out of diagnostic
+logs. The driver remains attached until close, timeout, cancellation or error.
+Close tears down the route, document and resource leases. The hosted test
+must open unsaved Markdown with a nested relative image, verify the rendered
+title and image bytes, reject an out-of-root reference and prove URL expiry.
 
 ### OHOS
 
@@ -849,7 +963,7 @@ closed and contains only:
 }
 ```
 
-Port 0 requests an OS-assigned receiver port. The receiver owns the
+For Web, port 0 requests an OS-assigned receiver port. The Web receiver owns the
 WebDevServer/Nginx bridge, validates the health path/token, and presents its own
 preview UI. It does not return the main app's private path or a listener URL to
 Studio. `preview-ready` is internal and never a final Want callback. The
@@ -860,6 +974,13 @@ OS kills the receiver first, Studio reports `transport_failed` with
 `confirmedStop=false` and never invents opened success. Validate caller identity
 before replacing a cold/warm pending session or touching ZIP grants/busy/stop
 state.
+
+For Note the closed `optionsJson` is instead exactly
+`{"schema":1,"presentation":"receiver","sourceMode":"copied-project","closePolicy":"final-on-close-timeout-cancel-error"}`.
+The receiver uses the staged entry and admitted resources directly in its
+Markdown view. Its session has the same foreground close/timeout/cancel/error
+lifetime. There is no URL or HTML artifact in the final Want. The existing
+user document-open queue remains distinct from authenticated interop sessions.
 
 ## 11. OHOS qfli-interop/1 additive negotiation
 
@@ -873,8 +994,9 @@ New optional string fields are `extensionRevision="1"`, `purpose`
 (`capabilities`, `execute`, or `cancel`), and `capabilitiesJson` (the complete
 canonical section-3 document). Existing `languages` remains `string[]`; never
 replace it with descriptor objects. New control fields are `generation` and
-`expectedReceiverBundle`; session-scoped payload uses `argvJson`/`optionsJson`.
-A new result may also include `receiverVersion`, `receiverBundle`,
+`expectedReceiverBundle`; revision 1 also requires native Want boolean
+`stdinPresent`. Session-scoped payload uses `argvJson`/`optionsJson`.
+A new result may also include `receiverVersion`, `receiverBundle`, `capabilitiesDigest`,
 `receiverUid`, `receiverToken`, `resultJson`, `artifactDescriptorsJson` and
 `artifactGrantJson` as specified in 11.1/11.3. Legacy `artifacts` remains an
 informational string array, not bytes or main-app paths.
@@ -946,21 +1068,25 @@ receiver's own context. Do not use privileged UID-to-bundle APIs, do not use
 are not the system-injected Want fields. The transport remains ordinary
 `startAbility` plus the system-populated fields.
 
-Authentication runs symmetrically in both `onCreate` (cold start) and
-`onNewWant` (warm start), before any pending-Want replacement, URI grant copy,
-busy-state mutation, stop/cancel operation or callback. The sequence is:
+Authentication runs symmetrically in `onCreate` and `onNewWant`, before pending-
+Want replacement, URI grant copy, busy-state mutation, stop/cancel or callback.
+Missing, invalid or untrusted OS caller identity is silently rejected with no
+callback. Never callback to a caller-provided destination. The sequence is:
 
-1. Read the incoming Want's system-injected bundle, UID and access token.
-2. Normalize and validate them as above, require the expected Studio bundle,
-   and parse protocol/session/generation without starting work.
-3. Validate the callback target and root-generated 32-byte session token.
-4. Check the receiver's current busy/generation table. An invalid warm request
-   returns `caller_not_allowed`/`bad_request` and leaves the legitimate active
-   Want, URI grant, busy state and stop handle untouched.
-5. Only after all checks pass, bind `(Studio bundle, Studio UID, Studio caller
-   token, sessionId, generation)` and then copy/validate the URI and dispatch.
-   A cold request is held until receiver readiness; a warm request goes through
-   the same authentication before it can replace a pending request.
+1. Read and normalize the system-injected bundle, UID and access token. Require
+   the exact allowlisted Studio bundle and valid OS identity.
+2. Validate the fixed Studio callback target/action, protocol, sessionId,
+   sessionToken and generation. Establish their binding to the authenticated
+   request. If no trusted correlation exists, reject silently with no callback.
+3. Only then inspect busy/generation state. A correlated invalid warm request
+   returns `bad_request` and leaves the legitimate pending Want, URI grants,
+   busy state and stop handle untouched. Cancel must match the active binding.
+4. Bind `(Studio bundle, Studio UID, Studio caller token, sessionId, generation)`.
+   Queue at most one authenticated pending request per receiver instance until
+   readiness. Queue wait consumes the original session deadline. A full queue
+   or active runtime returns the correlated busy result without replacing work.
+5. Once ready, recheck generation and deadline, then copy/validate the URI and
+   dispatch exactly once. Expired or cancelled queued work never starts.
 
 The Studio side pins `expectedReceiverBundle` from the selected target into
 that session before `startAbility`. It checks the system-injected receiver
@@ -972,8 +1098,10 @@ acceptance is a known implementation delta, not a contract allowance.
 
 `sessionToken` is generated by Studio from a CSPRNG as exactly 32 bytes,
 encoded as 64 lowercase hexadecimal characters. It is echoed unchanged by
-receiver callbacks and cancel acknowledgements. `sessionId` is a separate
-root-generated random generation identifier. Bind active work to
+receiver callbacks and cancel acknowledgements. Revision-1 `sessionId` is a
+separate root-generated identifier encoded from exactly 16 CSPRNG bytes as 32
+lowercase hex characters matching `^[0-9a-f]{32}$`. Legacy sessionId grammar
+remains unchanged. Bind active work to
 `(expectedReceiverBundle, receiverBundle, receiverUid, receiverToken,
 sessionId, sessionToken, receiverVersion, generation)`. A second run cannot
 replace active work; return a correlated `toolchain_unavailable` with
@@ -988,18 +1116,23 @@ Unicode boundaries and include explicit truncation status in the negotiated
 result. Format/compile/result documents are artifacts, not oversized text.
 128 KiB UI retention does not enlarge the single foreground callback.
 
-The new foreground client deadline begins before URI copy/dispatch and includes
-the bounded requested timeout plus a 3-second callback grace. On expiry, report
-`timeout`, request cancellation, and retain the lease until actual cleanup. Do
-not claim process-stop confirmation without a receiver terminal. Late terminals
-may settle cleanup/leases but cannot duplicate UI completion.
+Before asynchronous dispatch, Studio registers session, generation and client
+deadline. The deadline begins before URI copy and includes the bounded requested
+timeout plus a 3-second callback grace. Readiness and callback-listener waits
+consume this deadline. A bounded per-session callback mailbox retains a final
+received before the Dart listener is ready and delivers it exactly once within
+the original deadline; it never builds an unbounded backlog. On expiry, report
+`timeout`, request cancellation, and retain the package lease until actual
+cleanup. No receiver terminal means no process-stop confirmation. Late terminals
+may settle cleanup/leases but cannot complete a newer UI session.
 
 Cancel is a control request, not a new operation/action enum. A negotiated
 receiver accepts `purpose=cancel` with `extensionRevision`, `sessionId`,
 `sessionToken`, `generation` and the bound expected receiver identity. It
 signals only the matching session. It may assert `confirmedStop=true` in its
-correlated final only after the actual runtime, URI grant and session resources
-stop. If no receiver terminal arrives, result is
+correlated final only after the runtime, input ZIP grant and execution resources
+stop. Independent output artifact retention does not delay confirmed stop. If no
+receiver terminal arrives, result is
 `confirmedStop=false` / `cancelRequested`, not `stopped`. Old foreground has no
 streaming or confirmedStop. Keep experimental Java background separate and
 advertise it only after its actual receiver/service implementation and target
@@ -1017,11 +1150,21 @@ failure and never invents `opened` success.
 
 The following fields are additive to `qfli-interop/1`; existing legacy fields
 remain unchanged. New fields are sent only after revision-1 negotiation, except
-that the payload-free legacy `action=analyze` probe remains unchanged. All JSON
-fields in Want parameters are strings containing canonical JSON. Unknown
-fields are ignored by legacy Java only when they are not required to parse its
-legacy request; new receivers reject an invalid schema/document rather than
-partially decoding it.
+that the payload-free legacy `action=analyze` probe remains unchanged. Compound
+JSON documents in Want parameters use strings containing canonical JSON. Native
+scalar Want values, including booleans, retain their native types. Unknown fields
+are ignored by legacy Java only when they are not required to parse its legacy
+request; new receivers reject an invalid schema/document rather than partially
+decoding it.
+
+Revision-1 scalar types are fixed: `generation` is a native Want number and a
+finite safe integer from 1 through 9007199254740991; every correlated response
+echoes it unchanged. `receiverVersion` is a string containing the installed
+receiver's `BundleInfo.versionCode` as canonical nonnegative decimal matching
+`^(0|[1-9][0-9]*)$`. `capabilitiesDigest` is a 64-character lowercase
+hexadecimal string containing SHA-256 of the UTF-8 bytes of canonical
+`capabilitiesJson`. `receiverBundle` is a string. Normalized `receiverUid` and
+`receiverToken` are native Want integers.
 
 #### Request purpose profiles and field presence
 
@@ -1029,7 +1172,10 @@ Every request retains the legacy request fields `protocol`, `sessionId`,
 `sessionToken`, `language`, `entry`, `action`, `stdin`, `timeoutMs`,
 `callerBundle`, `bridgeAction`, `files` and `filesDigest`. `sessionToken` is
 64 lowercase hex characters from 32 root-generated CSPRNG bytes. Revision-1
-requests additionally require `generation` and `expectedReceiverBundle`.
+requests additionally require native Want boolean `stdinPresent`, `generation`
+and `expectedReceiverBundle`. Reject missing or nonboolean `stdinPresent`,
+including strings `"true"` and `"false"`. Legacy probe omits this field. Legacy
+Java decoders and execution paths remain unchanged.
 `payloadUri` is the OS Want `uri` carrying the Studio-created ZIP read grant;
 it is not a free-form JSON path. Studio appends the separate `zipPath` only to
 the local method-channel transport while launching the Want. `zipPath` is not a
@@ -1038,9 +1184,9 @@ Want key, and a Want URI grant is not equivalent to that caller-local path.
 | Request purpose | Required/forbidden fields | Behavior |
 |---|---|---|
 | Legacy probe | existing fields only; `action=analyze`; `entry=""`, `stdin=""`, `files="[]"` and matching `filesDigest`; no source ZIP; omit `purpose`, revision-1 fields and new actions | Old Java or new receiver returns capability result only; never treat it as source analysis |
-| `capabilities` | `purpose=capabilities`, `extensionRevision=1`, `action=analyze`; require `expectedReceiverBundle`; `entry=""`, `stdin=""`, `files="[]"` and matching `filesDigest`; no payloadUri/argvJson/optionsJson | Return canonical full dual-platform `capabilitiesJson`, installed receiver version and authenticated identity; no source work |
-| `execute` | `purpose=execute`, `extensionRevision=1`; required `language`, advertised `action`, action-valid entry, timeout; `expectedReceiverBundle`; `argvJson` and `optionsJson` present as canonical JSON strings or canonical empty values; `files`, digest and Want `payloadUri` if input files are required; stdin explicit per profile | Validate negotiated current OHOS profile, OS caller and session, then copy/validate ZIP and dispatch the declared adapter |
-| `cancel` | `purpose=cancel`, `extensionRevision=1`; all legacy fields remain present, including `language`, `action`, `bridgeAction` and `timeoutMs`; require `generation` and `expectedReceiverBundle`; `entry=""`, `stdin=""`, `files="[]"` and matching `filesDigest`; no payloadUri/argvJson/optionsJson | Authenticate caller/session first; cancel only the exact bound active session; never replace pending work |
+| `capabilities` | `purpose=capabilities`, `extensionRevision=1`, `action=analyze`; require `expectedReceiverBundle` and native boolean `stdinPresent=false`; `entry=""`, `stdin=""`, `files="[]"` and matching `filesDigest`; no payloadUri/argvJson/optionsJson | Return canonical full dual-platform `capabilitiesJson`, installed receiver version and authenticated identity; no source work |
+| `execute` | `purpose=execute`, `extensionRevision=1`; required native boolean `stdinPresent`, `language`, advertised `action`, action-valid entry, timeout; `expectedReceiverBundle`; `argvJson` and `optionsJson` present as canonical JSON strings or canonical empty values; `files`, digest and Want `payloadUri` if input files are required | False requires `stdin=""`; true permits an empty or finite UTF-8 payload within 4 KiB without NUL. Follow the action's declared `stdinPolicy`; no default is inferred when absent. Validate negotiated profile, OS caller and session, then copy/validate ZIP and dispatch |
+| `cancel` | `purpose=cancel`, `extensionRevision=1`; all legacy fields remain present, including `language`, `action`, `bridgeAction` and `timeoutMs`; require native boolean `stdinPresent=false`, `generation` and `expectedReceiverBundle`; `entry=""`, `stdin=""`, `files="[]"` and matching `filesDigest`; no payloadUri/argvJson/optionsJson | Authenticate caller/session first; cancel only the exact bound active session; never replace pending work |
 
 All request purposes require the unchanged legacy fields `protocol`, `sessionId`,
 `sessionToken`, `language`, `entry`, `action`, `stdin`, `timeoutMs`, `callerBundle`,
@@ -1050,8 +1196,10 @@ are present empty strings, `files` is the canonical JSON string `[]`, and
 No-payload purposes omit `payloadUri`, `argvJson` and `optionsJson`. Execute
 uses a validated relative entry for actions requiring a file. Cancel timeout is
 a bounded acknowledgement grace, not permission to alter the run deadline.
-Missing or contradictory per-purpose fields reject before any lifecycle state
-mutation.
+Revision-1 capabilities/cancel use native `stdinPresent=false`; legacy probe
+omits it. Execute always supplies the boolean, independently of input length.
+Missing or contradictory per-purpose fields reject before lifecycle-state
+mutation. These additions do not change legacy Java decoding or execution.
 
 `purpose` schema enum is exactly `{capabilities,execute,cancel}`. Request
 `action` values accepted by a negotiated receiver are the common action enum
@@ -1064,8 +1212,8 @@ All responses require `protocol`, exact `sessionId`, `seq`, `event`, and `text`;
 revision-1 responses additionally require exact `sessionToken`, `generation`,
 `receiverVersion`, system-derived `receiverBundle`, normalized `receiverUid`,
 and normalized access-token `receiverToken`. Capability response requires
-`event=done`, `seq=1`, `exitCode=0`, `capabilitiesJson`, and the canonical
-capability digest. Execute response uses legacy-compatible `stdout`, `stderr`,
+`event=done`, `seq=1`, `exitCode=0`, `capabilitiesJson`, and
+`capabilitiesDigest`. Execute response uses legacy-compatible `stdout`, `stderr`,
 `artifact`, `done`, or `error` event values and exactly one terminal. Each
 terminal also carries canonical `resultJson`:
 
@@ -1076,10 +1224,11 @@ terminal also carries canonical `resultJson`:
 `status` is one of `completed`, `failed`, `timed_out`, `cancelled`, or
 `transport_failed`; `exitCode` is integer 0..255 and agrees with the legacy
 `exitCode` parameter. `confirmedStop` is boolean and can be true only after the
-receiver knows its runtime and owned files stopped. `reason` is one of the
+receiver confirms runtime and input/execution-resource cleanup. Independent
+output artifact retention does not delay it. `reason` is one of the
 machine-readable terminal reasons `completed`, `program_exit`, `timeout`,
-`cancelled`, `close`, `receiver_error`, `stop_unconfirmed`, or
-`transport_lost`. `outputTruncated` is boolean. Preview uses `preview-ready` as
+`cancelled`, `close`, `receiver_error`, `stop_unconfirmed`, `transport_lost`, or
+`busy`. `outputTruncated` is boolean. Preview uses `preview-ready` as
 an internal event only; its final Want callback occurs on close/timeout/cancel/
 error and includes the actual terminal result. No opened/ready status is a final.
 
@@ -1087,8 +1236,9 @@ error and includes the actual terminal result. No opened/ready status is a final
 ## 12. OHOS forward ZIP, output grants and finite inputs
 
 `InteropProjectPayload.collect` produces the canonical serialized `files` and
-`filesDigest`. The platform transport writes those same bytes to the session
-ZIP. For an OHOS Want, it places the ZIP content URI in the Want's actual
+`filesDigest`. The platform transport writes those bytes to one ZIP owned by the
+session/generation; concurrent sessions and probes never share or overwrite its
+path. For an OHOS Want, it places that ZIP's content URI in the Want's actual
 `uri` field with `FLAG_AUTH_READ_URI_PERMISSION` (plus MIME `type`). `zipPath`
 may remain an internal MethodChannel implementation detail but is never sent as
 a Want parameter and is never accepted by a receiver as a filesystem path.
@@ -1109,9 +1259,19 @@ text frames. `artifactGrantJson` contains `{schema:1,uri,size,sha256,files}`;
 paths. Grant only Studio read access. Max 32 MiB decoded output, 64 regular
 files, all canonical paths, individual SHA-256 and aggregate checks. Before
 import Studio copies/validates to its owned staging. The URI must be one from
-the authenticated receiver/session, not an arbitrary file path. Receiver owns
-retention until confirmed import/release or bounded lease expiry; revoke the
-grant and delete only its session-owned data after release.
+the authenticated receiver/session, not an arbitrary file path. Each grant has a
+fixed 900000 ms (15 minute) TTL beginning at grant creation, measured on a
+monotonic clock. Revision 1 has no renew or release request. Studio copies and
+verifies the artifact before expiry; incomplete or expired import is unavailable
+and cannot be reported as successful delivery. The receiver owns grant metadata
+and backing files. At expiry it revokes the grant and deletes only grant-owned
+session data. Persist enough internal metadata to recover the original deadline
+across process restart in the same monotonic-clock epoch. Never reset or extend
+TTL on restart. If the original deadline cannot be recovered safely, expire the
+grant. Sweep expired grants before serving or reissuing after restart, and use
+bounded timer/sweep cleanup during normal operation. Cleanup is idempotent.
+Artifact retention never holds a runtime/package lease or extends preview,
+receiver UI or session lifetime. It does not delay runtime stop confirmation.
 
 Metadata path names alone are informational. Old `artifacts:["name"]` does not
 promise byte delivery. A caller that cannot import a bounded granted artifact
@@ -1262,6 +1422,127 @@ MicroPython runtime/port/bridge inputs. Do not rename `libqfli_py.so` or the Lua
 shared bridge into the required driver. Source evidence:
 `qflistudio-lua/.trellis/tasks/12-02-product-rollout/research/cross-app-android-preflight.md:18-30`
 and `qflistudio-python/.trellis/tasks/12-02-product-rollout/research/cross-app-toolchain-recon.md:7-16`.
+
+### 13.2.1 Adopted Next gate and promotion handoff
+
+Amendment 1 adopts the record shapes and handoff below. This section supplies
+the exact keys for §13.2 and splits its upload into candidate, gate and final
+promotion. §13.1's final selector and four manifest fields remain unchanged.
+Source implementation may proceed against this receipt. Runtime availability
+and publication still require the actual hosted gates and reviewed green pins.
+
+The closed record schema and candidate/gate/promotion flow are imported as a
+release research snapshot from `azurekiln2333/qflistudio-release` commit
+`21805d9fdb77d5c4eabfe4e928a6cbb41c768399`, source directory
+`.trellis/tasks/12-02-central-signing/research/`. The exact filed source files are
+[the draft](release-gate/next-gate-contract-draft.md),
+[the schema](release-gate/next-gate-records.schema.json),
+[the provenance example](release-gate/next-gate-provenance.example.json),
+[the gate receipt example](release-gate/next-gate-receipt.example.json),
+and [the promotion example](release-gate/next-gate-promotion.example.json).
+They were imported from that source commit. Their original Git blob IDs are
+listed below as upstream provenance. Amendment 1 changes adoption metadata and
+uses synthetic contract pins in examples; current bytes need not match this table.
+
+| Filed file, identical name under the source directory | Source blob at release commit |
+|---|---|
+| `next-gate-contract-draft.md` | `1163ad90a5761b2102f650e11599e7a71e63144d` |
+| `next-gate-records.schema.json` | `24c165dc06bd852c0f925e07e9c3a0641baa0ec4` |
+| `next-gate-provenance.example.json` | `3da5313301fdd26df6e8bf991b8588db5580f956` |
+| `next-gate-receipt.example.json` | `64c4d9cae107120f090871c9de3aabd784ad0158` |
+| `next-gate-promotion.example.json` | `283e1dcf87ca7eeadc659dafc655c775674e8f4b` |
+
+The schema's closed
+`provenance`, `gateReceipt`, `promotionReceipt`, and separate-runtime
+`runtimeBuildReceipt` definitions are the normative record shapes. All example
+pins and values are synthetic and do not establish eligibility or successful
+gates. Producers use this amendment's immutable commit as `contractSha`, never
+the example placeholder or the original freeze. Implementation receipts later
+fix actual source/workflow/action/verifier pins with hosted evidence; those
+receipts do not silently change this schema.
+
+The flow has three producer jobs in one workflow run and attempt:
+`toolchain_candidate` uploads the candidate; `toolchain_gate` calls the
+Next reusable workflow at a full commit equal to the reviewed `nextSha`;
+`toolchain_promote` uploads the original candidate members under the frozen
+final artifact selector and then writes the separate promotion receipt. The
+candidate artifact, gate evidence, and promotion evidence use run-and-attempt
+qualified names, with exact roles and naming templates:
+
+Candidate and promoted final archive both contain exactly these original
+members: `packages/qfli-toolchain-<OHOS-suffix>-<version>-android-arm64-x64.apk`,
+`toolchain-provenance.json`, and `SHA256SUMS`. Every member's bytes match
+across candidate and final; the separately uploaded Actions archive digests may
+differ. The manifest selector applies only to the final artifact, while its
+single `files` glob must match the one APK member. The candidate record is
+formed before upload and contains no future candidate artifact ID, gate result,
+final ID, or final digest. Gate and promotion records bind those later values
+after the relevant upload steps complete.
+
+| Artifact | Name |
+|---|---|
+| Candidate | `qfli-toolchain-<OHOS-suffix>-android-candidate-<runId>-<runAttempt>` |
+| Package report | `qfli-toolchain-<OHOS-suffix>-android-package-<runId>-<runAttempt>` |
+| API 29 probe report | `qfli-toolchain-<OHOS-suffix>-android-probe-api29-<runId>-<runAttempt>` |
+| x86_64 16 KiB probe report | `qfli-toolchain-<OHOS-suffix>-android-probe-x86_64-16k-<runId>-<runAttempt>` |
+| Gate evidence | `qfli-toolchain-<OHOS-suffix>-android-gate-<runId>-<runAttempt>` |
+| Final selector | `qfli-toolchain-<OHOS-suffix>-android` (frozen §13.1 name) |
+| Promotion evidence | `qfli-toolchain-<OHOS-suffix>-android-promotion-<runId>-<runAttempt>` |
+
+Gate evidence contains `next-gate-receipt.json`, inventoried evidence,
+`next-gate-receipt.sigstore.json`, and `SHA256SUMS`. Promotion evidence
+contains `toolchain-promotion.json`, `toolchain-promotion.sigstore.json`,
+and `SHA256SUMS`. `runId` and `runAttempt` are the active caller
+run's positive numeric ID and attempt. The final
+artifact is a promoted, gate-qualified **pre-central-signing** package; it is
+not itself proof of official signing. Central release signing remains a later
+verification and signing step under §13.2.
+
+The caller's `toolchain_gate.needs` is exactly `[toolchain_candidate]`.
+Every candidate `with` identity maps directly, without fallback, from
+`needs.toolchain_candidate.outputs.*`; those job outputs map directly to the
+`upload_candidate` step's actual artifact ID, archive digest, APK subject
+hash, writer job ID, and run attempt. Within the reusable workflow,
+`package_checks`, `probe_api29`, and `probe_16k` each expose
+`report_artifact_id`, `report_artifact_sha256`,
+`report_subject_sha256`, `report_job_id`, and `report_run_attempt`,
+mapped directly from their upload step. Both probes directly need
+`package_checks`; `receipt.needs` includes package and both probes. Receipt
+workflow outputs map directly from the `receipt` job and
+`upload_gate_evidence` step. `toolchain_promote.needs` includes both
+`toolchain_candidate` and `toolchain_gate`. All candidate IDs, hashes,
+subject hashes, job IDs, and attempts flow through these direct outputs without
+fallbacks. The receipt writer must bind the same active producer run and attempt,
+the exact candidate, Next/Core/contract pins, package report, both required
+probe reports, test plan, and authenticated writer identity. The promotion job
+must directly need both candidate and gate outputs; its final artifact ID and
+archive digest come only from its own reviewed `upload_final` step. No
+workflow-dispatch parameter, name/latest lookup, old attempt, or cross-run
+receipt may replace those bindings. A partial rerun must rebuild a fresh
+candidate and repeat the gate; an existing immutable final name blocks that
+attempt and requires a new workflow run.
+
+The gate test-signs copies of Next, instrumentation, and the candidate APK with
+one ephemeral common debug key. It compares the candidate and test APK payload
+inventories, verifies runtime behavior in both mandated profiles, and retains
+the original candidate bytes and signing state. Promotion uploads those
+original candidate members unchanged; it never promotes the test-signed copy.
+Debug/test signing is not central-release signing. The gate must not claim the
+active whole workflow run has already succeeded; the release verifier later
+requires the completed successful run and matching exact attempt before central
+signing.
+
+The artifact API does not authenticate the uploader job or expose its run
+attempt. Hosted verification therefore combines the signed records, immutable
+reviewed workflow output mappings, attempt-scoped job API results, exact
+artifact IDs/digests, and downloaded member/subject hashes. It must not infer
+an uploader or attempt from an artifact name or timestamp. Before eligibility,
+hosted evidence must prove the pinned
+attestation verifier preserves the authenticated caller, reusable signer, and
+exact run-attempt invocation claims. Generated-plan/test-source paths, verifier
+pins, and required tamper vectors remain implementation-receipt inputs. They
+must be fixed and verified before accepting any extension. This schema freeze
+does not assert that the harness or verifier implementation has passed.
 
 ### 13.3 Cloud acceptance gates
 
