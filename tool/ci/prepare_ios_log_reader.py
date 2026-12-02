@@ -102,7 +102,7 @@ def patched_source(original):
       } else {
         if (bundleIdentifier != 'com.example.qfliGitExample') {
           globals.printError('Simulator stdio capture requires the exact plugin fixture bundle');
-          await vmServiceDiscovery?.cancel();
+          await vmServiceDiscovery.cancel();
           qfliStdioReader?.dispose();
           return LaunchResult.failed();
         }
@@ -278,7 +278,7 @@ class _QfliStdioCursor {
   _QfliStdioCursor(this.file);
 
   final File file;
-  var offset = 0;
+  int offset = 0;
   final pending = <int>[];
 
   void read(void Function(String) emit) {
@@ -291,7 +291,7 @@ class _QfliStdioCursor {
       handle.setPositionSync(offset);
       final List<int> bytes = handle.readSync(math.min(length - offset, 64 * 1024));
       offset += bytes.length;
-      for (final int byte in bytes) {
+      for (final byte in bytes) {
         if (byte == 10) {
           if (pending.isNotEmpty && pending.last == 13) {
             pending.removeLast();

@@ -154,8 +154,8 @@ void main() {
       fakeAsync((async) {
         platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
         plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-        final control = _Control();
-        final device = _simulator(control, logger);
+        final _Control control = _Control();
+        final IOSSimulator device = _simulator(control, logger);
         final package = _fixture(fileSystem);
         control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
           expect(fileSystem.file(stdoutPath).readAsBytesSync(), isEmpty);
@@ -171,17 +171,17 @@ void main() {
           prebuiltApplication: true,
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
         ).then((value) { result = value; });
-        async.flushMicrotasks();
+        _settle(async);
         expect(control.stdioLaunches, 1);
         expect(result, isNull);
         expect(processes, hasNoRemainingExpectations,
             reason: 'stdio transport must not start a unified-log subprocess');
         async.elapse(const Duration(milliseconds: 50));
-        async.flushMicrotasks();
+        _settle(async);
         expect(result?.started, isTrue);
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
         device.getLogReader(app: package).dispose();
-        async.flushMicrotasks();
+        _settle(async);
       });
     }, overrides: overrides);
   }
@@ -190,11 +190,11 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
+      final File stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
         ..createSync(recursive: true)
         ..writeAsStringSync('The Dart VM service is listening on http://127.0.0.1:9/stale=/\n');
-      final control = _Control();
-      final device = _simulator(control, logger);
+      final _Control control = _Control();
+      final IOSSimulator device = _simulator(control, logger);
       final package = _fixture(fileSystem);
       final paths = <String>[];
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
@@ -214,10 +214,10 @@ void main() {
           prebuiltApplication: true,
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
         ).then((value) { result = value; });
-        async.flushMicrotasks();
+        _settle(async);
         expect(result, isNull);
         async.elapse(const Duration(milliseconds: 50));
-        async.flushMicrotasks();
+        _settle(async);
         expect(result?.started, isTrue);
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
       }
@@ -225,7 +225,7 @@ void main() {
       expect(stale.readAsStringSync(), contains('/stale=/'));
       expect(control.stdioLaunches, 2);
       device.getLogReader(app: package).dispose();
-      async.flushMicrotasks();
+      _settle(async);
     });
   }, overrides: overrides);
 
@@ -233,8 +233,8 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final control = _Control();
-      final device = _simulator(control, logger);
+      final _Control control = _Control();
+      final IOSSimulator device = _simulator(control, logger);
       final package = _fixture(fileSystem);
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stdoutPath).writeAsStringSync(
@@ -247,15 +247,15 @@ void main() {
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
       ).then((value) { result = value; });
-      async.flushMicrotasks();
+      _settle(async);
       async.elapse(const Duration(milliseconds: 50));
       expect(result, isNull, reason: 'one tick must read at most 64 KiB per file');
       async.elapse(const Duration(milliseconds: 50));
-      async.flushMicrotasks();
+      _settle(async);
       expect(result?.started, isTrue);
       expect(result?.vmServiceUri, Uri.parse(_currentUri));
       device.getLogReader(app: package).dispose();
-      async.flushMicrotasks();
+      _settle(async);
     });
   }, overrides: overrides);
 
@@ -263,8 +263,8 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final control = _Control();
-      final device = _simulator(control, logger);
+      final _Control control = _Control();
+      final IOSSimulator device = _simulator(control, logger);
       final package = _fixture(fileSystem);
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stderrPath).writeAsStringSync('x' * (64 * 1024 + 1));
@@ -275,13 +275,13 @@ void main() {
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
       ).then((value) { result = value; });
-      async.flushMicrotasks();
+      _settle(async);
       async.elapse(const Duration(milliseconds: 100));
-      async.flushMicrotasks();
+      _settle(async);
       expect(result?.started, isFalse);
       expect(logger.errorText, contains('Launch stdio line exceeded 64 KiB'));
       device.getLogReader(app: package).dispose();
-      async.flushMicrotasks();
+      _settle(async);
     });
   }, overrides: overrides);
 
@@ -293,14 +293,14 @@ void main() {
       reader.stdoutFile.writeAsBytesSync(bytes.sublist(0, 3));
       final lines = <String>[];
       reader.logLines.listen(lines.add);
-      async.flushMicrotasks();
+      _settle(async);
       expect(lines, isEmpty);
       reader.stdoutFile.writeAsBytesSync(bytes.sublist(3), mode: FileMode.append);
       reader.poll();
-      async.flushMicrotasks();
+      _settle(async);
       expect(lines, <String>['préfix', _currentAnnouncement.trimRight()]);
       reader.dispose();
-      async.flushMicrotasks();
+      _settle(async);
       expect(async.periodicTimerCount, 0);
     });
   }, overrides: overrides);
@@ -326,8 +326,8 @@ void main() {
     fakeAsync((async) {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', 'other.bundle');
-      final control = _Control();
-      final device = _simulator(control, logger);
+      final _Control control = _Control();
+      final IOSSimulator device = _simulator(control, logger);
       final package = _fixture(fileSystem);
       LaunchResult? result;
       device.startApp(
@@ -335,14 +335,14 @@ void main() {
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
       ).then((value) { result = value; });
-      async.flushMicrotasks();
+      _settle(async);
       expect(result?.started, isFalse);
       expect(control.launches, 0);
       expect(control.stdioLaunches, 0);
       expect(logger.errorText, contains('requires the exact plugin fixture bundle'));
       expect(async.periodicTimerCount, 0);
       device.getLogReader(app: package).dispose();
-      async.flushMicrotasks();
+      _settle(async);
     });
   }, overrides: overrides);
 
@@ -374,6 +374,13 @@ void main() {
 const _fixtureBundle = 'com.example.qfliGitExample';
 const _currentUri = 'http://127.0.0.1:12345/token=/';
 const _currentAnnouncement = 'The Dart VM service is listening on $_currentUri\n';
+
+void _settle(FakeAsync async) {
+  async.flushMicrotasks();
+  // ProtocolDiscovery's first URI still crosses a zero-delay throttle timer.
+  async.elapse(Duration.zero);
+  async.flushMicrotasks();
+}
 
 IOSSimulator _simulator(SimControl control, Logger logger) => IOSSimulator(
   'test-device', cpuArch: CpuArch.x64, name: 'iPhone',
