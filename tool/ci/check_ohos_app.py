@@ -306,8 +306,16 @@ def inspect_pair(hap: Path, app: Path, profile: Path, app_config: Path,
         if len(modules) != 1 or not modules[0].endswith(".hap") or "/" in modules[0]:
             raise InspectionError("APP must contain exactly one root entry HAP and no HSP")
         entry_name = modules[0]
-        if set(files) - {entry_name, "pack.info", "pack.res"}:
-            raise InspectionError("APP contains unexplained or signing members outside entry HAP and metadata")
+        unexplained = sorted(set(files) - {entry_name, "pack.info", "pack.res"})
+        if unexplained:
+            shown = [repr(name[:160] + ("…" if len(name) > 160 else ""))
+                     for name in unexplained[:20]]
+            omitted = len(unexplained) - len(shown)
+            suffix = f"; {omitted} more omitted" if omitted else ""
+            raise InspectionError(
+                "APP contains unexplained or signing members outside entry HAP and metadata: "
+                + ", ".join(shown) + suffix
+            )
         if "pack.res" in files and (files["pack.res"].file_size == 0
                                      or files["pack.res"].file_size > 16 * 1024 * 1024):
             raise InspectionError("APP pack.res is empty or oversized")

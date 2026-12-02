@@ -186,8 +186,8 @@ class OhosAppTests(unittest.TestCase):
         self.assert_invalid("exactly one root entry HAP and no HSP")
 
     def test_unexplained_outer_payload_fails(self):
-        self.fixture.save(outer=[("entry.hap", b"x"), ("pack.info", b"{}"), ("unlisted", b"x")])
-        self.assert_invalid("unexplained or signing members")
+        self.fixture.save(outer=[("entry.hap", b"x"), ("pack.info", b"{}"), ("unexpected.bin", b"x")])
+        self.assert_invalid("unexpected.bin")
 
     def test_missing_outer_pack_info_fails(self):
         self.fixture.save(outer=[("entry.hap", b"x")])
