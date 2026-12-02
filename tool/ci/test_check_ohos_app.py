@@ -84,18 +84,21 @@ class PackageFixture:
                         ("ets/modules.abc", b"compiled entry program")]
         self.save()
 
-    def save(self, standalone=None, nested=None, outer=None, standalone_pack=False):
-        standalone = list(self.entries if standalone is None else standalone)
+    def nested_hap_bytes(self, nested=None):
         nested = list(self.entries if nested is None else nested)
+        nested.append(("pack.info", json.dumps(self.pack).encode()))
+        return zip_bytes(nested, compression=zipfile.ZIP_STORED, date=(2026, 2, 2, 0, 0, 0))
+
+    def save(self, standalone=None, nested=None, outer=None, standalone_pack=False, metadata=()):
+        standalone = list(self.entries if standalone is None else standalone)
         if standalone_pack:
             standalone.append(("pack.info", json.dumps(self.pack).encode()))
-        nested.append(("pack.info", json.dumps(self.pack).encode()))
         self.hap.write_bytes(zip_bytes(standalone))
-        nested_bytes = zip_bytes(nested, compression=zipfile.ZIP_STORED, date=(2026, 2, 2, 0, 0, 0))
+        nested_bytes = self.nested_hap_bytes(nested)
         self.app.write_bytes(zip_bytes(outer if outer is not None else [
             ("entry-default-unsigned.hap", nested_bytes),
             ("pack.info", json.dumps(self.pack).encode()),
-        ]))
+        ] + list(metadata)))
 
     def inspect(self):
         return inspector.inspect_pair(self.hap, self.app, self.profile, self.app_config,
@@ -176,6 +179,113 @@ class OhosAppTests(unittest.TestCase):
     def test_extra_hsp_fails(self):
         self.fixture.save(outer=[("entry.hap", b"x"), ("library.hsp", b"x"), ("pack.info", b"{}")])
         self.assert_invalid("exactly one root entry HAP and no HSP")
+
+    def test_optional_root_pac_json_preserves_payload_and_native_checks(self):
+        baseline = self.fixture.inspect()
+        # The upstream option defines a filename, not a privacy-manifest schema.
+        for pac in (b'{"toolMetadata":{"value":true}}', b'["opaque metadata",true]',
+                    b"{}", b"\xef\xbb\xbf{}"):
+            with self.subTest(pac=pac):
+                self.mock_symbols.reset_mock()
+                self.fixture.save(metadata=[("pac.json", pac)])
+                facts = self.fixture.inspect()
+                self.assertEqual(facts["payloadSha256"], baseline["payloadSha256"])
+                self.assertEqual(facts["hapSha256"], baseline["hapSha256"])
+                self.assertNotEqual(facts["appSha256"], baseline["appSha256"])
+                self.assertEqual(facts["abi"], "arm64-v8a")
+                self.assertEqual(self.mock_symbols.call_count, 2)
+
+    def test_optional_root_pac_json_must_be_valid_unique_json(self):
+        cases = (
+            (b"", "metadata must be nonempty"),
+            (b" ", "pac.json: invalid JSON"),
+            (b"{not-json}", "pac.json: invalid JSON"),
+            (b"{} trailing", "pac.json: invalid JSON"),
+            (b'{"key":1,"key":2}', "pac.json: duplicate JSON key"),
+            (b'{"nested":{"key":1,"key":2}}', "pac.json: duplicate JSON key"),
+            (b'{"value":NaN}', "non-standard JSON constant"),
+            (b'{"value":Infinity}', "non-standard JSON constant"),
+            (b'{"value":-Infinity}', "non-standard JSON constant"),
+            (b"[" * 1100 + b"]" * 1100, "JSON nesting exceeds parser limit"),
+            (bytes([255]), "pac.json: expected UTF-8 JSON metadata"),
+            ("{}".encode("utf-16"), "pac.json: expected UTF-8 JSON metadata"),
+        )
+        for pac, error in cases:
+            with self.subTest(pac=pac):
+                self.fixture.save(metadata=[("pac.json", pac)])
+                self.assert_invalid(error)
+
+    def test_optional_root_pac_json_size_boundary(self):
+        with mock.patch.object(inspector, "MAX_APP_METADATA_BYTES", 8):
+            self.fixture.save(metadata=[("pac.json", b"{}" + b" " * 6)])
+            self.assertEqual(self.fixture.inspect()["abi"], "arm64-v8a")
+            self.fixture.save(metadata=[("pac.json", b"{}" + b" " * 7)])
+            self.assert_invalid("metadata must be nonempty and at most 8 bytes")
+
+    def test_pac_json_is_only_accepted_at_root_with_exact_name(self):
+        for name in ("metadata/pac.json", "PAC.json", "pac.JSON", "pac.json.bin"):
+            with self.subTest(name=name):
+                self.fixture.save(metadata=[(name, b"{}")])
+                self.assert_invalid(repr(name))
+
+    def test_duplicate_and_case_colliding_pac_json_members_fail(self):
+        for names in (("pac.json", "pac.json"), ("pac.json", "PAC.json")):
+            with self.subTest(names=names):
+                self.fixture.save(metadata=[(names[0], b"{}"), (names[1], b"{}")])
+                self.assert_invalid("duplicate ZIP member")
+
+    def test_symlink_pac_json_fails(self):
+        link = zipfile.ZipInfo("pac.json")
+        link.create_system = 3
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        self.fixture.save(metadata=[(link, b"{}")])
+        self.assert_invalid("non-regular ZIP member")
+
+    def test_optional_metadata_stream_enforces_decoded_size(self):
+        with mock.patch.object(inspector, "MAX_APP_METADATA_BYTES", 8), \
+                mock.patch.object(inspector, "CHUNK", 3):
+            info = mock.Mock(file_size=1)
+            archive = mock.Mock()
+            archive.open.return_value = io.BytesIO(b'{"value":true}')
+            with self.assertRaisesRegex(inspector.InspectionError, "decoded metadata exceeds 8 bytes"):
+                inspector.check_optional_app_metadata(archive, {"pac.json": info},
+                                                      "pac.json", "test.app")
+
+    def test_pac_json_does_not_allow_other_root_payloads_or_signing_files(self):
+        for name in ("unexpected.bin", "encrypt.json", "release.p7b", "release.cer",
+                     "release.pem", "another.app"):
+            with self.subTest(name=name):
+                self.fixture.save(metadata=[("pac.json", b"{}"), (name, b"x")])
+                self.assert_invalid(repr(name))
+
+    def test_pac_json_inside_entry_hap_is_not_excluded_from_payload_equality(self):
+        self.fixture.save(nested=self.fixture.entries + [("pac.json", b"{}")],
+                          metadata=[("pac.json", b"{}")])
+        self.assert_invalid("decoded member digests differ")
+
+    def test_root_pac_json_does_not_bypass_nested_hap_or_abi_validation(self):
+        changed = [(name, b"changed" if name == "ets/modules.abc" else value)
+                   for name, value in self.fixture.entries]
+        self.fixture.save(nested=changed, metadata=[("pac.json", b"{}")])
+        self.assert_invalid("decoded member digests differ")
+        x64 = self.fixture.entries + [("libs/x86_64/libflutter.so", elf(62))]
+        self.fixture.save(standalone=x64, nested=x64, metadata=[("pac.json", b"{}")])
+        self.assert_invalid("ABI set")
+
+    def test_root_pac_json_does_not_bypass_unsigned_layout(self):
+        self.fixture.save(metadata=[("pac.json", b"{}")])
+        with self.fixture.app.open("ab") as stream:
+            stream.write(b"unexpected signature")
+        self.assert_invalid("trailing signing")
+
+    def test_root_pac_json_does_not_bypass_nested_hap_signing_check(self):
+        nested = self.fixture.nested_hap_bytes() + b"unexpected signature"
+        self.fixture.save(outer=[
+            ("entry-default-unsigned.hap", nested),
+            ("pack.info", json.dumps(self.fixture.pack).encode()),
+            ("pac.json", b"{}"),
+        ])
+        self.assert_invalid("trailing signing or unexplained bytes")
 
     def test_extra_hap_fails(self):
         self.fixture.save(outer=[("entry.hap", b"x"), ("feature.hap", b"x"), ("pack.info", b"{}")])

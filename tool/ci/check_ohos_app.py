@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Inspect an unsigned OHOS APP and its standalone entry HAP on a hosted runner.
+"""Inspect unsigned OHOS HAP/APP pairs against source and native contracts.
 
-App Pack replaces pack.info when it packages a HAP. Validate that metadata,
-then compare every other decoded member, not compressed container bytes.
-Native Git checks remain owned by check_git_payload.py.
+App Pack may add pack.info, pack.res, and optional pac.json metadata at the
+APP root. Bound the metadata and compare all HAP payload bytes.
 """
 from __future__ import annotations
 
@@ -26,6 +25,7 @@ ABI = "arm64-v8a"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_DECODED_BYTES = 1024 * 1024 * 1024
 MAX_ENTRIES = 20000
+MAX_APP_METADATA_BYTES = 1024 * 1024
 CHUNK = 1024 * 1024
 
 
@@ -42,6 +42,21 @@ def unique_object(pairs):
     return result
 
 
+def parse_json(data: bytes | str, label: str):
+    def reject_nonstandard_constant(value):
+        raise ValueError(f"non-standard JSON constant: {value}")
+
+    try:
+        return json.loads(data, object_pairs_hook=unique_object,
+                          parse_constant=reject_nonstandard_constant)
+    except InspectionError as error:
+        raise InspectionError(f"{label}: {error}") from error
+    except RecursionError as error:
+        raise InspectionError(f"{label}: JSON nesting exceeds parser limit") from error
+    except (ValueError, UnicodeError) as error:
+        raise InspectionError(f"{label}: invalid JSON: {error}") from error
+
+
 def read_json(data: bytes | str, label: str) -> dict:
     try:
         result = json.loads(data, object_pairs_hook=unique_object)
@@ -50,6 +65,33 @@ def read_json(data: bytes | str, label: str) -> dict:
     if not isinstance(result, dict):
         raise InspectionError(f"{label}: expected a JSON object")
     return result
+
+
+def check_optional_app_metadata(archive, files, name: str, label: str) -> None:
+    info = files.get(name)
+    if info is None:
+        return
+    if not 0 < info.file_size <= MAX_APP_METADATA_BYTES:
+        raise InspectionError(
+            f"{label}/{name}: metadata must be nonempty and at most "
+            f"{MAX_APP_METADATA_BYTES} bytes"
+        )
+    data = bytearray()
+    with archive.open(info) as stream:
+        while chunk := stream.read(min(CHUNK, MAX_APP_METADATA_BYTES + 1 - len(data))):
+            data.extend(chunk)
+            if len(data) > MAX_APP_METADATA_BYTES:
+                raise InspectionError(
+                    f"{label}/{name}: decoded metadata exceeds "
+                    f"{MAX_APP_METADATA_BYTES} bytes"
+                )
+    if len(data) != info.file_size:
+        raise InspectionError(f"{label}/{name}: decoded metadata size mismatch")
+    try:
+        document = data.decode("utf-8-sig")
+    except UnicodeError as error:
+        raise InspectionError(f"{label}/{name}: expected UTF-8 JSON metadata") from error
+    parse_json(document, f"{label}/{name}")
 
 
 def check_profile(path: Path) -> None:
@@ -306,7 +348,8 @@ def inspect_pair(hap: Path, app: Path, profile: Path, app_config: Path,
         if len(modules) != 1 or not modules[0].endswith(".hap") or "/" in modules[0]:
             raise InspectionError("APP must contain exactly one root entry HAP and no HSP")
         entry_name = modules[0]
-        unexplained = sorted(set(files) - {entry_name, "pack.info", "pack.res"})
+        allowed_metadata = {"pack.info", "pack.res", "pac.json"}
+        unexplained = sorted(set(files) - {entry_name} - allowed_metadata)
         if unexplained:
             shown = [repr(name[:160] + ("…" if len(name) > 160 else ""))
                      for name in unexplained[:20]]
@@ -319,6 +362,7 @@ def inspect_pair(hap: Path, app: Path, profile: Path, app_config: Path,
         if "pack.res" in files and (files["pack.res"].file_size == 0
                                      or files["pack.res"].file_size > 16 * 1024 * 1024):
             raise InspectionError("APP pack.res is empty or oversized")
+        check_optional_app_metadata(archive, files, "pac.json", app.name)
         pack = member_json(archive, files, "pack.info", app.name)
         check_pack_info(pack, expected, app.name)
         member_digests(archive, files)
