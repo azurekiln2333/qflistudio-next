@@ -1653,6 +1653,8 @@ jobs:
       - name: Run the plugin integration test on the simulator
         timeout-minutes: 20
         working-directory: qfli_git_fixture/example
+        env:
+          QFLI_IOS_SIMULATOR_STDIO_DIR: ${{ runner.temp }}/git-ios-launch-stdio
         run: |
           set -o pipefail
           python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/watch_ios_vm_service.py" \
@@ -1854,6 +1856,7 @@ jobs:
             ${{ runner.temp }}/git-ios-runner-system.log
             ${{ runner.temp }}/git-ios-log-reader.log
             ${{ runner.temp }}/git-ios-vm-wait.log
+            ${{ runner.temp }}/git-ios-launch-stdio/
           if-no-files-found: warn
           retention-days: 14
 

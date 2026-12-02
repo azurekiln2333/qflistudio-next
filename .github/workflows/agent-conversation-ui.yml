@@ -74,6 +74,9 @@ jobs:
           set -euo pipefail
           python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool --restore
           git -C ../flutter-ios-tool diff --exit-code -- packages/flutter_tools/lib/src/ios/simulators.dart
+          # The original tool has no launch-file reader type. Keep its negative
+          # control independent of the new transport tests so failure is semantic.
+          cp tool/ci/flutter_ios_log_start_negative_test.dart.template ../flutter-ios-tool/packages/flutter_tools/test/general.shard/ios/qfli_log_start_test.dart
 
       - name: Prove the ordering regression rejects the original source
         working-directory: flutter-ios-tool/packages/flutter_tools

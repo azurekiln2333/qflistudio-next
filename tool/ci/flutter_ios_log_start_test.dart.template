@@ -1,6 +1,8 @@
 // Template copied into the pinned Flutter tools test tree by GitHub Actions.
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:file/memory.dart';
 import 'package:flutter_tools/src/base/file_system.dart';
 import 'package:flutter_tools/src/base/io.dart';
@@ -27,6 +29,7 @@ void main() {
   late FakePlistParser plist;
   late BufferLogger logger;
   late Xcode xcode;
+  late FakePlatform platform;
 
   setUp(() {
     fileSystem = MemoryFileSystem.test();
@@ -34,6 +37,10 @@ void main() {
     plist = FakePlistParser()..setProperty('CFBundleIdentifier', 'test.bundle');
     logger = BufferLogger.test();
     xcode = Xcode.test(processManager: processes);
+    platform = FakePlatform(
+      operatingSystem: 'macos',
+      environment: <String, String>{},
+    );
   });
 
   final overrides = <Type, Generator>{
@@ -42,7 +49,7 @@ void main() {
     PlistParser: () => plist,
     Logger: () => logger,
     Xcode: () => xcode,
-    Platform: () => FakePlatform(operatingSystem: 'macos'),
+    Platform: () => platform,
   };
 
   for (final preSubscribed in <bool>[false, true]) {
@@ -51,6 +58,9 @@ void main() {
           ? 'qfli shares initialization with an existing log subscriber'
           : 'qfli waits for simulator log initialization before launch',
       () async {
+        if (preSubscribed) {
+          platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+        }
         final sdkGate = Completer<int>();
         final processExit = Completer<void>();
         final control = _Control();
@@ -138,7 +148,240 @@ void main() {
     expect(control.launches, 0);
     expect(logger.errorText, contains('injected SDK lookup failure'));
   }, overrides: overrides);
+
+  for (final output in <String>['stdout', 'stderr']) {
+    testUsingContext('qfli retains early $output URI until the delayed consumer reads', () {
+      fakeAsync((async) {
+        platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+        plist.setProperty('CFBundleIdentifier', _fixtureBundle);
+        final control = _Control();
+        final device = _simulator(control, logger);
+        final package = _fixture(fileSystem);
+        control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
+          expect(fileSystem.file(stdoutPath).readAsBytesSync(), isEmpty);
+          expect(fileSystem.file(stderrPath).readAsBytesSync(), isEmpty);
+          expect(arguments, isNot(contains('--disable-service-auth-codes')));
+          final path = output == 'stdout' ? stdoutPath : stderrPath;
+          // The app writes while launch returns, before any file-poll timer runs.
+          fileSystem.file(path).writeAsStringSync(_currentAnnouncement);
+        };
+        LaunchResult? result;
+        device.startApp(
+          package,
+          prebuiltApplication: true,
+          debuggingOptions: DebuggingOptions.enabled(_buildInfo),
+        ).then((value) { result = value; });
+        async.flushMicrotasks();
+        expect(control.stdioLaunches, 1);
+        expect(result, isNull);
+        expect(processes, hasNoRemainingExpectations,
+            reason: 'stdio transport must not start a unified-log subprocess');
+        async.elapse(const Duration(milliseconds: 50));
+        expect(result?.started, isTrue);
+        expect(result?.vmServiceUri, Uri.parse(_currentUri));
+        device.getLogReader(app: package).dispose();
+        async.flushMicrotasks();
+      });
+    }, overrides: overrides);
+  }
+
+  testUsingContext('qfli gives each launch fresh files and rejects stale URI bytes', () {
+    fakeAsync((async) {
+      platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+      plist.setProperty('CFBundleIdentifier', _fixtureBundle);
+      final stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('The Dart VM service is listening on http://127.0.0.1:9/stale=/\n');
+      final control = _Control();
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      final paths = <String>[];
+      control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
+        expect(stdoutPath, startsWith('/runner/stdio/launch-'));
+        expect(stderrPath, startsWith('/runner/stdio/launch-'));
+        expect(stderrPath, isNot(stale.path));
+        expect(paths, isNot(contains(stderrPath)));
+        expect(fileSystem.file(stdoutPath).readAsBytesSync(), isEmpty);
+        expect(fileSystem.file(stderrPath).readAsBytesSync(), isEmpty);
+        paths.add(stderrPath);
+        fileSystem.file(stderrPath).writeAsStringSync(_currentAnnouncement);
+      };
+      for (var launch = 0; launch < 2; launch += 1) {
+        LaunchResult? result;
+        device.startApp(
+          package,
+          prebuiltApplication: true,
+          debuggingOptions: DebuggingOptions.enabled(_buildInfo),
+        ).then((value) { result = value; });
+        async.flushMicrotasks();
+        expect(result, isNull);
+        async.elapse(const Duration(milliseconds: 50));
+        expect(result?.started, isTrue);
+        expect(result?.vmServiceUri, Uri.parse(_currentUri));
+      }
+      expect(paths.toSet(), hasLength(2));
+      expect(stale.readAsStringSync(), contains('/stale=/'));
+      expect(control.stdioLaunches, 2);
+      device.getLogReader(app: package).dispose();
+      async.flushMicrotasks();
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli caps each file read and retains the next tick URI', () {
+    fakeAsync((async) {
+      platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+      plist.setProperty('CFBundleIdentifier', _fixtureBundle);
+      final control = _Control();
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
+        fileSystem.file(stdoutPath).writeAsStringSync(
+          '${'x' * (64 * 1024 - 1)}\n$_currentAnnouncement',
+        );
+      };
+      LaunchResult? result;
+      device.startApp(
+        package,
+        prebuiltApplication: true,
+        debuggingOptions: DebuggingOptions.enabled(_buildInfo),
+      ).then((value) { result = value; });
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 50));
+      expect(result, isNull, reason: 'one tick must read at most 64 KiB per file');
+      async.elapse(const Duration(milliseconds: 50));
+      expect(result?.started, isTrue);
+      expect(result?.vmServiceUri, Uri.parse(_currentUri));
+      device.getLogReader(app: package).dispose();
+      async.flushMicrotasks();
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli fails discovery when a captured line exceeds its bound', () {
+    fakeAsync((async) {
+      platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+      plist.setProperty('CFBundleIdentifier', _fixtureBundle);
+      final control = _Control();
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
+        fileSystem.file(stderrPath).writeAsStringSync('x' * (64 * 1024 + 1));
+      };
+      LaunchResult? result;
+      device.startApp(
+        package,
+        prebuiltApplication: true,
+        debuggingOptions: DebuggingOptions.enabled(_buildInfo),
+      ).then((value) { result = value; });
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 100));
+      expect(result?.started, isFalse);
+      expect(logger.errorText, contains('Launch stdio line exceeded 64 KiB'));
+      device.getLogReader(app: package).dispose();
+      async.flushMicrotasks();
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli preserves partial UTF-8 across file polls', () {
+    fakeAsync((async) {
+      final reader = QfliSimulatorStdioLogReader(directory: '/runner/stdio', name: 'iPhone');
+      final List<int> bytes = utf8.encode('préfix\n$_currentAnnouncement');
+      // End the first read after the leading byte of é (0xc3, 0xa9).
+      reader.stdoutFile.writeAsBytesSync(bytes.sublist(0, 3));
+      final lines = <String>[];
+      reader.logLines.listen(lines.add);
+      async.flushMicrotasks();
+      expect(lines, isEmpty);
+      reader.stdoutFile.writeAsBytesSync(bytes.sublist(3), mode: FileMode.append);
+      reader.poll();
+      async.flushMicrotasks();
+      expect(lines, <String>['préfix', _currentAnnouncement.trimRight()]);
+      reader.dispose();
+      async.flushMicrotasks();
+      expect(async.periodicTimerCount, 0);
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli dispose stops polling and closes the reader', () {
+    fakeAsync((async) {
+      final reader = QfliSimulatorStdioLogReader(directory: '/runner/stdio', name: 'iPhone');
+      var events = 0;
+      var closed = false;
+      reader.logLines.listen((_) { events += 1; }, onDone: () { closed = true; });
+      reader.dispose();
+      reader.stdoutFile.writeAsStringSync(_currentAnnouncement);
+      reader.poll();
+      async.elapse(const Duration(milliseconds: 100));
+      expect(events, 0);
+      expect(closed, isTrue);
+      expect(reader.linesController.isClosed, isTrue);
+      expect(async.periodicTimerCount, 0);
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli rejects a built bundle that differs from the fixture', () {
+    fakeAsync((async) {
+      platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
+      plist.setProperty('CFBundleIdentifier', 'other.bundle');
+      final control = _Control();
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      LaunchResult? result;
+      device.startApp(
+        package,
+        prebuiltApplication: true,
+        debuggingOptions: DebuggingOptions.enabled(_buildInfo),
+      ).then((value) { result = value; });
+      async.flushMicrotasks();
+      expect(result?.started, isFalse);
+      expect(control.launches, 0);
+      expect(control.stdioLaunches, 0);
+      expect(logger.errorText, contains('requires the exact plugin fixture bundle'));
+      expect(async.periodicTimerCount, 0);
+      device.getLogReader(app: package).dispose();
+      async.flushMicrotasks();
+    });
+  }, overrides: overrides);
+
+  testUsingContext('qfli places stdout and stderr options before the simulator id', () async {
+    processes.addCommand(const FakeCommand(command: <String>['which', 'sysctl']));
+    processes.addCommand(const FakeCommand(
+      command: <String>['sysctl', 'hw.optional.arm64'],
+      exitCode: 1,
+    ));
+    processes.addCommand(const FakeCommand(
+      command: <String>[
+        'xcrun', 'simctl', 'launch',
+        '--stdout=/runner/stdio/launch-new/stdout.log',
+        '--stderr=/runner/stdio/launch-new/stderr.log',
+        'test-device', _fixtureBundle, '--enable-dart-profiling',
+      ],
+      stdout: 'com.example.qfliGitExample: 1234\n',
+    ));
+    final control = SimControl(logger: logger, processManager: processes, xcode: xcode);
+    final RunResult result = await control.launchWithStdio(
+      'test-device', _fixtureBundle, <String>['--enable-dart-profiling'],
+      '/runner/stdio/launch-new/stdout.log', '/runner/stdio/launch-new/stderr.log',
+    );
+    expect(result.exitCode, 0);
+    expect(processes, hasNoRemainingExpectations);
+  }, overrides: overrides);
 }
+
+const _fixtureBundle = 'com.example.qfliGitExample';
+const _currentUri = 'http://127.0.0.1:12345/token=/';
+const _currentAnnouncement = 'The Dart VM service is listening on $_currentUri\n';
+
+IOSSimulator _simulator(SimControl control, Logger logger) => IOSSimulator(
+  'test-device', cpuArch: CpuArch.x64, name: 'iPhone',
+  simulatorCategory: 'iOS 18.5', simControl: control, logger: logger,
+);
+
+PrebuiltIOSApp _fixture(FileSystem fileSystem) => PrebuiltIOSApp(
+  projectBundleId: _fixtureBundle,
+  bundleName: 'Runner.app',
+  uncompressedBundle: fileSystem.currentDirectory,
+  applicationPackage: fileSystem.currentDirectory,
+);
 
 const _buildInfo = BuildInfo(
   BuildMode.debug, null,
@@ -165,7 +408,9 @@ class _DelayedSimulator extends IOSSimulator {
 
 class _Control extends Fake implements SimControl {
   int launches = 0;
+  int stdioLaunches = 0;
   void Function()? onLaunch;
+  void Function(String stdoutPath, String stderrPath, List<String> arguments)? onStdioLaunch;
 
   @override
   Future<RunResult> install(String deviceId, String appPath) async =>
@@ -176,6 +421,14 @@ class _Control extends Fake implements SimControl {
       [List<String>? launchArgs]) async {
     launches += 1;
     onLaunch?.call();
+    return RunResult(ProcessResult(0, 0, '', ''), <String>['launch']);
+  }
+
+  @override
+  Future<RunResult> launchWithStdio(String deviceId, String appIdentifier,
+      List<String> launchArgs, String stdoutPath, String stderrPath) async {
+    stdioLaunches += 1;
+    onStdioLaunch?.call(stdoutPath, stderrPath, launchArgs);
     return RunResult(ProcessResult(0, 0, '', ''), <String>['launch']);
   }
 }
