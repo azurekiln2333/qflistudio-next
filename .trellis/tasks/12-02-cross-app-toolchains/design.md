@@ -2,14 +2,14 @@
 
 # Cross-app toolchain contract
 
-Status: revision 1, amendment 2 frozen on December 3, 2026 after source review.
-This amendment clarifies Android request parsing and Next-owned project snapshot
-leases. Its predecessor is amendment 1,
-`a22773e89f6a04bfcb3006342c10da84fd1217cb`, which superseded the changed
-boundaries of the original freeze `8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c`.
-Amendment 1's OHOS, capability, runtime and release-record contracts remain in
-force. Preserved-binary acquisition is still a separate research proposal;
-this amendment adds no such release schema alternative.
+Status: revision 1, amendment 3 frozen on December 3, 2026 after source review.
+This amendment specifies canonical capability string bytes and queryModes,
+and clarifies compiled-ABI and semantic-NUL request validation. Its predecessor
+is amendment 2, `9e74ae678acf87573700161c38bc83e4aa09334f`.
+Amendment 2's bounded Next-owned project snapshot and parser rules remain in
+force. The remaining OHOS, runtime and release-record contracts are unchanged.
+Preview HTTP ownership proof, preserved-binary acquisition and signature-member
+classification remain separate reviews; this amendment adopts none of them.
 The commit containing this amendment heading is its immutable contract receipt.
 Owners may implement their assigned boundaries after receiving that receipt.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
@@ -156,6 +156,19 @@ definition. Document limit: 16 KiB canonical UTF-8. The design names are
 `revision` and `platforms`; implement artifacts and the capability matrix must
 use these names exactly.
 
+Canonical string spelling applies recursively to keys and values. Escape quote
+as `\"` and backslash as `\\`. Use `\b`, `\t`, `\n`, `\f` and `\r` for
+U+0008, U+0009, U+000A, U+000C and U+000D respectively. Encode the remaining
+permitted U+0001..U+001F controls as lowercase `\u00xx`. Reject U+0000,
+invalid UTF-8 and unpaired UTF-16 surrogate escapes. Keep slash, U+007F and
+all other valid Unicode scalar values literal in UTF-8, including U+2028,
+U+2029 and supplementary characters. Do not normalize Unicode. Sort decoded
+keys by Unicode scalar value, never UTF-16 code unit or locale order; reject
+decoded duplicate keys before sorting. The hashed bytes contain no BOM or
+final LF. `research/capability-canonical-vectors.json` supplies the normative
+byte/digest vectors for this canonicalizer. Its primitive objects are test
+inputs, not complete capability documents.
+
 Required capability-document fields:
 
 | Field | Type / constraints |
@@ -179,7 +192,11 @@ An ActionDescriptor has mandatory `action`, `languages` (nonempty subset of
 root languages), `engine` (ASCII token 1..64), `mode` (one of the values below),
 `inputs` (unique array of type tokens, 1..16), and `outputs` (unique array of type
 tokens, 0..16). Optional `analysisLevel` is `syntax` or `semantic`, mandatory
-for `analyze`; optional `queryModes`, `stdinPolicy`, `acceptedExtensions` and
+for `analyze`; `queryModes` is mandatory for `query` and forbidden for all other
+actions. It is a nonempty unique array containing only `statement` and/or
+`script`, preserving declared array order. Missing, empty, duplicate, unknown
+or wrong-type modes invalidate the entire capability document. Request
+`options.mode` must be advertised in that descriptor. Optional `stdinPolicy`, `acceptedExtensions` and
 `commands` are action-specific. `stdinPolicy` is one of `request-only`,
 `request-preferred-project-input-file-fallback`, `project-input-file`, or
 `none`. `acceptedExtensions` is a unique list of canonical lowercase suffixes;
@@ -676,13 +693,17 @@ closed lease object before correlation. Next compares the lease with the install
 package snapshot before launch. The driver needs no extra lease environment/file,
 no self-embedded manifest hash, and no separate source for that snapshot. It
 echoes the exact validated lease in `accepted`. Validate packageName syntax,
-canonical positive decimal-string longVersionCode, a supported ABI value and
+canonical positive decimal-string longVersionCode, an ABI equal to the running
+driver's compiled ABI and
 64 lowercase hex manifestSha256. The exact longVersionCode grammar is
 `^[1-9][0-9]{0,18}$` with numerical value at most `9223372036854775807`, identical
 to the adopted release-record definition. Keep it a string. Zero, leading zero,
 sign, whitespace, decimal point, exponent and overflow are invalid lease values.
 This is the toolchain protocol's restriction; it makes no claim about all Android
 packages' possible version values.
+An otherwise supported ABI that differs from the compiled driver ABI is an
+invalid lease and uses the preaccept rejection below. This comparison adds no
+external lease source or wire key.
 
 The parser accepts JSON syntax independently of capability-document
 canonicalization. Reject duplicate decoded object keys at any depth, unknown
@@ -701,6 +722,10 @@ options/types follow their closed action schema. Invalid JSON syntax (including
 NaN/Infinity or malformed numbers), invalid Unicode and duplicate keys remain
 pre-accept failures. The capability document's independent no-floats rule is
 unchanged; do not apply that document parser as a request-envelope grammar.
+Valid JSON escaped U+0000 in a semantic string such as entry or argv survives
+syntax parsing. Path/argument validation rejects it as correlated `bad_request`
+after `accepted`. Invalid protocol/session/lease strings remain preaccept
+failures. The independent capability-document NUL ban remains unchanged.
 
 An unreadable or unsafe request file, unparseable envelope, wrong protocol,
 noncanonical sessionId or malformed/missing lease cannot establish trusted

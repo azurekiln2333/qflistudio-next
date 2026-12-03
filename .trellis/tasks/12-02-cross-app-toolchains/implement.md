@@ -1,6 +1,6 @@
 # 实施计划：跨应用工具链联动
 
-状态：修订 2。`design.md` 定义契约语义。本文件只写执行顺序、文件边界、验收与回滚。
+状态：修订 3。`design.md` 定义契约语义。本文件只写执行顺序、文件边界、验收与回滚。
 写入者：Pi6 w6D:p6。独占写本文件与 `research/capability-matrix.md`。
 `design.md` 由设计位维护。root 独占 Git、PR、冻结通知、提交与 CI 调度。
 本轮未跑 Git、构建、测试、分析、安装、下载，未派发子代理。
@@ -96,6 +96,9 @@ S8 等全部 PR 全绿并合入 `main`。
 2. **规范化与整份拒收**。拒重复键、浮点、NUL、非法 Unicode。
    输出 UTF-8。对象键按 Unicode 码点递归排序。去无意义空白。数组保序。摘要用小写十六进制。
    文档上限 16 KiB 规范化 UTF-8。
+   字符串转义按设计第 3 节。CI 执行 `research/capability-canonical-vectors.json`。
+   逐字节检查 UTF-8、长度、十六进制和 SHA-256。按 Unicode 标量排序，不做文本归一化。
+   `query` 必填非空唯一的 `queryModes`，只接收 `statement`、`script`。其他动作禁止此字段。
 3. **封闭词表**。`schema=1`。`protocol=qfli-toolchain/1`。
    `revision` 取 1..2147483647。`platforms` 只含 `android` 与 `ohos` 两个键。
    profile 必填 `actions`、`commands`、`delivery`、`presentation`、`nestedPath`。
@@ -567,6 +570,9 @@ applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK�
 | A39 | lease 与 entry 一致性 | Core、Next、语言仓 hosted 测试 | 版本只接收规范正十进制字符串且不超过有符号 64 位上限；entry 拒控制字符、冒号、反斜杠、绝对路径及空、点、双点路径段，按 UTF-8 字节计长 |
 | A40 | 项目快照租约 | Next hosted 单测与 A33 | Android 输入最多 32 MiB、4096 个普通文件、64 层路径及 240 UTF-8 路径字节，SDK 资源独立计量，OHOS 限额不变；捕获未保存编辑和相对依赖，禁止原工作区路径泄漏；编辑、刷新、取消及清理不能改动活动快照；实际进程与流清理后释放 |
 | A41 | 只可搜索祖先目录 | 语言仓 hosted 测试与 A33 | 非 root 身份经过 0111 祖先目录读取合法最终文件；路径越界、符号链接及最终所有权错误仍拒绝 |
+| A42 | canonical 字符串字节 | Core hosted 单测 | 执行四个规范向量，核对字节、长度、十六进制和摘要；补非法 UTF-8、孤立代理项、NUL 与解码后重复键拒收 |
+| A43 | queryModes 动作约束 | Core hosted 单测 | query 必填非空唯一 statement/script 列表；其他动作禁止该字段；请求 mode 必须已声明 |
+| A44 | 编译 ABI 与语义 NUL | Core、Next、语言仓 hosted 测试 | lease ABI 与驱动编译 ABI 不同则接受前拒绝；语义 entry/argv 中转义 NUL 先 accepted 再 bad_request |
 
 测试不得依赖本机执行，全部在 workflow 内跑。
 
