@@ -1,0 +1,296 @@
+{
+  "schema_version": 3,
+  "scope": "local-first agent conversation UI",
+  "app_sha": "de9fba430f529b4e06f74375b5c033a597027a64",
+  "core_sha": "cc67ceafc97cf20df07b4868946a5ff875815e8d",
+  "core_tree": "67526efa13a899ff24a73aa45faf78b1c6c7ed37",
+  "observed_at_utc": "2026-12-01T18:21:30.6955561Z",
+  "execution": "GitHub-hosted only; no local builds, tests, analyzers, formatters, installs, WSL or artifact downloads",
+  "accepted_correctness": [
+    {
+      "repository": "qflistudio-core",
+      "run_id": 46654460206,
+      "workflow": "core-check",
+      "conclusion": "success",
+      "jobs": 7,
+      "head_sha": "cc67ceafc97cf20df07b4868946a5ff875815e8d",
+      "url": "https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460206"
+    },
+    {
+      "repository": "qflistudio-core",
+      "run_id": 46654460207,
+      "workflow": "core-consumer-check",
+      "conclusion": "success",
+      "jobs": 2,
+      "consumer_targets": ["official", "ohos"],
+      "head_sha": "cc67ceafc97cf20df07b4868946a5ff875815e8d",
+      "url": "https://github.com/azurekiln2333/qflistudio-core/actions/runs/46654460207"
+    },
+    {
+      "repository": "qflistudio-next",
+      "run_id": 46676719395,
+      "workflow": "Agent conversation UI",
+      "conclusion": "success",
+      "jobs": 1,
+      "head_sha": "de9fba430f529b4e06f74375b5c033a597027a64",
+      "url": "https://github.com/azurekiln2333/qflistudio-next/actions/runs/46676719395",
+      "artifact": {
+        "id": 15504225665,
+        "name": "agent-ui-verification-de9fba430f529b4e06f74375b5c033a597027a64",
+        "digest": "sha256:9b3db55b21180a6662b96d4baf5e567f419fb23502d2cad419e6c46aa5d113de",
+        "size_in_bytes": 19365,
+        "expired": false,
+        "downloaded": false
+      }
+    }
+  ],
+  "installer": {
+    "run_id": 46656500538,
+    "workflow": "App installers",
+    "event": "workflow_dispatch",
+    "head_sha": "2c1275c421450fc154d58acea3f146624a2c9810",
+    "url": "https://github.com/azurekiln2333/qflistudio-next/actions/runs/46656500538",
+    "acceptance": "failed_blocked_for_app_2c1275c421450fc154d58acea3f146624a2c9810_core_cc67ceafc97cf20df07b4868946a5ff875815e8d",
+    "attempts": [
+      {
+        "attempt": 1,
+        "status": "completed",
+        "conclusion": "failure",
+        "observed_at_utc": "2026-12-01T14:03:05.9890188Z",
+        "required_jobs_passed": 15,
+        "successful_required_job_ids": [
+          142674310013,
+          142674384489,
+          142674384585,
+          142674384644,
+          142674384675,
+          142674384681,
+          142674384725,
+          142674492108,
+          142674492168,
+          142674492219,
+          142674492237,
+          142674492268,
+          142674492382,
+          142674492384,
+          142674492416
+        ],
+        "successful_required_job_conclusion": "success",
+        "terminal_exceptions": [
+          {
+            "id": 142674492300,
+            "name": "macOS arm64 DMG",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "runner_name": "",
+            "steps": [],
+            "interpretation": "runner acquisition cancellation; no job steps ran"
+          },
+          {
+            "id": 142674492388,
+            "name": "macOS x86_64 DMG",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "runner_name": "",
+            "steps": [],
+            "interpretation": "runner acquisition cancellation; no job steps ran"
+          },
+          {
+            "id": 142674492215,
+            "name": "Studio Git iOS integration test",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "failed_step": "Run the plugin integration test on the simulator",
+            "failed_step_conclusion": "failure",
+            "diagnostic_steps": "completed",
+            "interpretation": "the integration step failed before the job was cancelled; failure reason is not inferred here"
+          }
+        ],
+        "non_required_publish_job": {
+          "id": 142690623546,
+          "name": "Publish verified release or preview",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      },
+      {
+        "attempt": 2,
+        "status": "completed",
+        "conclusion": "failure",
+        "run_started_at": "2026-12-01T13:55:17Z",
+        "completed_at": "2026-12-01T14:30:17Z",
+        "observed_at_utc": "2026-12-01T14:35:49.2360390Z",
+        "reused_successful_jobs": 15,
+        "reused_successful_job_ids": [
+          142692129751,
+          142692131105,
+          142692131936,
+          142692132231,
+          142692132338,
+          142692132460,
+          142692132534,
+          142692132884,
+          142692133478,
+          142692134214,
+          142692226770,
+          142692232210,
+          142692236372,
+          142692244241,
+          142692246226
+        ],
+        "reused_successful_job_conclusion": "success",
+        "terminal_retry_jobs": [
+          {
+            "id": 142692130026,
+            "name": "macOS arm64 DMG",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "completed_at": "2026-12-01T14:10:35Z",
+            "runner_name": "",
+            "steps": [],
+            "interpretation": "runner acquisition cancellation; no job steps ran"
+          },
+          {
+            "id": 142692130340,
+            "name": "macOS x86_64 DMG",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "completed_at": "2026-12-01T14:10:35Z",
+            "runner_name": "",
+            "steps": [],
+            "interpretation": "runner acquisition cancellation; no job steps ran"
+          },
+          {
+            "id": 142692130489,
+            "name": "Studio Git iOS integration test",
+            "status": "completed",
+            "conclusion": "failure",
+            "started_at": "2026-12-01T14:05:26Z",
+            "completed_at": "2026-12-01T14:30:16Z",
+            "runner_name": "GitHub Actions 1000005279",
+            "interpretation": "iOS plugin integration retry failed; failure details remain in GitHub diagnostics and are not inferred here"
+          }
+        ],
+        "non_required_publish_job": {
+          "id": 142715615352,
+          "name": "Publish verified release or preview",
+          "status": "completed",
+          "conclusion": "skipped",
+          "completed_at": "2026-12-01T14:30:16Z"
+        },
+        "interpretation": "15 successful jobs were reused from the workflow execution; package acceptance is failed/blocked by all three terminal retry jobs"
+      }
+    ],
+    "artifact_metadata_observed": {
+      "source": "GitHub Actions run-scoped API metadata",
+      "downloaded": false,
+      "artifacts": [
+        {"id": 15497067290, "name": "git-ios-integration-46656500538", "digest": "sha256:7be89efc70380bd939b8dbd73c49c5a94520b300d3c20f0f896c29cc1904d21f", "size_in_bytes": 168547, "expired": false, "created_at": "2026-12-01T14:29:52Z", "expires_at": "2026-12-15T14:29:50Z"},
+        {"id": 15493700728, "name": "verification-flutter-core", "digest": "sha256:2d10c622cc5783b44e71baa77e3219e70c931092b39e56d28d36e23033168c0d", "size_in_bytes": 219844, "expired": false},
+        {"id": 15493670311, "name": "qflistudio-5.0.14-android-arm64-v8a", "digest": "sha256:fa2b0928a1639fe2d77cb92f875c998b854aed5cdb84138e0a62b29f02f7b24f", "size_in_bytes": 17993020, "expired": false},
+        {"id": 15493669324, "name": "git-ios-integration-46656500538", "digest": "sha256:821af03d7f4c746715ec06bfceef86efbe414318575f457f7eba787d0326f9f0", "size_in_bytes": 173247, "expired": false},
+        {"id": 15493455456, "name": "qflistudio-5.0.14-android-x86_64", "digest": "sha256:0de649d30c88df86a26d25548a4b299e66eab0460df4c4f2e9017949befec746", "size_in_bytes": 18123625, "expired": false},
+        {"id": 15493400078, "name": "qfli-remote-assistant-5.0.14-windows-x64", "digest": "sha256:7507b1de0497794d93246e4e8bf786bde43b3046f91ba01fa44a68466939e786", "size_in_bytes": 186360176, "expired": false},
+        {"id": 15493330157, "name": "verification-windows-assistant", "digest": "sha256:09a492a5979d89ebc3a12f555faf70585e7d59e84ae1b82118f956675198a1e2", "size_in_bytes": 2126, "expired": false},
+        {"id": 15493055138, "name": "verification-companion-ubuntu-24.04", "digest": "sha256:9c2d54ddb976291d7d26b5b06108ba96e2d08f6608b9a7d7c361ab88b6fa8f25", "size_in_bytes": 8024, "expired": false},
+        {"id": 15493020727, "name": "qflistudio-5.0.14-windows-x64", "digest": "sha256:dc62a051e3699386bbeb2ecb9d38dd314434db3b21527e46ec9e6bdf11a053f9", "size_in_bytes": 36799918, "expired": false},
+        {"id": 15492950645, "name": "qflistudio-5.0.14-ohos-arm64", "digest": "sha256:97f6659f162cc889ef7dfe15b9f25eedd352a568c814b34062332f7b748c9a1e", "size_in_bytes": 20333292, "expired": false},
+        {"id": 15492856161, "name": "qflistudio-5.0.14-ios-arm64", "digest": "sha256:30fc2e9ed64ba9e8115808b1a2c9f0920653b514988c86eac4e14534a84d6170", "size_in_bytes": 18246691, "expired": false},
+        {"id": 15492541183, "name": "verification-flutter-app", "digest": "sha256:02050b6c4ea3e5aa9c3a59d655d2f881f1cea680a2e3457372aca205fd95ae86", "size_in_bytes": 2261, "expired": false},
+        {"id": 15492464471, "name": "qflistudio-5.0.14-linux-arm64", "digest": "sha256:570870ac4fbad08e592e23188dffff055fc86bef231c23f8be1b16f05ecdb478", "size_in_bytes": 32527212, "expired": false},
+        {"id": 15492268840, "name": "verification-companion-windows-2022", "digest": "sha256:3e5c68d03927fff20f139232646c8a14c471277a429c56607261ed836adaf6fa", "size_in_bytes": 7599, "expired": false},
+        {"id": 15492059438, "name": "verification-java-interop", "digest": "sha256:b24b9207008a5678b46c98d22323e6b9c9cc53040613db12f28df43f85066b58", "size_in_bytes": 800, "expired": false},
+        {"id": 15491179715, "name": "qflistudio-5.0.14-linux-x64", "digest": "sha256:fe20e87888b3aa6539ad91857655fb81e5f4cc90c457dc263b148c48467e0fca", "size_in_bytes": 33247047, "expired": false},
+        {"id": 15491144077, "name": "qflistudio-5.0.14-android-armeabi-v7a", "digest": "sha256:795e1a1168628c101d80acf01385d1a8bee17e949bf6ae48eb1be2493fe5c3fe", "size_in_bytes": 17722115, "expired": false},
+        {"id": 15490829546, "name": "qflistudio-5.0.14-windows-arm64", "digest": "sha256:00da11917035cf38af591c21a055518a0157dcdd917a50981897b09f5d264fd3", "size_in_bytes": 35444677, "expired": false}
+      ],
+      "artifact_metadata_observed_at_utc": "2026-12-01T14:35:21.6795166Z",
+      "new_artifact_expiry_observed": "2026-12-15T14:29:50Z"
+    }
+  },
+  "latest_installer_candidate": {
+    "run_id": 46679263746,
+    "workflow": "App installers",
+    "attempt": 1,
+    "event": "workflow_dispatch",
+    "status": "completed",
+    "conclusion": "failure",
+    "created_at": "2026-12-01T15:27:21Z",
+    "run_started_at": "2026-12-01T15:27:21Z",
+    "completed_at": "2026-12-01T15:51:58Z",
+    "observed_at_utc": "2026-12-01T18:21:30.6955561Z",
+    "app_sha": "de9fba430f529b4e06f74375b5c033a597027a64",
+    "app_tree": "a143785f055fb8bf328fc86a42b9a0a2e7058411",
+    "core_sha": "cc67ceafc97cf20df07b4868946a5ff875815e8d",
+    "url": "https://github.com/azurekiln2333/qflistudio-next/actions/runs/46679263746",
+    "acceptance": "failed; all required jobs except the iOS plugin integration job succeeded",
+    "job_totals": {"total": 19, "success": 17, "failure": 1, "skipped": 1},
+    "jobs": [
+      {"id": 142755768953, "name": "Require GitHub-hosted execution", "conclusion": "success"},
+      {"id": 142755907213, "name": "Verify Node companion on windows-2022", "conclusion": "success"},
+      {"id": 142755907280, "name": "Resolve the Flutter stable version", "conclusion": "success"},
+      {"id": 142755907336, "name": "Verify pinned Java foreground receiver", "conclusion": "success"},
+      {"id": 142755907435, "name": "Verify app with OHOS Flutter", "conclusion": "success"},
+      {"id": 142755907462, "name": "Verify Node companion on ubuntu-24.04", "conclusion": "success"},
+      {"id": 142755907470, "name": "Verify core with OHOS Flutter", "conclusion": "success"},
+      {"id": 142756103571, "name": "Verify and package Windows assistant", "conclusion": "success"},
+      {"id": 142756103584, "name": "iOS unsigned IPA", "conclusion": "success"},
+      {"id": 142756103630, "name": "Studio Git iOS integration test", "conclusion": "failure", "runner_name": "GitHub Actions 1000005299", "started_at": "2026-12-01T15:28:16Z", "completed_at": "2026-12-01T15:51:58Z", "failed_step": {"number": 10, "name": "Run the plugin integration test on the simulator", "conclusion": "failure", "interpretation": "timed out"}},
+      {"id": 142756103644, "name": "macOS x86_64 DMG", "conclusion": "success", "runner_name": "GitHub Actions 1000005300", "started_at": "2026-12-01T15:28:16Z", "completed_at": "2026-12-01T15:33:03Z"},
+      {"id": 142756103703, "name": "macOS arm64 DMG", "conclusion": "success", "runner_name": "GitHub Actions 1000005307", "started_at": "2026-12-01T15:32:56Z", "completed_at": "2026-12-01T15:37:54Z"},
+      {"id": 142756103743, "name": "OHOS unsigned HAP", "conclusion": "success"},
+      {"id": 142756103781, "name": "Windows arm64 installer", "conclusion": "success"},
+      {"id": 142756103861, "name": "Linux arm64 packages", "conclusion": "success"},
+      {"id": 142756103901, "name": "Linux x64 packages", "conclusion": "success"},
+      {"id": 142756103908, "name": "Android release APKs", "conclusion": "success"},
+      {"id": 142756103924, "name": "Windows x64 installer", "conclusion": "success"},
+      {"id": 142773616314, "name": "Publish verified release or preview", "conclusion": "skipped"}
+    ],
+    "artifact_metadata_observed_at_utc": "2026-12-01T16:00:13.7436517Z",
+    "artifacts_downloaded": false,
+    "artifacts": [
+      {"id": 15507436717, "name": "git-ios-integration-46679263746", "digest": "sha256:53441025e85665c24a9edb78e1c5b9b9182c9eb50b200ec69242e5b8a47dbc40", "size_in_bytes": 120905, "expired": false, "expires_at": "2026-12-15T15:51:26Z"},
+      {"id": 15505627695, "name": "qflistudio-5.0.14-linux-x64", "digest": "sha256:aed8ed06bc1d85ff57dbb31d89b73eeffb9808aa1dddb649711ce393dab51de8", "size_in_bytes": 33245984, "expired": false, "expires_at": "2026-12-15T15:30:03Z"},
+      {"id": 15505362600, "name": "qfli-remote-assistant-5.0.14-windows-x64", "digest": "sha256:c91b4f90efba93aec7d055be301ebc392e7ba62a6693f1de0757c21af6e0efcd", "size_in_bytes": 186360181, "expired": false, "expires_at": "2026-12-15T15:31:23Z"},
+      {"id": 15505297316, "name": "qflistudio-5.0.14-android-armeabi-v7a", "digest": "sha256:62ee831582f5c755caaf705efd2f908137fc51be5d02b0a2083fe8bd83d7c02a", "size_in_bytes": 17722124, "expired": false, "expires_at": "2026-12-15T15:30:31Z"},
+      {"id": 15505207176, "name": "verification-companion-windows-2022", "digest": "sha256:6a049dec9b9341e8ea28aad47af59e9af4f7de9f6aa92ea4cba3c093757a9e6c", "size_in_bytes": 7586, "expired": false, "expires_at": "2026-12-15T15:29:25Z"},
+      {"id": 15505128954, "name": "qflistudio-5.0.14-macos-arm64", "digest": "sha256:f914316f42a3081da2a6a0b5efcfcf3fb9b07794b9f6736a64eb26804c9d9fbf", "size_in_bytes": 21812708, "expired": false, "expires_at": "2026-12-15T15:37:17Z"},
+      {"id": 15504772426, "name": "qflistudio-5.0.14-android-arm64-v8a", "digest": "sha256:ed27ab3894437ed4da50c82cecf8e3f1c237af05ccb63db0e912ad71ca0a3632", "size_in_bytes": 17993019, "expired": false, "expires_at": "2026-12-15T15:30:33Z"},
+      {"id": 15504712865, "name": "qflistudio-5.0.14-macos-x86_64", "digest": "sha256:2f00e95ff62a8fcba78510f8724ff4906d26ee1578cedbc688f8558fea7dbaea", "size_in_bytes": 22989501, "expired": false, "expires_at": "2026-12-15T15:32:17Z"},
+      {"id": 15504672636, "name": "qflistudio-5.0.14-ios-arm64", "digest": "sha256:6ee224c734095af9be1b636d9e5880fce8980111c033007cb011a4cc42c88fb34", "size_in_bytes": 18246642, "expired": false, "expires_at": "2026-12-15T15:31:36Z"},
+      {"id": 15504597778, "name": "qflistudio-5.0.14-windows-x64", "digest": "sha256:cdd49bf8bd19d7c25394e672d6dab687db652239b38d27a911c2282c699d4fba", "size_in_bytes": 36799519, "expired": false, "expires_at": "2026-12-15T15:31:56Z"},
+      {"id": 15504462693, "name": "qflistudio-5.0.14-android-x86_64", "digest": "sha256:63493526abbd77112d77d5cb23f0438072ab04270d4b6085b1672af13984517d", "size_in_bytes": 18123631, "expired": false, "expires_at": "2026-12-15T15:30:29Z"},
+      {"id": 15504438304, "name": "verification-flutter-core", "digest": "sha256:b40e547fd12c2478f7d464050af3ddc06dd595f3f62389fe823387c276f5b8f5", "size_in_bytes": 220167, "expired": false, "expires_at": "2026-12-15T15:34:00Z"},
+      {"id": 15504267502, "name": "verification-java-interop", "digest": "sha256:f77bd8327f8b84f0e88d4788e51ddab4a2a55ef78f2c1a4cc0610676fb03c31a", "size_in_bytes": 803, "expired": false, "expires_at": "2026-12-15T15:27:50Z"},
+      {"id": 15504142725, "name": "qflistudio-5.0.14-windows-arm64", "digest": "sha256:7ea44b5518c3e503eef0f56121dcb9f84337118f0d165d737c2084477b49c374", "size_in_bytes": 35436627, "expired": false, "expires_at": "2026-12-15T15:32:44Z"},
+      {"id": 15503948140, "name": "verification-companion-ubuntu-24.04", "digest": "sha256:03a1cc88670dbcfebff9d14b6c52dd7469a2fbad5bd30ad3ea48b8ebf2aef468", "size_in_bytes": 8027, "expired": false, "expires_at": "2026-12-15T15:29:16Z"},
+      {"id": 15503728352, "name": "qflistudio-5.0.14-linux-arm64", "digest": "sha256:6d7af9d58cc74d80efb32ccdc4b5734c8541208b25654f48d42865b803438696", "size_in_bytes": 32527197, "expired": false, "expires_at": "2026-12-15T15:30:37Z"},
+      {"id": 15503708512, "name": "qflistudio-5.0.14-ohos-arm64", "digest": "sha256:0d13758415e8e454706a5ee52ab4bc8e15026b0eef401d0ed5ac1b3e6a530d9a", "size_in_bytes": 20333292, "expired": false, "expires_at": "2026-12-15T15:31:30Z"},
+      {"id": 15503548590, "name": "verification-windows-assistant", "digest": "sha256:d78b0e4dde7fbd36c65a288fad2c0b79f69df16acb124b5afc608c82cc340901", "size_in_bytes": 2249, "expired": false, "expires_at": "2026-12-15T15:31:43Z"},
+      {"id": 15503233272, "name": "verification-flutter-app", "digest": "sha256:9771f14d55bffd5f2845c04f4efc73d272d80d4e7ea5afaa734e4e522779fc1c", "size_in_bytes": 2269, "expired": false, "expires_at": "2026-12-15T15:28:40Z"}
+    ]
+  },
+  "limitations": [
+    "Installer package acceptance for the latest exact candidate is failed: run 46679263746 completed with 17 successful jobs, the required iOS plugin integration job timed out, and the publish gate was skipped.",
+    "App de9fba430f529b4e06f74375b5c033a597027a64 with Core cc67ceafc97cf20df07b4868946a5ff875815e8d passed focused run 46676719395, but that does not override the installer integration timeout.",
+    "Attempt-2 macOS arm64 and x86_64 jobs for earlier installer run 46656500538 were cancelled before runner acquisition.",
+    "Attempt-2 iOS plugin integration job in earlier run 46656500538 failed at 2026-12-01T14:30:16Z; no failure reason is inferred here.",
+    "Workflow-only repair was unvalidated when earlier installer candidate was dispatched; current candidate run 46679263746 is terminal and failed at iOS integration.",
+    "Physical-device latency and physical-device acceptance unmeasured.",
+    "Production signing not accepted; observed iOS IPA and OHOS HAP are unsigned, and Android CI signing is temporary CI signing.",
+    "Attempt-1 iOS integration failure reason is not inferred from the cancelled job conclusion.",
+    "Existing persisted tool/history bodies retain their 8Ki-character tail limit.",
+    "Expanded details use selectable plain text."
+  ],
+  "preservation": [
+    "Canonical roots unchanged.",
+    "Stashes and linked worktrees retained.",
+    "Old root and private backups retained.",
+    "WSL registrations and VHDs retained.",
+    "Installer run 46656500538 attempt 1 and attempt 2 failures remain preserved separately.",
+    "Installer run 46679263746 is a separate terminal failure; its 17 successful jobs, timed-out iOS integration job, and skipped publish gate are recorded individually.",
+    "No artifact was downloaded and no new dispatch or local validation was performed.",
+    "Pi7 supplied bounded macOS success evidence for run 46679263746; Pi6 supplied the iOS timeout status.",
+    "No diagnosis or result is asserted for any later uncommitted candidate."
+  ]
+}

@@ -1,0 +1,294 @@
+name: Agent conversation UI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-conversation-ui.yml"
+      - ".github/workflows/app-installers.yml"
+      - ".github/actions/app-setup/**"
+      - "tool/ci/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-conversation-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CORE_REF: acf0720a4b75f2b27ce800b0f7259be0ae68f0c6
+  CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
+  JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
+  FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
+  FLUTTER_OHOS_REVISION: adaf911c35c9136a7d18fc424d714c9ec7724e60
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qflistudio
+
+jobs:
+  ios-log-start:
+    name: Pinned iOS simulator log-start regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out App
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out the exact official Flutter tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: flutter/flutter
+          ref: ab2912035e160d9cad6306df307576da6128ebdb
+          path: flutter-ios-tool
+          persist-credentials: false
+
+      - name: Apply the simulator-only source correction
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          python3 -m py_compile tool/ci/prepare_ios_log_reader.py tool/ci/watch_ios_vm_service.py
+          python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool
+          cp tool/ci/flutter_ios_log_start_test.dart.template ../flutter-ios-tool/packages/flutter_tools/test/general.shard/ios/qfli_log_start_test.dart
+
+      - name: Run pinned Flutter simulator and ordering regressions
+        working-directory: flutter-ios-tool/packages/flutter_tools
+        run: |
+          set -euo pipefail
+          ../../bin/dart pub get
+          ../../bin/dart analyze lib/src/ios/simulators.dart test/general.shard/ios/qfli_log_start_test.dart
+          ../../bin/dart run test test/general.shard/ios/simulators_test.dart test/general.shard/ios/qfli_log_start_test.dart --reporter expanded
+
+      - name: Check source restoration
+        run: |
+          set -euo pipefail
+          python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool --restore
+          git -C ../flutter-ios-tool diff --exit-code -- packages/flutter_tools/lib/src/ios/simulators.dart
+
+      - name: Prove the ordering regression rejects the original source
+        working-directory: flutter-ios-tool/packages/flutter_tools
+        run: |
+          set -euo pipefail
+          status=0
+          ../../bin/dart run test test/general.shard/ios/qfli_log_start_test.dart \
+            --plain-name 'qfli waits for simulator log initialization before launch' \
+            --reporter expanded > "$RUNNER_TEMP/ios-log-start-negative.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/ios-log-start-negative.log"
+          test "$status" -ne 0
+          grep -F 'qfli launch preceded log initialization' "$RUNNER_TEMP/ios-log-start-negative.log"
+
+  local-conversations:
+    name: Local conversation regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require GitHub-hosted execution
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -n "$GITHUB_RUN_ID"
+          test -n "$GITHUB_SHA"
+
+      - name: Check out exact App source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out Java fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-java
+          ref: ${{ env.JAVA_REF }}
+          path: qfli_java
+          persist-credentials: false
+
+      - name: Set up pinned OHOS Flutter and Core
+        id: setup
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_OHOS_TAG }}
+          flutter-commit: ${{ env.FLUTTER_OHOS_REVISION }}
+          flutter-mode: ohos
+          core-ref: ${{ env.CORE_REF }}
+          cache-scope: agent-conversation-ui
+          patch-upstream-core: "false"
+          ohos-platform-tooling: "false"
+
+      - name: Check installer workflow Bash and Python syntax
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          python3 -m pip install --disable-pip-version-check --no-input 'PyYAML==6.0.2'
+          python3 tool/ci/check_run_blocks.py .github/workflows/app-installers.yml
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          import subprocess
+          import yaml
+
+          workflow = Path('.github/workflows/app-installers.yml')
+          document = yaml.safe_load(workflow.read_text(encoding='utf-8'))
+          job = document.get('jobs', {}).get('git-ios-integration')
+          if not isinstance(job, dict):
+              raise SystemExit('missing jobs.git-ios-integration')
+          steps = {
+              step.get('name'): step
+              for step in job.get('steps', [])
+              if isinstance(step, dict) and step.get('name')
+          }
+          expected = (
+              'Boot an iPhone simulator',
+              'Collect the Runner system log',
+          )
+          bodies = []
+          for name in expected:
+              step = steps.get(name)
+              if not isinstance(step, dict) or not isinstance(step.get('run'), str):
+                  raise SystemExit(f'missing run block: {name}')
+              matches = re.findall(
+                  r"(?ms)^[^\n]*<<[ \t]*'PY'[^\n]*\n(.*?)(?:^PY[ \t]*$)",
+                  step['run'],
+              )
+              if len(matches) != 1:
+                  raise SystemExit(f'{name}: expected exactly one quoted PY heredoc, found {len(matches)}')
+              bodies.append((name, matches[0]))
+          if len(bodies) != 2:
+              raise SystemExit(f'expected 2 installer PY heredocs, found {len(bodies)}')
+          for name, body in bodies:
+              compile(body, f'{workflow}:git-ios-integration:{name}', 'exec')
+              print(f'compiled {name}')
+
+          helper_steps = {
+              'Prepare the pinned simulator log reader': 'prepare_ios_log_reader.py',
+              'Restore the pinned simulator log reader': 'prepare_ios_log_reader.py',
+              'Run the plugin integration test on the simulator': 'watch_ios_vm_service.py',
+          }
+          app_root = Path(os.environ['GITHUB_WORKSPACE']) / 'qflistudio'
+          for step_name, helper_name in helper_steps.items():
+              step = steps.get(step_name)
+              if not isinstance(step, dict) or not isinstance(step.get('run'), str):
+                  raise SystemExit(f'missing helper invocation step: {step_name}')
+              python_invocations = re.findall(
+                  r"""(?<![\w.-])python3[ \t]+("[^"]+"|'[^']+'|[^\s;&|]+)""",
+                  step['run'],
+              )
+              helper_argument = f'"$GITHUB_WORKSPACE/qflistudio/tool/ci/{helper_name}"'
+              if python_invocations != [helper_argument]:
+                  raise SystemExit(f'{step_name}: expected exactly one python3 invocation of {helper_argument}')
+              helper_path = app_root / 'tool' / 'ci' / helper_name
+              if not helper_path.is_file():
+                  raise SystemExit(f'{step_name}: App helper is missing: {helper_path}')
+              tracked = subprocess.run(
+                  ['git', '-C', str(app_root), 'ls-files', '--error-unmatch', '--', f'tool/ci/{helper_name}'],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+              )
+              if tracked.returncode != 0:
+                  raise SystemExit(f'{step_name}: App helper is not tracked: {helper_path}')
+              print(f'{step_name}: verified exact invocation and tracked App helper {helper_path}')
+          PY
+
+      - name: Record immutable source pair
+        run: |
+          set -euo pipefail
+          [[ "$CORE_REF" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C ../qflistudio-core rev-parse HEAD)" = "$CORE_REF"
+          test "$(git -C ../qfli_java rev-parse HEAD)" = "$JAVA_REF"
+          printf 'app_sha=%s\ncore_sha=%s\njava_sha=%s\nrun_id=%s\n' \
+            "$GITHUB_SHA" "$CORE_REF" "$JAVA_REF" "$GITHUB_RUN_ID" \
+            | tee "$RUNNER_TEMP/agent-ui-revisions.log"
+          cat "$RUNNER_TEMP/agent-ui-revisions.log" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted correctness checks do not establish physical-device latency or production signing.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve Core packages
+        id: packages
+        working-directory: qflistudio-core
+        run: flutter pub get
+
+      - name: Check all Dart formatting changed by this task
+        working-directory: qflistudio-core
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$CORE_BASE"
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$CORE_BASE" HEAD -- '*.dart')
+          test "${#files[@]}" -gt 0
+          format_status=0
+          dart format "${files[@]}" || format_status=$?
+          git diff --binary -- "${files[@]}" | tee "$RUNNER_TEMP/agent-ui-format.patch"
+          test "$format_status" -eq 0
+          test ! -s "$RUNNER_TEMP/agent-ui-format.patch"
+
+      - name: Check reusable UI import boundary
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('lib/agent_ui').resolve()
+          violations = []
+          for source in root.rglob('*.dart'):
+              for uri in re.findall(r"(?:import|export)\s+['\"]([^'\"]+)['\"]", source.read_text(encoding='utf-8')):
+                  if uri.startswith(('dart:', 'package:flutter/')):
+                      continue
+                  if uri.startswith('package:qfli_studio_core/agent_ui/'):
+                      continue
+                  if ':' not in uri and (source.parent / uri).resolve().is_relative_to(root):
+                      continue
+                  violations.append(f'{source.relative_to(root)}: {uri}')
+          if violations:
+              raise SystemExit('\n'.join(violations))
+          print('Agent UI imports are provider-neutral.')
+          PY
+
+      - name: Analyze Core
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/agent-ui-analyze.log"
+
+      - name: Run local Agent regression suites
+        timeout-minutes: 8
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        working-directory: qflistudio-core
+        env:
+          QFLI_STUDIO_APP_ROOT: ${{ github.workspace }}/qflistudio
+          QFLI_STUDIO_JAVA_ROOT: ${{ github.workspace }}/qfli_java
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter expanded \
+            test/agent_ui test/harness \
+            test/harness_herdr_*_test.dart \
+            test/chat_transcript_test.dart test/chat_transcript_position_test.dart \
+            test/thinking_bubble_test.dart test/agent_file_card_test.dart \
+            test/editor_agent_navigation_test.dart test/editor_agent_quick_bar_sync_test.dart \
+            test/agent_session_test.dart test/agent_session_compaction_test.dart \
+            test/vibe_agent_facade_test.dart \
+            test/workbench_session_view_test.dart test/workbench_agent_pane_test.dart \
+            test/large_screen_workbench_cleanup_test.dart test/main_workspace_sessions_test.dart \
+            2>&1 | tee "$RUNNER_TEMP/agent-ui-test.log"
+
+      - name: Retain verification logs on GitHub
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: agent-ui-verification-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/agent-ui-*.log
+            ${{ runner.temp }}/agent-ui-format.patch
+          if-no-files-found: ignore
+          retention-days: 14

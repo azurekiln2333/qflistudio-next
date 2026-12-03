@@ -3,14 +3,14 @@
 - Query: Specify the smallest Next-owned Android broker/launcher change that continuously retains the actual FRONT and BRIDGE listeners, identifies the required startup-contract amendment, and defines hosted proof.
 - Scope: mixed; exact frozen contract and owner receipts, local integration seams, public Android/Dart APIs.
 - Date: 2026-12-03
-- Status: READY for bounded owner review. This file is a proposal, not a freeze, a wire change, an implemented launcher, or runtime evidence.
+- Status: Updated after Web reviewed proposal SHA `53e79830f9032746acb39681e51278cc5592bb04`. This file remains unadopted and subject to Next/Core review; it is not a freeze, wire change, implementation, or runtime evidence.
 - Authority: Next `2ceb001003b4185b01544242116bb7fb0d07e1e4` remains the frozen contract.
 
 ## Findings
 
 ### 1. Exact inputs and source conclusions
 
-The three required receipts were read through the GitHub contents API at their full immutable revisions:
+The original three required receipts were read through the GitHub contents API at their full immutable revisions:
 
 | Repository / revision | File and lines | Finding |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ The three required receipts were read through the GitHub contents API at their f
 | Same Web receipt | `research/nginx-inherited-listener.md:29` | `NGINX` takes actual decimal descriptors delimited by `;` or `:`. The final delimiter is required. Canonical single-FD spelling is `NGINX=7;` when the actual inherited FD is 7. |
 | Same Web receipt | `research/nginx-inherited-listener.md:36` | Nginx compares socket type/address/port with configuration. An unmatched listener can enter a fresh-bind path. An environment string alone proves no adoption. |
 | Same Web receipt | `research/nginx-inherited-listener.md:44` | Next must retain FRONT independently of driver/master/worker lifetime, with a separate held BRIDGE, through view disposal and confirmed tree/pipe cleanup. |
+| Web `15ebe5d2702bbbb008d1c2362c05571fada56d87` | `.trellis/tasks/12-02-cross-app-toolchains/research/native-listener-proposal-review.md` | Reviewed this exact proposal: FRONT must be nonblocking; the raw `NGINX` value needs strict validation before import; guard each Nginx cycle before fresh bind/reuseport; enforce the no-USR2 policy and state worker replacement behavior. |
 | Next `01b0ebb8072410beb109f78ed7e6be884ca35eaa` | `research/preview-http-draft.md:87` | HMAC proves a path at one instant. It does not close the proof-to-browser rebind window. The native handoff and continuous ownership remain an open gate. |
 | Next `2ceb001003b4185b01544242116bb7fb0d07e1e4` | `design.md:551`, `design.md:648`, `design.md:879` | Driver argv is fixed. Child environment is allowlisted. Kotlin launches a Next-owned supervisor PIE using ProcessBuilder. |
 | Same frozen Next receipt | `design.md:933`, `design.md:964`, `design.md:977` | Preview options are closed schema 1. The old front candidate is released before launch. Results say no secret, despite bearer paths. These provisions need an explicit amendment. |
@@ -117,15 +118,68 @@ package lease, socket identity and actual port. Bridge registration binds the
 same session/generation to its independently held socket. Never derive this
 registration from incoming HTTP headers, a claimed PID, or an extension event.
 
-1. Register session/generation and one monotonic deadline before asynchronous preparation. Capture source/assets/package leases under the frozen rules. Bind BRIDGE and, for nginx mode, allocate FRONT with `socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP)`, bind `127.0.0.1:0`, and listen. Do not enable SO_REUSEPORT or SO_REUSEADDR. Check every syscall and require getsockname's actual nonzero port. Retain the socket without accepting from it.
-2. Record `SO_TYPE=SOCK_STREAM`, `SO_ACCEPTCONN=1`, AF_INET, exact loopback address/port, and `fstat` socket identity. Allocate no second FRONT for the same live generation. Generate keys, register the bridge proof context, and write the exact mode-0600 config using those actual endpoints. Config bytes remain leased and host-owned.
+1. Register session/generation and one monotonic deadline before asynchronous preparation. Capture source/assets/package leases under the frozen rules. Bind BRIDGE and, for nginx mode, allocate FRONT with `socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, IPPROTO_TCP)`, bind `127.0.0.1:0`, and listen. Do not enable SO_REUSEPORT or SO_REUSEADDR. Check every syscall and require getsockname's actual nonzero port. Retain the socket without accepting from it.
+2. Record `SO_TYPE=SOCK_STREAM`, `SO_ACCEPTCONN=1`, `O_NONBLOCK` from `fcntl(F_GETFL)`, AF_INET, exact loopback address/port, and `fstat` socket identity. Supervisor, driver and guarded Nginx import each verify `O_NONBLOCK`; no layer clears it. Allocate no second FRONT for the same live generation. Generate keys, register the bridge proof context, and write the exact mode-0600 config using those actual endpoints. Config bytes remain leased and host-owned.
 3. Create the private control endpoint before ProcessBuilder starts the supervisor. Use a random endpoint name and a fresh bootstrap nonce in the existing private session area; authenticate the connection with peer UID and the session/generation/bootstrap challenge. Bind the verified peer identity to the exact owned Process handle. The bootstrap record is bounded, mode 0600, no-follow and tied to the pinned lease. Never expose its nonce in argv, program stdout or logs. Reject unknown/duplicate/stale attachment; same-UID hostile isolation is outside the contract.
-4. Recheck the package lease, generation, cancellation and remaining deadline. Start only the fixed Next supervisor path. Serialize the LocalSocket write that carries exactly one SCM_RIGHTS FRONT duplicate. The next ordinary write is the one ancillary-bearing frame; do not let another writer consume the queued descriptor. Check the bounded control frame and nonce separately from program stdin.
-5. Supervisor receives with `MSG_CMSG_CLOEXEC`. Reject EOF, deadline expiry, control truncation, wrong ancillary type, absent/multiple descriptors, wrong frame/session/generation/lease or any socket mismatch. Close all received descriptors on rejection. Verify its duplicate's `fstat`, getsockname, SO_TYPE and SO_ACCEPTCONN against the broker record and protected config. An FD number alone never authenticates a socket.
-6. Return an authenticated validation acknowledgement over the private control channel. Next closes the temporary transfer duplicate after successful transfer or failure cleanup; the native retained FRONT stays open. A canceled late acknowledgement cannot authorize spawn. The supervisor retains its received reference until it has launched and supervised the exact driver or completed rollback.
-7. Launch the exact frozen driver argv. In the forked child, safely remap the reserved listener to actual FD 7. Move conflicting source/control descriptors above the reserved range before remapping. Close every unrelated descriptor; only stdin/stdout/stderr and FRONT 7 cross the driver exec. Do not pass BRIDGE, broker control sockets, bootstrap records, unrelated app files or another session's sockets. Parent-side descriptors remain CLOEXEC.
-8. The Web driver requires FD 7 for nginx mode and validates its type, accepting state and exact configured endpoint before any Nginx launch. It retains its reference through startup. Only the Nginx fork/exec child clears CLOEXEC on FD 7, exports exactly `NGINX=7;`, and inherits only FD 7 plus its intended standard streams. The driver parent keeps FD 7 CLOEXEC so unrelated subprocesses cannot inherit it. In direct mode, no FRONT FD or NGINX environment is supplied.
+4. Recheck the package lease, generation, cancellation and remaining deadline. Start only the fixed Next supervisor path. Serialize the LocalSocket write that carries exactly one SCM_RIGHTS FRONT duplicate. The next ordinary write is the one ancillary-bearing frame; do not let another writer consume the queued descriptor. Check the bounded control frame and nonce separately from program stdin. Register the single durable supervisor-output consumer before permitting a start commit; buffer early stdout/stderr within the existing output limit until its UI listener attaches. Do not create a second subscription or let output-stream cancellation stand in for the private abort control.
+5. Supervisor receives with `MSG_CMSG_CLOEXEC`. Reject EOF, deadline expiry, control truncation, wrong ancillary type, absent/multiple descriptors, wrong frame/session/generation/lease or any socket mismatch. Close all received descriptors on rejection. Verify its duplicate's `fstat`, getsockname, SO_TYPE, SO_ACCEPTCONN and `O_NONBLOCK` against the broker record and protected config. An FD number alone never authenticates a socket.
+6. Return an authenticated validation acknowledgement over the private control channel. Next closes the temporary transfer duplicate after successful transfer or failure cleanup; the native retained FRONT stays open. Validation ACK is not launch permission. The supervisor retains its received reference until it has launched and supervised the exact driver or completed rollback.
+7. Launch the exact frozen driver argv. In the forked child, safely remap the reserved listener to actual FD 7, including when the received source descriptor is already 7. Move conflicting source/control descriptors above the reserved range before remapping. Close every unrelated descriptor; only stdin/stdout/stderr and FRONT 7 cross the driver exec. Do not pass BRIDGE, broker control sockets, bootstrap records, unrelated app files or another session's sockets. Parent-side descriptors remain CLOEXEC.
+8. The Web driver requires FD 7 for nginx mode and validates its type, accepting state, `O_NONBLOCK` and exact configured endpoint before any Nginx launch. It retains its reference through startup. Only the Nginx fork/exec child clears CLOEXEC on FD 7, exports exactly `NGINX=7;`, and inherits only FD 7 plus its intended standard streams. The driver parent keeps FD 7 CLOEXEC so unrelated subprocesses cannot inherit it. In direct mode, no FRONT FD or NGINX environment is supplied.
 9. Run the reviewed challenge proof over that exact held FRONT, or BRIDGE in direct mode. Note imports the verified HTML first, then obtains final live proof within the same deadline. Recheck session/generation, retained-listener identity, process state, cancellation and view ownership before publishing ready. The driver's preview-ready event is provisional; only Next can authorize display.
+
+#### Serialized start/abort arbitration
+
+The cancellation check in step 4 does not by itself serialize cancellation
+against a later fork. Use an authenticated private control record bound to the
+peer, `sessionId`, generation and a strictly increasing per-generation
+`controlSeq`. The proposed internal records are `START_INTENT`, `START_COMMIT`
+and `ABORT`; they add no request key, driver event or public wire field. One
+supervisor launch arbiter owns the state transition and fork decision:
+
+```text
+prepared -> startIntent -> startCommitted -> spawning -> running
+prepared | startIntent -> abortedNoSpawn
+startCommitted | spawning | running -> aborting -> abortedNoSpawn | cleanupComplete
+```
+
+Core's confirmed blocker is this cancellation/start race: a preparation-time
+cancel flag and a descriptor-validation ACK do not fence the supervisor's
+later fork. `START_INTENT` never forks. `START_COMMIT` may win only for the current
+generation, expected sequence, live lease and deadline, with no cancellation
+tombstone. The supervisor linearizes the final commit/fork-possible transition
+against ABORT immediately before fork. If ABORT wins first, persist
+`abortedNoSpawn`; reject every later or duplicate START for that generation.
+If commit wins first, cancellation is pending: it may stop a fork not yet
+created, or terminate/reap a child created in the race, but it cannot report
+cleanup until the supervisor proves no child was created or the entire owned
+tree is reaped and every owned output/control pipe is drained or closed. This
+covers cancellation after commit but before PID registration.
+
+Next serializes commit and cancellation under the generation owner lock and one
+control sender. If cancellation wins before `START_COMMIT` is sent, persist the
+local tombstone and send `ABORT`; never enqueue a later commit. If commit is
+already sent or in flight, classify cancellation as postcommit and await its
+supervisor result. The supervisor processes records in stream order and
+linearizes each state change with the fork decision under its launch arbiter.
+A delayed or crossed START after an accepted ABORT cannot pass the terminal
+abort state. A byte-identical duplicate sequence returns its recorded ack
+without repeating the transition; the same sequence with different content, a
+gap, reordered record, stale generation or mismatched session fails closed and
+never resurrects a start. Authenticated acks echo generation, `controlSeq` and
+the monotonic state (`abortedNoSpawn`, `startCommitted`, or `cleanupComplete`).
+`abortedNoSpawn` proves the supervisor permanently sealed that generation's
+start gate, closed its receive side and received FRONT descriptor, and created
+no child; it is distinct from cleanup completion. The supervisor emits this
+terminal ACK only after closing its owned output endpoints; Next must observe
+their EOF and control EOF before releasing listeners. A fresh or stale control
+attachment cannot reopen the sealed generation. A late commit ACK cannot
+restore ready or authorize proof. EOF before a definitive abort ACK leaves
+no-start unproved; EOF after commit makes spawn/cleanup uncertain. In either
+case keep both listeners and leases quarantined until an authenticated
+no-start proof plus the existing view/pipe release barrier, or confirmed
+cleanup of the whole possible tree and its pipes. A control EOF is never
+itself an abort or cleanup ACK.
 
 ### 5. FD lifetime and fail-closed rules
 
@@ -134,8 +188,8 @@ registration from incoming HTTP headers, a claimed PID, or an extension event.
 | Next broker / temporary transfer copy | CLOEXEC set from creation/duplication. The broker copy remains open through the final release barrier. |
 | SCM_RIGHTS receive in supervisor | CLOEXEC set by receive. Validate before making any child inheritable. |
 | Supervisor parent | Retained/control descriptors stay CLOEXEC. No temporary clearing in the multithreaded application process. |
-| Supervisor fork child -> driver exec | Actual FD 7 alone has CLOEXEC cleared. Standard streams follow their intended pipe map. All other descriptors are closed. |
-| Driver after initial validation | Set its FD 7 CLOEXEC. Clear it only in the Nginx child immediately before that exec. Close other inherited/temporary descriptors. |
+| Supervisor fork child -> driver exec | Actual FD 7 alone has CLOEXEC cleared; `O_NONBLOCK` remains set. Standard streams follow their intended pipe map. All other descriptors are closed. |
+| Driver after initial validation | Set its FD 7 CLOEXEC before any helper launch. Clear it only in the Nginx child immediately before that exec. Close other inherited/temporary descriptors. |
 | Nginx master/worker | Inherit the one intended socket through the audited Nginx startup/fork path. Disable hot binary replacement/re-exec for this preview profile. Their closes do not release the broker reference. |
 
 Never call `shutdown` on retained FRONT during revoke: shutdown acts on the
@@ -147,22 +201,32 @@ The Web receipt demonstrates a generic fallback fresh-bind branch. Strict
 preview startup must close that branch, not merely assume it will be unused.
 The concrete proposed Web change is a preview-only inherited-listener guard in
 the selected executable build, enabled only by driver-owned
-`QFLI_PREVIEW_INHERITED_ONLY=1` alongside `NGINX=7;`. Capture that guard before
-Nginx environment processing. Under the guard, require exactly one imported
-valid listener and exactly one matching configured listener; fail before any
-new bind/listen attempt if the descriptor is missing, invalid, ignored,
-unmatched, or if configuration asks for an additional/reuseport/wildcard/IPv6
-listener. No bind-then-check fallback and no alternate-port retry exist.
+`QFLI_PREVIEW_INHERITED_ONLY=1` alongside `NGINX=7;`. Before the generic
+importer runs, validate the entire raw value as exactly `NGINX=7;`; its current
+parser can partially accept `NGINX=7;;`. After import require exactly one
+non-ignored AF_INET/SOCK_STREAM listener, `SO_ACCEPTCONN=1`, `O_NONBLOCK`, the
+exact loopback endpoint and no SO_REUSEPORT. After configured-listener matching
+and before `ngx_open_listening_sockets` or add-reuseport mutation, require
+exactly one configured listener mapped to that imported FD and endpoint. Apply
+the invariant on every cycle; fail before any fresh bind/listen if the
+descriptor is missing, invalid, ignored, unmatched, or if configuration asks
+for an additional/reuseport/wildcard/IPv6 listener. No bind-then-check fallback
+and no alternate-port retry exist.
 The driver rejects a binary without the reviewed guard implementation pin.
 This marker/guard is a new proposed startup behavior, not a feature claimed
-by Web receipt `936f902` or an adopted environment allowance.
+by Web receipt `936f902` or an adopted environment allowance. Enforce the
+no-hot-binary-reexec rule in the preview process path: reject USR2 rather than
+merely omitting a child environment value. The proposed worker replacement
+policy permits only master-managed replacement that retains the same imported
+socket identity; if that cannot be established, fail and clean up the preview
+instead of changing listener ownership.
 
 Keep Nginx's actual master/worker lifecycle in the acceptance matrix. Inherited
 sockets suppress the daemon fork, not the master/worker model. Driver death,
 master exit and worker loss must each be exercised. The supervisor still owns
 the whole process group; top-level exit or a JSONL terminal event is not cleanup.
-Worker replacement, if allowed by the reviewed driver policy, must use the same
-held socket and cannot create a second listener or revive an invalidated view.
+Worker replacement must use the same held socket and cannot create a second
+listener or revive an invalidated view.
 
 ### 6. Teardown barrier and retry semantics
 
@@ -241,13 +305,13 @@ Unit/mocked channel results cannot satisfy Android socket ownership gates.
 | --- | --- | --- |
 | P1 API/build/identity | Next + Web packaging | API 29 and required 16 KiB-page Android runtime; actual x86_64 execution, both ABI inventories; fixed Next broker/supervisor and Web executable path/digests. ARM64 packaging alone is not ARM64 execution. |
 | P2 continuous acquisition | Next Android instrumentation | FRONT binds once before child start; BRIDGE is separate and live. Foreign-UID binder fails before launch, during transfer, during proof, and between proof and the first browser request. No probe release. |
-| P3 same socket across chain | Next + Web native instrumentation | Broker/received supervisor/driver/NGINX FD observations agree on live socket identity and actual endpoint. Validate family/type/accepting state and `fstat` identity while broker retains it; exercise a real request on the adopted socket. Environment text and equal port numbers alone do not pass. |
-| P4 exact descriptors/CLOEXEC | Next child fixtures + real Web executable | Inspect the child at exec entry. Only intended standard streams and FRONT FD 7 cross the boundary. An unrelated child inherits neither FRONT nor BRIDGE/control/another session FD. Fail missing/closed/wrong-type/not-listening/stale/wrong-generation/incorrect-port FD, duplicate ancillary FD, control truncation, early EOF and delayed acknowledgements. |
-| P5 inherited-only failure | Web executable, not just driver mocks | Remove/close FD 7, omit delimiter, use `7`, `7;;`, nondecimal/multiple FDs, wrong socket or mismatched config. No fresh bind occurs and ready never emits. Reject wildcard/IPv6/alternate listeners, reuseport and alternate upstream. Guard-disabled/unreviewed executable is ineligible. |
-| P6 worker/master/driver death | Two APKs plus foreign-UID binder | Kill worker, master and driver separately, with the Next broker alive. Delay exit delivery and view disposal deliberately. Repeated hostile bind attempts fail throughout the delay and tree/pipe cleanup. Worker respawn, if retained by policy, stays on the same socket. A valid prior proof cannot authorize a foreign listener or a new generation. |
+| P3 same socket across chain | Next + Web native instrumentation | Broker/received supervisor/driver/NGINX FD observations agree on live socket identity and actual endpoint. Validate family/type/accepting state, `O_NONBLOCK` and `fstat` identity while broker retains it; exercise a real request on the adopted socket. Environment text and equal port numbers alone do not pass. |
+| P4 exact descriptors/CLOEXEC | Next child fixtures + real Web executable | Inspect the child at exec entry. Only intended standard streams and FRONT FD 7 cross the boundary. Exercise collision-safe remapping when the source FD is already 7; verify driver FD 7 is CLOEXEC before helpers. An unrelated child inherits neither FRONT nor BRIDGE/control/another session FD. Fail missing/closed/wrong-type/not-listening/blocking/stale/wrong-generation/incorrect-port FD, duplicate ancillary FD, control truncation, early EOF and delayed acknowledgements. |
+| P5 inherited-only failure | Web executable, not just driver mocks | Remove/close FD 7, omit delimiter, use `7`, `7;;`, nondecimal/multiple FDs, wrong socket or mismatched config. Validate raw `NGINX=7;` before importer; enforce exact listener matching before every fresh-bind/reuseport path and reject USR2. No fresh bind occurs and ready never emits. Reject wildcard/IPv6/alternate listeners, reuseport and alternate upstream. Guard-disabled/unreviewed executable is ineligible. |
+| P6 worker/master/driver death | Two APKs plus foreign-UID binder | Kill worker, master and driver separately, with the Next broker alive. Delay exit delivery and view disposal deliberately. Repeated hostile bind attempts fail throughout the delay and tree/pipe cleanup. Master-managed worker replacement must retain the same socket identity; otherwise preview fails closed. A valid prior proof cannot authorize a foreign listener or a new generation. |
 | P7 teardown barrier | Next UI/native integration | Pause view-disposal acknowledgement, then independently pause descendant exit and output-pipe closure. Neither held listener releases until every required gate is complete. Driver done/exit alone does not release. Test native stop-unconfirmed quarantine and retry cleanup. |
 | P8 complete final release | Next + foreign-UID binder | After acknowledged disposal and cleanup, verify no descendant/owned pipe/FD remains and both listeners release. In an isolated fixture with no accepted-connection TIME_WAIT ambiguity, the foreign process can bind/listen on the released ports. Deliberately retain a duplicate and require this gate to fail. |
-| P9 cancellation/deadline | Next + Core | Cancel/timeout before bind, during duplicate/SCM transfer, after receive but before exec, during config/proof/import, after proof but before ready, and during teardown. No late launch/view attach; one startup deadline; idempotent cancel; stale generation cannot close the new session. |
+| P9 cancellation/deadline | Next + Core | Deterministically pause after `START_INTENT` and before `START_COMMIT`, cancel, then release the pause and deliver duplicate/delayed START: it is denied, no fork/exec occurs, and `abortedNoSpawn` is acknowledged before listener release. Pause after commit but before fork/PID registration, then cancel: either prove no child was created or await full tree+pipe cleanup before ACK/release. Repeat with crossed/reordered/duplicate controls, stale generations and control EOF before/after commit. Also cancel/timeout during bind, SCM transfer, config/proof/import, after proof but before ready, and teardown; no late view attach, one startup deadline, idempotent cancel. |
 | P10 proof on actual listener | Core + Web + Next | Run draft challenge vectors, missing/duplicate/comma/malformed headers, wrong session/port/mode/key, direct-bridge bypass, fixed-200/echo/replay/cross-port relay, non-GET, target alias/query, redirect, oversized body and metadata/MAC failures on the inherited socket. No reusable key reaches a foreign front. |
 | P11 UI/cache/path/Note | Core + Next + Note | Dispose/revoke blocks new navigation; no-store includes health/document/assets/errors; final health follows verified Note import; canonical nested path vectors and token/config/log redaction pass. |
 

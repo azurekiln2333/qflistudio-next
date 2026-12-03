@@ -12,6 +12,28 @@
 
 ## Ownership
 
+### Active implementation, December 2
+
+The iOS repair passed installer run `46730667931`. Core PR 1 merged as
+`acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`; both postmerge workflows
+`46793028408` and `46793028602` passed. Product changes use the isolated
+`feat/next-product-rollout` worktree based on App `685f1fb` and keep its pins.
+App PR 1 still awaits its final package gate before integration.
+
+| Pane | Exclusive current scope |
+| --- | --- |
+| w6D:p2 | OHOS probe diagnostic in `StudioInterop.ets` |
+| w6D:p4 | OHOS HAP/APP workflow, inspector and hosted source tests |
+| w6D:p8 | `AGENTS.md` and policy/Trellis audit |
+| w6D:p9 | `.github/release-artifacts.json` and acceptance notes |
+| w6D:p3 | Final Traditional Chinese README in the separate README worktree |
+| w6D:p7 | Cross-app design in the separate contract worktree |
+| w6D:p6 | Cross-app capability research and implementation plan |
+| w6D:pA | Terminal CI evidence in the conversation feature worktree |
+| Lead | Reviews, scoped commits, pushes, PRs, direct CI polling and integration |
+
+The table below records the initial allocation.
+
 | Worker | Current exclusive file or responsibility |
 | --- | --- |
 | Lead | Git, PR, cloud polling, task records and final review |
