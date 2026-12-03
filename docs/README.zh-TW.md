@@ -37,11 +37,8 @@ Android、iOS、HarmonyOS、Windows、Linux 和 macOS。
 
 ## 隱私
 
-本機專案儲存在你的裝置上。線上執行會將專案副本上傳至沙箱。副本會保留至工作階段結束。沙箱會在重設、逾時或連線中斷時清除副本。
-
-雲端專案、社群、線上終端機和 AI 助理會向 `https://qfli.suanxiwanjie.cn` 傳送資料。AI 請求會包含你的提示詞和附加檔案的內容。
-
-Android 僅要求網際網路存取權限。iOS 不要求資料權限。HarmonyOS 也會要求網路狀態和剪貼簿存取權限，方便你貼上程式碼。
+本機專案儲存在裝置上，線上功能向[服務](https://qfli.suanxiwanjie.cn)傳送專案副本、提示詞和附加檔案。
+Android 要求網際網路權限，HarmonyOS 還要求網路狀態和剪貼簿權限，iOS 不要求資料權限。
 
 ## 不支援的功能
 
