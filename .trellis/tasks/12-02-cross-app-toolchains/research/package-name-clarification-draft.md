@@ -1,4 +1,12 @@
-# DRAFT — Android lease.packageName clarification
+# Android lease.packageName clarification — historical proposal
+
+The proposal below is preserved from commit
+`7e6dacc838b65684c2ccd0f4798c0a7558431b9f`, Git blob
+`b5b1e9b17f6ff60d460edea6b973b03b731ac970`, reviewed by Core and Web.
+Its draft status, handoff steps and activity statement describe that earlier
+proposal unit. Amendment-5 adoption and drafting activity are recorded in
+`amendment5-review-receipt.md` and `../design.md` in the containing receipt
+commit. This file supplies no hosted acceptance.
 
 Status: DRAFT for root source review, 2026-12-04 (local, UTC+08:00).
 This note proposes a clarification. It does not adopt or amend a contract,

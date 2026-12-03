@@ -574,6 +574,7 @@ applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK�
 | A43 | queryModes 动作约束 | Core hosted 单测 | query 必填非空唯一 statement/script 列表；其他动作禁止该字段；请求 mode 必须已声明 |
 | A44 | 编译 ABI 与语义 NUL | Core、Next、语言仓 hosted 测试 | lease ABI 与驱动编译 ABI 不同则接受前拒绝；语义 entry/argv 中转义 NUL 先 accepted 再 bad_request |
 | A45 | Opaque ASCII token parity | Core, Next and owner hosted tests | Apply section 9 vectors to decoded engine, Archive.id and artifact.id; require exact fullmatch, identity lookup and unchanged SQL membership/path/schema rules |
+| A46 | Lease packageName syntax and stages | Core, Next and owner hosted tests | Apply section 10 vectors. Require decoded fullmatch and 3..223 UTF-8 bytes. Assert request syntax, catalog/identity checks, event correlation and semantic failures separately |
 
 测试不得依赖本机执行，全部在 workflow 内跑。
 
@@ -694,3 +695,60 @@ The HTTP preview proof, preserved-binary acquisition and canonical ZIP/payload
 inventory adapter remain unadopted separate proposals. Amendment 4 adopts none
 of those proposals, adds no fields and changes no schema shape, protocol version,
 runtime gate or signing requirement.
+
+## 10. Amendment 5 execution and acceptance vectors
+
+The normative package grammar is in `design.md` §6.3. Review evidence is in
+`research/amendment5-review-receipt.md`; the reviewed source is the proposal
+commit `7e6dacc838b65684c2ccd0f4798c0a7558431b9f` and its draft blob
+`b5b1e9b17f6ff60d460edea6b973b03b731ac970`. This section specifies follow-up
+work, not a passing implementation or a second grammar.
+
+Execution order:
+
+1. Root commits this amendment. That commit is the receipt sent to Core, Next,
+   Web and other Android driver owners.
+2. Core adds the 223-byte ceiling beside the existing segment grammar in
+   `lib/interop/toolchain_protocol.dart:12–14`. Closed lease validation keeps
+   catalog membership out of scope.
+3. Next keeps its prelaunch catalog/host rejection and installed-package identity
+   checks. The explicit ceiling covers names reaching the lease boundary, not
+   catalog admission.
+4. Owners run A46 in GitHub Actions at each implemented boundary. Keep path,
+   command, native-basename, type-token, version, session, digest and canonical
+   escaping rules unchanged.
+5. Root records actual PR/source SHA, run ID and job conclusions before any
+   implementation acceptance. No hosted result is supplied by this amendment.
+
+A46 vectors use otherwise valid request and lease envelopes. `repeat(x,n)`
+denotes n concatenated copies when authoring fixtures.
+
+| Decoded packageName or operation | Required result |
+| --- | --- |
+| `a.b` | Accept: 3-byte minimum |
+| `A.B0_`, `com.Example_tool.V2`, `a.class` | Accept; preserve case; no keyword or DNS rule |
+| Each of the eleven frozen extension IDs | Accept; retain exact catalog binding |
+| `a.` + `repeat(a,220)` and `a.` + `repeat(a,221)` | Accept at exactly 222 and 223 bytes |
+| `a.` + `repeat(a,222)` and `a.` + `repeat(a,254)` | Preaccept reject at 224 and 256 bytes; no truncation |
+| JSON `"a.b"` versus `"\u0061\u002eb"` | Both decode to the same accepted 3-byte identity |
+| 223-byte valid name spelled entirely with JSON Unicode escapes | Accept after decoding; escape spelling is not the limit |
+| 224-byte valid-shaped name spelled with JSON Unicode escapes | Preaccept reject after decoding |
+| Empty string, `a`, `ab`, `android`, `.a`, `a.`, `a..b`, `.`, `..` | Preaccept reject: not two nonempty letter-leading segments |
+| `1a.b`, `_a.b`, `a.1b`, `a._b`, `a.$b` | Preaccept reject: invalid segment start |
+| `a.b-c`, `a.b+c`, `a/b`, `a\b`, `a:b`, `a."b` | Preaccept reject: punctuation outside the package grammar |
+| Leading, trailing or embedded space; tab, CR, LF, CRLF, NUL or DEL anywhere | Preaccept reject the complete decoded value, including `a.b` plus LF |
+| JSON escapes decoding to NUL, space, tab, CR/LF, slash or backslash in the package | Preaccept reject; escaped spelling cannot bypass validation |
+| `é.b`, `a.中`, full-width letters or dot, U+2028/U+2029, supplementary Unicode | Preaccept reject non-ASCII regardless of UTF-8 length |
+| Null, number, boolean, array, object or missing packageName | Preaccept reject under the unchanged closed lease |
+| Duplicate lease packageName keys, including escape-equivalent key spelling | Preserve strict JSON preaccept rejection |
+| `a.B` versus `a.b`; JSON literal versus equivalent escape spelling | Case variants stay distinct; decoded escape equivalents are identical |
+| Syntactically valid name absent from Next's allowlist or equal to the host app | Grammar passes; Next rejects before package lookup and driver start |
+| Syntactically valid name differing from returned installed facts or a changed snapshot | Grammar passes; identity/recheck fails; no launch or retarget |
+| Generic driver request with a valid different package, e.g. SQL under a Web envelope | Accept and echo that exact lease; lexical validity alone authorizes no work |
+| First `accepted` lease differing from the registered expected lease | Host/Core correlation failure with cleanup and no success |
+| Later action or owner semantic failure | Correlated structured error after `accepted`; no new error code |
+| 201..223-byte lease name versus release `testApk.applicationId` | Lease stage accepts; the unchanged 200-character test-record schema still rejects that record |
+
+Keep the stages separate in fixtures. Do not install boundary-name APKs to test
+the portable grammar. Amendment 5 adds no field, event, error code, schema
+shape, protocol version, HTTP proof, acquisition path or ZIP adapter rule.
