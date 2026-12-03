@@ -172,16 +172,23 @@ void main() {
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
         ).then((value) { result = value; });
         _settle(async);
-        expect(control.stdioLaunches, 1);
+        expect(control.stdioLaunches, 1,
+            reason: 'errors=${logger.errorText}; trace=${logger.traceText}');
+        final QfliSimulatorStdioLogReader reader =
+            device.getLogReader(app: package) as QfliSimulatorStdioLogReader;
+        _traceStartupDiagnostic('after-launch-settle', async, result, control, reader, logger);
         expect(result, isNull);
-        expect(processes, hasNoRemainingExpectations,
-            reason: 'stdio transport must not start a unified-log subprocess');
         async.elapse(const Duration(milliseconds: 50));
+        _traceStartupDiagnostic('after-production-poll', async, result, control, reader, logger);
         _settle(async);
-        expect(result?.started, isTrue);
+        _traceStartupDiagnostic('after-poll-settle', async, result, control, reader, logger);
+        expect(result?.started, isTrue,
+            reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
         device.getLogReader(app: package).dispose();
         _settle(async);
+        expect(processes, hasNoRemainingExpectations,
+            reason: 'stdio transport must not start a unified-log subprocess');
       });
     }, overrides: overrides);
   }
@@ -218,7 +225,8 @@ void main() {
         expect(result, isNull);
         async.elapse(const Duration(milliseconds: 50));
         _settle(async);
-        expect(result?.started, isTrue);
+        expect(result?.started, isTrue,
+            reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
         expect(result?.vmServiceUri, Uri.parse(_currentUri));
       }
       expect(paths.toSet(), hasLength(2));
@@ -248,11 +256,14 @@ void main() {
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
       ).then((value) { result = value; });
       _settle(async);
-      async.elapse(const Duration(milliseconds: 50));
       expect(result, isNull, reason: 'one tick must read at most 64 KiB per file');
       async.elapse(const Duration(milliseconds: 50));
       _settle(async);
-      expect(result?.started, isTrue);
+      expect(result, isNull, reason: 'one bounded read must leave the URI for the next tick');
+      async.elapse(const Duration(milliseconds: 50));
+      _settle(async);
+      expect(result?.started, isTrue,
+          reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
       expect(result?.vmServiceUri, Uri.parse(_currentUri));
       device.getLogReader(app: package).dispose();
       _settle(async);
@@ -278,7 +289,8 @@ void main() {
       _settle(async);
       async.elapse(const Duration(milliseconds: 100));
       _settle(async);
-      expect(result?.started, isFalse);
+      expect(result?.started, isFalse,
+          reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
       expect(logger.errorText, contains('Launch stdio line exceeded 64 KiB'));
       device.getLogReader(app: package).dispose();
       _settle(async);
@@ -296,7 +308,7 @@ void main() {
       _settle(async);
       expect(lines, isEmpty);
       reader.stdoutFile.writeAsBytesSync(bytes.sublist(3), mode: FileMode.append);
-      reader.poll();
+      async.elapse(const Duration(milliseconds: 50));
       _settle(async);
       expect(lines, <String>['préfix', _currentAnnouncement.trimRight()]);
       reader.dispose();
@@ -313,7 +325,6 @@ void main() {
       reader.logLines.listen((_) { events += 1; }, onDone: () { closed = true; });
       reader.dispose();
       reader.stdoutFile.writeAsStringSync(_currentAnnouncement);
-      reader.poll();
       async.elapse(const Duration(milliseconds: 100));
       expect(events, 0);
       expect(closed, isTrue);
@@ -336,7 +347,8 @@ void main() {
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
       ).then((value) { result = value; });
       _settle(async);
-      expect(result?.started, isFalse);
+      expect(result?.started, isFalse,
+          reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
       expect(control.launches, 0);
       expect(control.stdioLaunches, 0);
       expect(logger.errorText, contains('requires the exact plugin fixture bundle'));
@@ -375,10 +387,28 @@ const _fixtureBundle = 'com.example.qfliGitExample';
 const _currentUri = 'http://127.0.0.1:12345/token=/';
 const _currentAnnouncement = 'The Dart VM service is listening on $_currentUri\n';
 
+void _traceStartupDiagnostic(
+  String stage,
+  FakeAsync async,
+  LaunchResult? result,
+  _Control control,
+  QfliSimulatorStdioLogReader reader,
+  BufferLogger logger,
+) {
+  logger.printTrace(
+    '[qfli-ios-test] $stage: result=${result?.started}/${result?.vmServiceUri}; '
+    'launches=${control.stdioLaunches}; listener=${reader.linesController.hasListener}; '
+    'stdoutBytes=${reader.stdoutFile.lengthSync()}; '
+    'stderrBytes=${reader.stderrFile.lengthSync()}; '
+    'elapsed=${async.elapsed}; periodicTimers=${async.periodicTimerCount}',
+  );
+}
+
 void _settle(FakeAsync async) {
+  // Fire ProtocolDiscovery's zero-delay timer without advancing the 50 ms poll.
   async.flushMicrotasks();
-  // ProtocolDiscovery's first URI still crosses a zero-delay throttle timer.
   async.elapse(Duration.zero);
+  // Drain the listener and startApp future chain triggered by that timer.
   async.flushMicrotasks();
 }
 

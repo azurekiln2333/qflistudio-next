@@ -72,6 +72,12 @@ def patched_source(original):
     // Launch the updated application in the simulator.""",
         """        logger: globals.logger,
       );
+      if (qfliStdioReader != null) {
+        globals.printTrace(
+          '[qfli-ios] Discovery initialized; stdio listener='
+          '${qfliStdioReader.linesController.hasListener}',
+        );
+      }
       // Process startup alone does not acknowledge the unified-log subscription.
       // The opt-in fixture uses persistent stdio instead; retain prior ordering
       // for all other simulator launches (Flutter issue 181771).
@@ -102,10 +108,13 @@ def patched_source(original):
       } else {
         if (bundleIdentifier != 'com.example.qfliGitExample') {
           globals.printError('Simulator stdio capture requires the exact plugin fixture bundle');
+          globals.printTrace('[qfli-ios] Awaiting rejected-fixture discovery cancellation');
           await vmServiceDiscovery?.cancel();
+          globals.printTrace('[qfli-ios] Rejected-fixture discovery cancellation completed');
           qfliStdioReader.dispose();
           return LaunchResult.failed();
         }
+        globals.printTrace('[qfli-ios] Awaiting stdio launch');
         await _simControl.launchWithStdio(
           id,
           bundleIdentifier,
@@ -113,6 +122,7 @@ def patched_source(original):
           qfliStdioReader.stdoutFile.path,
           qfliStdioReader.stderrFile.path,
         );
+        globals.printTrace('[qfli-ios] Stdio launch completed');
       }
     } on Exception catch (error) {
       await vmServiceDiscovery?.cancel();
@@ -229,6 +239,7 @@ class QfliSimulatorStdioLogReader extends SharedIOSDeviceLogReader {
     if (_disposed) {
       return;
     }
+    globals.printTrace('[qfli-ios] Stdio reader subscribed');
     poll();
     if (!_disposed) {
       // Scheduling only: file bytes, not a sleep, establish readiness.
@@ -241,11 +252,29 @@ class QfliSimulatorStdioLogReader extends SharedIOSDeviceLogReader {
   @visibleForTesting
   void poll() {
     if (_disposed || !_linesController.hasListener) {
+      globals.printTrace(
+        '[qfli-ios] Stdio poll skipped: disposed=$_disposed, '
+        'listener=${_linesController.hasListener}',
+      );
       return;
     }
     try {
       for (final _QfliStdioCursor cursor in _cursors) {
-        cursor.read(addLogToStream);
+        final int previousOffset = cursor.offset;
+        cursor.read((String line) {
+          globals.printTrace(
+            '[qfli-ios] Stdio line: file=${cursor.file.path}, '
+            'length=${line.length}, '
+            'vmAnnouncement=${line.contains('The Dart VM service is listening on ')}',
+          );
+          addLogToStream(line);
+        });
+        if (cursor.offset != previousOffset) {
+          globals.printTrace(
+            '[qfli-ios] Stdio read: file=${cursor.file.path}, '
+            'offset=$previousOffset->${cursor.offset}, pending=${cursor.pending.length}',
+          );
+        }
       }
     } on Exception catch (error) {
       // ProtocolDiscovery treats reader completion without a URI as failure.
