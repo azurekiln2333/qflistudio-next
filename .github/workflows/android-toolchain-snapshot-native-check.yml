@@ -1,0 +1,126 @@
+name: Android snapshot native checks
+
+on:
+  push:
+    branches: [main, feat/android-toolchain-host]
+    paths:
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/test/native/**"
+      - "android/app/src/main/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/app/build.gradle.kts"
+      - ".github/workflows/android-toolchain-snapshot-native-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/test/native/**"
+      - "android/app/src/main/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/app/build.gradle.kts"
+      - ".github/workflows/android-toolchain-snapshot-native-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-snapshot-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_NDK_VERSION: "27.0.12077973"
+  ANDROID_CMAKE_VERSION: "3.22.1"
+
+jobs:
+  snapshot-native:
+    name: Check descriptor confinement, JNI and Android ABI linkage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Require hosted execution
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(id -u)" != 0
+          test -n "${RUNNER_TEMP:-}"
+
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select JDK 17
+        run: |
+          set -euo pipefail
+          selected_java_home="${JAVA_HOME_17_X64:-${JAVA_HOME_17_X86_64:-}}"
+          test -x "$selected_java_home/bin/java"
+          echo "JAVA_HOME=$selected_java_home" >> "$GITHUB_ENV"
+          echo "$selected_java_home/bin" >> "$GITHUB_PATH"
+
+      - name: Compile and execute production descriptor and checked-JNI cases
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/snapshot-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$test_root"
+          g++ -std=c++17 -Wall -Wextra -Werror -fstack-protector-strong \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            android/app/src/test/native/toolchain_snapshot_jni_test.cpp \
+            -L"$JAVA_HOME/lib/server" -Wl,-rpath,"$JAVA_HOME/lib/server" -ljvm \
+            -o "$test_root/snapshot-native-test"
+          TEST_TMPDIR="$test_root" timeout 60s "$test_root/snapshot-native-test"
+
+      - name: Install pinned Android native toolchain
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$ANDROID_NDK_VERSION" "cmake;$ANDROID_CMAKE_VERSION"
+
+      - name: Compile API 29 ARM64 and x86_64 libraries
+        run: |
+          set -euo pipefail
+          native_ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          native_cmake="$ANDROID_HOME/cmake/$ANDROID_CMAKE_VERSION/bin/cmake"
+          for abi in arm64-v8a x86_64; do
+            "$native_cmake" -S android/app/src/main/cpp -B "$RUNNER_TEMP/snapshot-android/$abi" \
+              -DCMAKE_TOOLCHAIN_FILE="$native_ndk/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29 \
+              -DANDROID_STL=c++_static -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+              -DCMAKE_BUILD_TYPE=Release
+            "$native_cmake" --build "$RUNNER_TEMP/snapshot-android/$abi" --parallel 2
+          done
+
+      - name: Check ABI identity, public JNI symbols and 16 KiB segments
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+
+          tools = Path(os.environ["ANDROID_HOME"]) / "ndk" / os.environ["ANDROID_NDK_VERSION"] / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+          prefix = "Java_com_azurekiln_qflistudio_toolchain_NativeToolchainSnapshotDescriptors_"
+          methods = (
+              "nativeOpenAbsoluteDirectoryNoFollow", "nativeOpenDirectoryAtNoFollow",
+              "nativeOpenRegularFileAtNoFollow", "nativeFstat", "nativeFstatAtNoFollow",
+              "nativeListDirectoryNamesNoFollow", "nativePread", "nativeClose",
+          )
+          for abi, machine in (("arm64-v8a", "AArch64"), ("x86_64", "Advanced Micro Devices X86-64")):
+              library = Path(os.environ["RUNNER_TEMP"]) / "snapshot-android" / abi / "libqfli_snapshot_descriptors.so"
+              header = subprocess.check_output([tools / "llvm-readelf", "-h", library], text=True)
+              if machine not in header:
+                  raise SystemExit(f"Wrong ELF machine for {abi}")
+              program = subprocess.check_output([tools / "llvm-readelf", "-lW", library], text=True)
+              loads = [line.split() for line in program.splitlines() if line.strip().startswith("LOAD ")]
+              if not loads or any(int(line[-1], 0) < 16384 or int(line[-1], 0) % 16384 for line in loads):
+                  raise SystemExit(f"Unaligned PT_LOAD in {abi}")
+              symbols = subprocess.check_output([tools / "llvm-nm", "--defined-only", "--dynamic", library], text=True)
+              exported = {line.split()[-1] for line in symbols.splitlines() if line.split()}
+              if any(prefix + method not in exported for method in methods):
+                  raise SystemExit(f"Missing JNI entry point in {abi}")
+              dynamic = subprocess.check_output([tools / "llvm-readelf", "-d", library], text=True)
+              if "libc++_shared.so" in dynamic:
+                  raise SystemExit(f"Unexpected external C++ runtime for {abi}")
+              print(f"snapshot_abi={abi} api=29 jni_methods={len(methods)} load_alignment=16384")
+          print("Native host tests and Android cross-compilation do not establish device or toolchain availability.")
+          PY
