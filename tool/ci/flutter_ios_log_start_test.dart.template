@@ -150,13 +150,15 @@ void main() {
   }, overrides: overrides);
 
   for (final output in <String>['stdout', 'stderr']) {
-    testUsingContext('qfli retains early $output URI until the delayed consumer reads', () {
-      fakeAsync((async) {
+    testUsingContext(
+      'qfli retains early $output URI until the delayed consumer reads',
+      () async {
         platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
         plist.setProperty('CFBundleIdentifier', _fixtureBundle);
         final control = _Control();
-        final IOSSimulator device = _simulator(control, logger);
-        final PrebuiltIOSApp package = _fixture(fileSystem);
+        final device = _simulator(control, logger);
+        final package = _fixture(fileSystem);
+        final launchReturned = Completer<void>();
         control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
           expect(fileSystem.file(stdoutPath).readAsBytesSync(), isEmpty);
           expect(fileSystem.file(stderrPath).readAsBytesSync(), isEmpty);
@@ -164,45 +166,53 @@ void main() {
           final path = output == 'stdout' ? stdoutPath : stderrPath;
           // The app writes while launch returns, before any file-poll timer runs.
           fileSystem.file(path).writeAsStringSync(_currentAnnouncement);
+          launchReturned.complete();
         };
-        LaunchResult? result;
-        device.startApp(
+        final Future<LaunchResult> opening = device.startApp(
           package,
           prebuiltApplication: true,
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
-        ).then((value) { result = value; });
-        _settle(async);
+        );
+        await launchReturned.future;
         expect(control.stdioLaunches, 1,
             reason: 'errors=${logger.errorText}; trace=${logger.traceText}');
-        final QfliSimulatorStdioLogReader reader =
+        final reader =
             device.getLogReader(app: package) as QfliSimulatorStdioLogReader;
-        _traceStartupDiagnostic('after-launch-settle', async, result, control, reader, logger);
-        expect(result, isNull);
-        async.elapse(const Duration(milliseconds: 50));
-        _traceStartupDiagnostic('after-production-poll', async, result, control, reader, logger);
-        _settle(async);
-        _traceStartupDiagnostic('after-poll-settle', async, result, control, reader, logger);
-        expect(result?.started, isTrue,
-            reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
-        expect(result?.vmServiceUri, Uri.parse(_currentUri));
+        final uriSeen = Completer<void>();
+        final StreamSubscription<String> subscription = reader.logLines.listen((line) {
+          if (line.trimRight() == _currentAnnouncement.trimRight() &&
+              !uriSeen.isCompleted) {
+            uriSeen.complete();
+          }
+        });
+        final LaunchResult completed = await opening;
+        expect(completed.started, isTrue,
+            reason: 'result=$completed; errors=${logger.errorText}; trace=${logger.traceText}');
+        expect(completed.vmServiceUri, Uri.parse(_currentUri));
+        expect(uriSeen.isCompleted, isTrue,
+            reason: 'the delayed file poll must deliver the captured URI');
+        await subscription.cancel();
         device.getLogReader(app: package).dispose();
-        _settle(async);
         expect(processes, hasNoRemainingExpectations,
             reason: 'stdio transport must not start a unified-log subprocess');
-      });
-    }, overrides: overrides);
+      },
+      overrides: overrides,
+    );
   }
 
-  testUsingContext('qfli gives each launch fresh files and rejects stale URI bytes', () {
-    fakeAsync((async) {
+  testUsingContext(
+    'qfli gives each launch fresh files and rejects stale URI bytes',
+    () async {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
-      final File stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
+      final stale = fileSystem.file('/runner/stdio/launch-stale/stderr.log')
         ..createSync(recursive: true)
-        ..writeAsStringSync('The Dart VM service is listening on http://127.0.0.1:9/stale=/\n');
+        ..writeAsStringSync(
+          'The Dart VM service is listening on http://127.0.0.1:9/stale=/\n',
+        );
       final control = _Control();
-      final IOSSimulator device = _simulator(control, logger);
-      final PrebuiltIOSApp package = _fixture(fileSystem);
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
       final paths = <String>[];
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         expect(stdoutPath, startsWith('/runner/stdio/launch-'));
@@ -215,87 +225,103 @@ void main() {
         fileSystem.file(stderrPath).writeAsStringSync(_currentAnnouncement);
       };
       for (var launch = 0; launch < 2; launch += 1) {
-        LaunchResult? result;
-        device.startApp(
+        final LaunchResult completed = await device.startApp(
           package,
           prebuiltApplication: true,
           debuggingOptions: DebuggingOptions.enabled(_buildInfo),
-        ).then((value) { result = value; });
-        _settle(async);
-        expect(result, isNull);
-        async.elapse(const Duration(milliseconds: 50));
-        _settle(async);
-        expect(result?.started, isTrue,
-            reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
-        expect(result?.vmServiceUri, Uri.parse(_currentUri));
+        );
+        expect(completed.started, isTrue,
+            reason: 'result=$completed; errors=${logger.errorText}; trace=${logger.traceText}');
+        expect(completed.vmServiceUri, Uri.parse(_currentUri));
       }
       expect(paths.toSet(), hasLength(2));
       expect(stale.readAsStringSync(), contains('/stale=/'));
       expect(control.stdioLaunches, 2);
       device.getLogReader(app: package).dispose();
-      _settle(async);
-    });
-  }, overrides: overrides);
+      expect(processes, hasNoRemainingExpectations,
+          reason: 'stdio transport must not start a unified-log subprocess');
+    },
+    overrides: overrides,
+  );
 
-  testUsingContext('qfli caps each file read and retains the next tick URI', () {
-    fakeAsync((async) {
+  testUsingContext(
+    'qfli caps each file read and retains the next tick URI',
+    () async {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
       final control = _Control();
-      final IOSSimulator device = _simulator(control, logger);
-      final PrebuiltIOSApp package = _fixture(fileSystem);
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      final launchReturned = Completer<void>();
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stdoutPath).writeAsStringSync(
           '${'x' * (64 * 1024 - 1)}\n$_currentAnnouncement',
         );
+        launchReturned.complete();
       };
-      LaunchResult? result;
-      device.startApp(
+      final Future<LaunchResult> opening = device.startApp(
         package,
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
-      ).then((value) { result = value; });
-      _settle(async);
-      expect(result, isNull, reason: 'one tick must read at most 64 KiB per file');
-      async.elapse(const Duration(milliseconds: 50));
-      _settle(async);
-      expect(result, isNull, reason: 'one bounded read must leave the URI for the next tick');
-      async.elapse(const Duration(milliseconds: 50));
-      _settle(async);
-      expect(result?.started, isTrue,
-          reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
-      expect(result?.vmServiceUri, Uri.parse(_currentUri));
+      );
+      await launchReturned.future;
+      final reader = device.getLogReader(app: package) as QfliSimulatorStdioLogReader;
+      final firstLine = Completer<String>();
+      final uriLine = Completer<void>();
+      final lines = <String>[];
+      final StreamSubscription<String> subscription = reader.logLines.listen((line) {
+        lines.add(line);
+        if (!firstLine.isCompleted) {
+          firstLine.complete(line);
+        }
+        if (line.trimRight() == _currentAnnouncement.trimRight() &&
+            !uriLine.isCompleted) {
+          uriLine.complete();
+        }
+      });
+      expect(await firstLine.future, hasLength(64 * 1024 - 1));
+      expect(lines, hasLength(1),
+          reason: 'the first production poll must stop at 64 KiB per file');
+      final LaunchResult completed = await opening;
+      expect(completed.started, isTrue,
+          reason: 'result=$completed; errors=${logger.errorText}; trace=${logger.traceText}');
+      expect(completed.vmServiceUri, Uri.parse(_currentUri));
+      expect(uriLine.isCompleted, isTrue,
+          reason: 'the next production poll must deliver the remaining URI');
+      expect(lines, hasLength(2));
+      await subscription.cancel();
       device.getLogReader(app: package).dispose();
-      _settle(async);
-    });
-  }, overrides: overrides);
+      expect(processes, hasNoRemainingExpectations,
+          reason: 'stdio transport must not start a unified-log subprocess');
+    },
+    overrides: overrides,
+  );
 
-  testUsingContext('qfli fails discovery when a captured line exceeds its bound', () {
-    fakeAsync((async) {
+  testUsingContext(
+    'qfli fails discovery when a captured line exceeds its bound',
+    () async {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', _fixtureBundle);
       final control = _Control();
-      final IOSSimulator device = _simulator(control, logger);
-      final PrebuiltIOSApp package = _fixture(fileSystem);
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
       control.onStdioLaunch = (stdoutPath, stderrPath, arguments) {
         fileSystem.file(stderrPath).writeAsStringSync('x' * (64 * 1024 + 1));
       };
-      LaunchResult? result;
-      device.startApp(
+      final LaunchResult completed = await device.startApp(
         package,
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
-      ).then((value) { result = value; });
-      _settle(async);
-      async.elapse(const Duration(milliseconds: 100));
-      _settle(async);
-      expect(result?.started, isFalse,
-          reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
+      );
+      expect(completed.started, isFalse,
+          reason: 'result=$completed; errors=${logger.errorText}; trace=${logger.traceText}');
       expect(logger.errorText, contains('Launch stdio line exceeded 64 KiB'));
       device.getLogReader(app: package).dispose();
-      _settle(async);
-    });
-  }, overrides: overrides);
+      expect(processes, hasNoRemainingExpectations,
+          reason: 'stdio transport must not start a unified-log subprocess');
+    },
+    overrides: overrides,
+  );
 
   testUsingContext('qfli preserves partial UTF-8 across file polls', () {
     fakeAsync((async) {
@@ -333,30 +359,32 @@ void main() {
     });
   }, overrides: overrides);
 
-  testUsingContext('qfli rejects a built bundle that differs from the fixture', () {
-    fakeAsync((async) {
+  testUsingContext(
+    'qfli rejects a built bundle that differs from the fixture',
+    () async {
       platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] = '/runner/stdio';
       plist.setProperty('CFBundleIdentifier', 'other.bundle');
       final control = _Control();
-      final IOSSimulator device = _simulator(control, logger);
-      final PrebuiltIOSApp package = _fixture(fileSystem);
-      LaunchResult? result;
-      device.startApp(
+      final device = _simulator(control, logger);
+      final package = _fixture(fileSystem);
+      final LaunchResult result = await device.startApp(
         package,
         prebuiltApplication: true,
         debuggingOptions: DebuggingOptions.enabled(_buildInfo),
-      ).then((value) { result = value; });
-      _settle(async);
-      expect(result?.started, isFalse,
+      );
+      expect(result.started, isFalse,
           reason: 'result=$result; errors=${logger.errorText}; trace=${logger.traceText}');
       expect(control.launches, 0);
       expect(control.stdioLaunches, 0);
       expect(logger.errorText, contains('requires the exact plugin fixture bundle'));
-      expect(async.periodicTimerCount, 0);
-      device.getLogReader(app: package).dispose();
-      _settle(async);
-    });
-  }, overrides: overrides);
+      final reader = device.getLogReader(app: package);
+      expect(reader, isNot(isA<QfliSimulatorStdioLogReader>()));
+      reader.dispose();
+      expect(processes, hasNoRemainingExpectations,
+          reason: 'stdio transport must not start a unified-log subprocess');
+    },
+    overrides: overrides,
+  );
 
   testUsingContext('qfli places stdout and stderr options before the simulator id', () async {
     processes.addCommand(const FakeCommand(command: <String>['which', 'sysctl']));
@@ -386,23 +414,6 @@ void main() {
 const _fixtureBundle = 'com.example.qfliGitExample';
 const _currentUri = 'http://127.0.0.1:12345/token=/';
 const _currentAnnouncement = 'The Dart VM service is listening on $_currentUri\n';
-
-void _traceStartupDiagnostic(
-  String stage,
-  FakeAsync async,
-  LaunchResult? result,
-  _Control control,
-  QfliSimulatorStdioLogReader reader,
-  BufferLogger logger,
-) {
-  logger.printTrace(
-    '[qfli-ios-test] $stage: result=${result?.started}/${result?.vmServiceUri}; '
-    'launches=${control.stdioLaunches}; listener=${reader.linesController.hasListener}; '
-    'stdoutBytes=${reader.stdoutFile.lengthSync()}; '
-    'stderrBytes=${reader.stderrFile.lengthSync()}; '
-    'elapsed=${async.elapsed}; periodicTimers=${async.periodicTimerCount}',
-  );
-}
 
 void _settle(FakeAsync async) {
   // Fire ProtocolDiscovery's zero-delay timer without advancing the 50 ms poll.

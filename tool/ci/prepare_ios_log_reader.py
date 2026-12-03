@@ -34,11 +34,34 @@ def patched_source(original):
         """    // Only the pinned integration fixture opts in to launch-bound host files.
     // Fresh files retain an early URI even when the log consumer starts later.
     QfliSimulatorStdioLogReader? qfliStdioReader;
-    final String? stdioRoot = globals.platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'];
-    if (debuggingOptions.debuggingEnabled &&
+    final stdioRoot = globals.platform.environment['QFLI_IOS_SIMULATOR_STDIO_DIR'] ?? '';
+    final bool useQfliStdio = debuggingOptions.debuggingEnabled &&
         package.id == 'com.example.qfliGitExample' &&
-        stdioRoot != null &&
-        stdioRoot.isNotEmpty) {
+        stdioRoot.isNotEmpty;
+    String? bundleIdentifier;
+    if (useQfliStdio) {
+      final String plistPath = globals.fs.path.join(package.simulatorBundlePath, 'Info.plist');
+      try {
+        bundleIdentifier = globals.plistParser.getValueFromFile<String>(
+          plistPath,
+          PlistParser.kCFBundleIdentifierKey,
+        );
+      } on Exception catch (error) {
+        globals.printError('$error');
+        return LaunchResult.failed();
+      }
+      if (bundleIdentifier == null) {
+        globals.printError(
+          'Invalid prebuilt iOS app. Info.plist does not contain bundle identifier',
+        );
+        return LaunchResult.failed();
+      }
+      if (bundleIdentifier != 'com.example.qfliGitExample') {
+        globals.printError('Simulator stdio capture requires the exact plugin fixture bundle');
+        return LaunchResult.failed();
+      }
+    }
+    if (useQfliStdio) {
       try {
         qfliStdioReader = QfliSimulatorStdioLogReader(directory: stdioRoot, name: name);
         _logReaders[package]?.dispose();
@@ -97,6 +120,18 @@ def patched_source(original):
     )
     text = replace_once(
         text,
+        """      final String plistPath = globals.fs.path.join(package.simulatorBundlePath, 'Info.plist');
+      final String? bundleIdentifier = globals.plistParser.getValueFromFile<String>(
+        plistPath,
+        PlistParser.kCFBundleIdentifierKey,
+      );""",
+        """      bundleIdentifier ??= globals.plistParser.getValueFromFile<String>(
+        globals.fs.path.join(package.simulatorBundlePath, 'Info.plist'),
+        PlistParser.kCFBundleIdentifierKey,
+      );""",
+    )
+    text = replace_once(
+        text,
         """      await _simControl.launch(id, bundleIdentifier, launchArguments);
     } on Exception catch (error) {
       globals.printError('$error');
@@ -106,14 +141,6 @@ def patched_source(original):
         """      if (qfliStdioReader == null) {
         await _simControl.launch(id, bundleIdentifier, launchArguments);
       } else {
-        if (bundleIdentifier != 'com.example.qfliGitExample') {
-          globals.printError('Simulator stdio capture requires the exact plugin fixture bundle');
-          globals.printTrace('[qfli-ios] Awaiting rejected-fixture discovery cancellation');
-          await vmServiceDiscovery?.cancel();
-          globals.printTrace('[qfli-ios] Rejected-fixture discovery cancellation completed');
-          qfliStdioReader.dispose();
-          return LaunchResult.failed();
-        }
         globals.printTrace('[qfli-ios] Awaiting stdio launch');
         await _simControl.launchWithStdio(
           id,
