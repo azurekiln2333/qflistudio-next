@@ -1,0 +1,481 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:qfli:next-gate-records:1",
+  "$comment": "Adopted by cross-app-toolchains revision 1 amendment 1. This schema is not runtime or release acceptance. next-gate-contract-draft.md defines mandatory canonicalization, cross-record, catalog, API and cryptographic checks beyond JSON Schema. Use the immutable amendment commit as contractSha; example pins are synthetic.",
+  "title": "Closed producer, Next gate and promotion records",
+  "oneOf": [
+    {"$ref": "#/$defs/provenance"},
+    {"$ref": "#/$defs/runtimeBuildReceipt"},
+    {"$ref": "#/$defs/gateReceipt"},
+    {"$ref": "#/$defs/promotionReceipt"}
+  ],
+  "$defs": {
+    "id": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "toolchainId": {"enum": ["cpp", "dart", "go", "java", "json", "lua", "note", "python", "rust", "sql", "web"]},
+    "repository": {"type": "string", "minLength": 3, "maxLength": 140, "pattern": "^[a-z0-9][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "workflowPath": {"type": "string", "maxLength": 160, "pattern": "^\\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$"},
+    "version": {"type": "string", "pattern": "^[0-9][A-Za-z0-9._-]{0,63}$"},
+    "longVersionCode": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$", "$comment": "Semantic maximum is 9223372036854775807; retain string type."},
+    "applicationId": {"type": "string", "pattern": "^com\\.azurekiln\\.qfli\\.(cpp|dart|go|java|json|script|note|pyflow|rust|sql|web)\\.toolchain$"},
+    "relativePath": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*?/\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001f\\u007f]+(?:/[^/\\\\:\\u0000-\\u001f\\u007f]+)*$", "$comment": "Also enforce UTF-8 byte length, no links, unique paths and no file/directory prefix conflicts."},
+    "apkPath": {"type": "string", "pattern": "^packages/qfli-toolchain-(cpp|dart|go|java|json|script|note|pyflow|rust|sql|web)-[0-9][A-Za-z0-9._-]{0,63}-android-arm64-x64\\.apk$"},
+    "absoluteNativePath": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^/data/app/[^\\u0000-\\u001f\\u007f\\\\]+$", "$comment": "Semantic canonical path and PackageManager nativeLibraryDir containment checks are mandatory."},
+    "abi": {"enum": ["arm64-v8a", "x86_64"]},
+    "abis": {"const": ["arm64-v8a", "x86_64"]},
+    "currentSigners": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}, "$comment": "Sorted unique SHA256(DER current certificate), never signing history."},
+    "actions": {"type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "items": {"enum": ["analyze", "compile", "format", "preview", "query", "run", "validate"]}, "$comment": "Sorted exact Android action set from canonical capability document, not caller input."},
+    "commands": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9+._-]{0,47}$"}},
+    "file": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "size", "sha256"],
+      "properties": {
+        "path": {"$ref": "#/$defs/relativePath"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "repositoryFile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "sourceSha", "path", "size", "sha256"],
+      "properties": {
+        "repository": {"$ref": "#/$defs/repository"},
+        "sourceSha": {"$ref": "#/$defs/commit"},
+        "path": {"$ref": "#/$defs/relativePath"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "$comment": "Raw Git blob at this exact declared repository/sourceSha/path, not a local checkout default or generated artifact. Verify raw size/hash before parsing. Runtime producer and Next plan source equalities are semantic requirements."
+    },
+    "apkFile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "size", "sha256"],
+      "properties": {
+        "path": {"$ref": "#/$defs/apkPath"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "producer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "repositoryId", "repositoryOwnerId", "workflowPath", "workflowId", "sourceSha", "branch", "event", "runId", "runAttempt"],
+      "properties": {
+        "repository": {"$ref": "#/$defs/repository"},
+        "repositoryId": {"$ref": "#/$defs/id"},
+        "repositoryOwnerId": {"$ref": "#/$defs/id"},
+        "workflowPath": {"$ref": "#/$defs/workflowPath"},
+        "workflowId": {"$ref": "#/$defs/id"},
+        "sourceSha": {"$ref": "#/$defs/commit"},
+        "branch": {"const": "main"},
+        "event": {"enum": ["push", "workflow_dispatch"]},
+        "runId": {"$ref": "#/$defs/id"},
+        "runAttempt": {"$ref": "#/$defs/id"}
+      }
+    },
+    "pins": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contractSha", "coreSha", "nextSha"],
+      "properties": {
+        "contractSha": {"$ref": "#/$defs/commit"},
+        "coreSha": {"$ref": "#/$defs/commit"},
+        "nextSha": {"$ref": "#/$defs/commit"}
+      }
+    },
+    "sourceSigning": {
+      "type": "object", "additionalProperties": false,
+      "required": ["state", "currentSignerSha256"],
+      "properties": {
+        "state": {"enum": ["unsigned", "debug"]},
+        "currentSignerSha256": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"state": {"const": "unsigned"}}}, "then": {"properties": {"currentSignerSha256": {"maxItems": 0}}}, "else": {"properties": {"currentSignerSha256": {"minItems": 1}}}}
+      ]
+    },
+    "runtimeSource": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "uri", "revision", "sha256"],
+      "properties": {
+        "kind": {"enum": ["git", "archive"]},
+        "uri": {"type": "string", "minLength": 9, "maxLength": 2048, "pattern": "^https://[^@\\s]+$"},
+        "revision": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "git"}}}, "then": {"properties": {"revision": {"$ref": "#/$defs/commit"}}}}
+      ]
+    },
+    "runtimeOutput": {
+      "type": "object", "additionalProperties": false,
+      "required": ["abi", "path", "size", "sha256"],
+      "properties": {
+        "abi": {"$ref": "#/$defs/abi"},
+        "path": {"$ref": "#/$defs/relativePath"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "runtimeOutputs": {
+      "type": "array", "minItems": 2, "maxItems": 8192, "uniqueItems": true,
+      "items": {"$ref": "#/$defs/runtimeOutput"},
+      "allOf": [
+        {"contains": {"properties": {"abi": {"const": "arm64-v8a"}}, "required": ["abi"]}},
+        {"contains": {"properties": {"abi": {"const": "x86_64"}}, "required": ["abi"]}}
+      ],
+      "$comment": "Unique by (abi,path), sorted; hashes cover final post-strip bytes as packaged in candidate."
+    },
+    "runtimeProducer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity", "artifact", "provenance", "attestation", "buildJob", "writerJob", "uploadStepId", "authentication"],
+      "properties": {
+        "identity": {"$ref": "#/$defs/producer"},
+        "artifact": {"$ref": "#/$defs/artifact"},
+        "provenance": {"$ref": "#/$defs/file"},
+        "attestation": {"$ref": "#/$defs/detachedAttestation"},
+        "buildJob": {"$ref": "#/$defs/completedJob"},
+        "writerJob": {"$ref": "#/$defs/completedJob"},
+        "uploadStepId": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "authentication": {"$ref": "#/$defs/oidcIdentity"}
+      },
+      "$comment": "Separate immutable runtime archive. Verify API source/run/attempt/jobs, reviewed upload step, canonical runtimeBuildReceipt subject and detached authentication; every source/buildInputs/output binding must match this runtime entry and actual downloaded/APK bytes."
+    },
+    "runtimeInput": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "source", "buildInputs", "producer", "outputs"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{0,63}$"},
+        "source": {"$ref": "#/$defs/runtimeSource"},
+        "buildInputs": {"$ref": "#/$defs/repositoryFile"},
+        "producer": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/runtimeProducer"}]},
+        "outputs": {"$ref": "#/$defs/runtimeOutputs"}
+      },
+      "$comment": "producer null: buildInputs repository/sourceSha equal enclosing APK producer. Otherwise equal producer.identity repository/sourceSha; verify separate runtime signed source/output evidence, never latest artifacts."
+    },
+    "runtimeBuildReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "recordType", "runtimeId", "producer", "source", "buildInputs", "outputs", "buildJob", "writer"],
+      "properties": {
+        "schema": {"const": 1},
+        "recordType": {"const": "qfli-runtime-build"},
+        "runtimeId": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{0,63}$"},
+        "producer": {"$ref": "#/$defs/producer"},
+        "source": {"$ref": "#/$defs/runtimeSource"},
+        "buildInputs": {"$ref": "#/$defs/repositoryFile"},
+        "outputs": {"$ref": "#/$defs/runtimeOutputs"},
+        "buildJob": {"$ref": "#/$defs/completedJob"},
+        "writer": {"$ref": "#/$defs/writer"}
+      },
+      "$comment": "Separately produced runtime's canonical signed subject; no self-containing artifact ID/hash. BuildInputs is independently read from producer repository/sourceSha. Verify writer terminal success externally and compare full source/output bindings to runtimeInput."
+    },
+    "job": {
+      "type": "object", "additionalProperties": false,
+      "required": ["jobKey", "jobId", "jobName"],
+      "properties": {
+        "jobKey": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "jobId": {"$ref": "#/$defs/id"},
+        "jobName": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"}
+      },
+      "$comment": "API jobId/name in exact attempt must map to this immutable reviewed YAML jobKey; jobKey itself is not a REST field. Writer jobs cannot assert their own future conclusion."
+    },
+    "completedJob": {
+      "type": "object", "additionalProperties": false,
+      "required": ["jobKey", "jobId", "jobName", "conclusion"],
+      "properties": {
+        "jobKey": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "jobId": {"$ref": "#/$defs/id"},
+        "jobName": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+        "conclusion": {"const": "success"}
+      }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "size", "sha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 4294967296},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "$comment": "API archive bytes/digest, not APK hash. Exact role/name/run/attempt relationships are semantic checks. API artifact object does not expose uploader job or attempt."
+    },
+    "candidate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact", "provenance", "checksums", "buildJob", "uploadStepId"],
+      "properties": {
+        "artifact": {"$ref": "#/$defs/artifact"},
+        "provenance": {"$ref": "#/$defs/file"},
+        "checksums": {"$ref": "#/$defs/file"},
+        "buildJob": {"$ref": "#/$defs/completedJob"},
+        "uploadStepId": {"const": "upload_candidate"}
+      },
+      "$comment": "ID/archive digest/APK subject hash/job/attempt must originate directly from reviewed upload_candidate outputs via caller needs.toolchain_candidate.outputs; writer checks immutable mappings AND API/archive/subject/job truth."
+    },
+    "jobEvidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact", "subject", "uploadStepId", "job"],
+      "properties": {
+        "artifact": {"$ref": "#/$defs/artifact"},
+        "subject": {"$ref": "#/$defs/file"},
+        "uploadStepId": {"enum": ["upload_package_checks", "upload_probe_report"]},
+        "job": {"$ref": "#/$defs/completedJob"}
+      },
+      "$comment": "Exact archive ID/digest plus report subject bytes and producing job from this attempt's direct needs upload outputs. Verify report header candidate/pins/plan/profile and compare subject to output hash, exact artifact member and gate evidence member. API artifact metadata alone cannot authenticate uploading job."
+    },
+    "testPlan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "generator", "testCatalog", "executionPlan"],
+      "properties": {
+        "kind": {"const": "generated-per-candidate"},
+        "generator": {"$ref": "#/$defs/repositoryFile"},
+        "testCatalog": {"$ref": "#/$defs/repositoryFile"},
+        "executionPlan": {"$ref": "#/$defs/file"}
+      },
+      "$comment": "Generator and catalog raw source bytes at Next repository/pins.nextSha; catalog fixes transitive case sources/fixtures. executionPlan is canonical generated candidate-specific bytes, regenerated from verified inputs, not a checked-in fixed plan. Its sha256 equals testPlanSha256 and the evidence member; report case/results must match."
+    },
+    "oidcIdentity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["profile", "issuer", "sourceRepository", "sourceRepositoryId", "sourceRepositoryOwnerId", "sourceSha", "sourceRef", "callerWorkflowPath", "callerWorkflowSha", "signerRepository", "signerWorkflowPath", "signerWorkflowSha", "invocationUri", "runnerEnvironment"],
+      "properties": {
+        "profile": {"const": "github-oidc-sigstore-v1"},
+        "issuer": {"const": "https://token.actions.githubusercontent.com"},
+        "sourceRepository": {"$ref": "#/$defs/repository"},
+        "sourceRepositoryId": {"$ref": "#/$defs/id"},
+        "sourceRepositoryOwnerId": {"$ref": "#/$defs/id"},
+        "sourceSha": {"$ref": "#/$defs/commit"},
+        "sourceRef": {"const": "refs/heads/main"},
+        "callerWorkflowPath": {"$ref": "#/$defs/workflowPath"},
+        "callerWorkflowSha": {"$ref": "#/$defs/commit"},
+        "signerRepository": {"$ref": "#/$defs/repository"},
+        "signerWorkflowPath": {"$ref": "#/$defs/workflowPath"},
+        "signerWorkflowSha": {"$ref": "#/$defs/commit"},
+        "invocationUri": {"type": "string", "maxLength": 512, "pattern": "^https://github\\.com/[a-z0-9][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$"},
+        "runnerEnvironment": {"const": "github-hosted"}
+      },
+      "$comment": "Expected identity only. Authenticate bindings from one same cryptographically verified subject/certificate result: BuildConfigURI/Digest for caller, BuildSignerURI/Digest for reusable/non-reusable signer, and certificate RunInvocationURI including exact attempt. Never predicate-only invocationId, raw unverified claims or claims mixed across results."
+    },
+    "writer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["job", "authentication"],
+      "properties": {
+        "job": {"$ref": "#/$defs/job"},
+        "authentication": {"$ref": "#/$defs/oidcIdentity"}
+      }
+    },
+    "gateWorkflow": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "path", "sha", "callerJobKey", "callerJobName"],
+      "properties": {
+        "repository": {"const": "azurekiln2333/qflistudio-next"},
+        "path": {"const": ".github/workflows/android-toolchain-gate.yml"},
+        "sha": {"$ref": "#/$defs/commit"},
+        "callerJobKey": {"const": "toolchain_gate"},
+        "callerJobName": {"const": "Next toolchain gate"}
+      }
+    },
+    "checkout": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "sha"],
+      "properties": {
+        "repository": {"$ref": "#/$defs/repository"},
+        "sha": {"$ref": "#/$defs/commit"}
+      }
+    },
+    "checkouts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["next", "core"],
+      "properties": {
+        "next": {"$ref": "#/$defs/checkout"},
+        "core": {"$ref": "#/$defs/checkout"}
+      }
+    },
+    "testApk": {
+      "type": "object", "additionalProperties": false,
+      "required": ["applicationId", "version", "longVersionCode", "apk", "currentSignerSha256"],
+      "properties": {
+        "applicationId": {"type": "string", "minLength": 3, "maxLength": 200, "pattern": "^[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+$"},
+        "version": {"$ref": "#/$defs/version"},
+        "longVersionCode": {"$ref": "#/$defs/longVersionCode"},
+        "apk": {"$ref": "#/$defs/file"},
+        "currentSignerSha256": {"$ref": "#/$defs/currentSigners"}
+      }
+    },
+    "testSigning": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mode", "currentSignerSha256", "nextApk", "extensionApk", "instrumentationApk"],
+      "properties": {
+        "mode": {"const": "ephemeral-common-debug"},
+        "currentSignerSha256": {"$ref": "#/$defs/currentSigners"},
+        "nextApk": {"$ref": "#/$defs/testApk"},
+        "extensionApk": {"$ref": "#/$defs/testApk"},
+        "instrumentationApk": {"$ref": "#/$defs/testApk"}
+      }
+    },
+    "payloadInvariant": {
+      "type": "object", "additionalProperties": false,
+      "required": ["algorithm", "candidatePayloadSha256", "testPayloadSha256", "manifestSha256", "capabilitiesSha256", "candidateInventory", "testInventory"],
+      "properties": {
+        "algorithm": {"const": "apk-entry-inventory/1"},
+        "candidatePayloadSha256": {"$ref": "#/$defs/sha256"},
+        "testPayloadSha256": {"$ref": "#/$defs/sha256"},
+        "manifestSha256": {"$ref": "#/$defs/sha256"},
+        "capabilitiesSha256": {"$ref": "#/$defs/sha256"},
+        "candidateInventory": {"$ref": "#/$defs/file"},
+        "testInventory": {"$ref": "#/$defs/file"}
+      }
+    },
+    "systemImage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["package", "revision", "archiveSha256"],
+      "properties": {
+        "package": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^system-images;android-[0-9]+;[A-Za-z0-9._-]+;x86_64$"},
+        "revision": {"type": "string", "pattern": "^[1-9][0-9]*(?:\\.[0-9]+){0,3}$"},
+        "archiveSha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "probe": {
+      "type": "object", "additionalProperties": false,
+      "required": ["profile", "job", "apiLevel", "abi", "pageSize", "systemImage", "nextUid", "extensionUid", "driverUid", "extensionNativeLibraryDir", "driverExecutable", "executedActions", "executedCommands", "report"],
+      "properties": {
+        "profile": {"enum": ["api29", "x86_64-16k"]},
+        "job": {"$ref": "#/$defs/completedJob"},
+        "apiLevel": {"type": "integer", "minimum": 29, "maximum": 100},
+        "abi": {"const": "x86_64"},
+        "pageSize": {"enum": [4096, 16384]},
+        "systemImage": {"$ref": "#/$defs/systemImage"},
+        "nextUid": {"type": "integer", "minimum": 10000, "maximum": 2147483647},
+        "extensionUid": {"type": "integer", "minimum": 10000, "maximum": 2147483647},
+        "driverUid": {"type": "integer", "minimum": 10000, "maximum": 2147483647},
+        "extensionNativeLibraryDir": {"$ref": "#/$defs/absoluteNativePath"},
+        "driverExecutable": {"$ref": "#/$defs/absoluteNativePath"},
+        "executedActions": {"$ref": "#/$defs/actions"},
+        "executedCommands": {"$ref": "#/$defs/commands"},
+        "report": {"$ref": "#/$defs/jobEvidence"}
+      },
+      "allOf": [
+        {"if": {"properties": {"profile": {"const": "api29"}}}, "then": {"properties": {"apiLevel": {"const": 29}, "pageSize": {"const": 4096}}}, "else": {"properties": {"apiLevel": {"minimum": 35}, "pageSize": {"const": 16384}}}}
+      ],
+      "$comment": "No pass boolean. Require parsed real Next-app-origin launch evidence, UID equality/inequality, installed executable containment and complete reports. report.job must equal this job; report.uploadStepId is upload_probe_report. Check both direct needs archive outputs and exact subject hash/job/attempt/profile, not free input replacement."
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "recordType", "toolchainId", "repository", "repositoryId", "repositoryOwnerId", "workflowPath", "workflowId", "sourceSha", "branch", "event", "runId", "runAttempt", "version", "applicationId", "longVersionCode", "abis", "apk", "manifestSha256", "capabilitiesSha256", "payloadSha256", "runtimeInputs", "signing", "pins"],
+      "properties": {
+        "schema": {"const": 1},
+        "recordType": {"const": "qfli-toolchain-provenance"},
+        "toolchainId": {"$ref": "#/$defs/toolchainId"},
+        "repository": {"$ref": "#/$defs/repository"},
+        "repositoryId": {"$ref": "#/$defs/id"},
+        "repositoryOwnerId": {"$ref": "#/$defs/id"},
+        "workflowPath": {"$ref": "#/$defs/workflowPath"},
+        "workflowId": {"$ref": "#/$defs/id"},
+        "sourceSha": {"$ref": "#/$defs/commit"},
+        "branch": {"const": "main"},
+        "event": {"enum": ["push", "workflow_dispatch"]},
+        "runId": {"$ref": "#/$defs/id"},
+        "runAttempt": {"$ref": "#/$defs/id"},
+        "version": {"$ref": "#/$defs/version"},
+        "applicationId": {"$ref": "#/$defs/applicationId"},
+        "longVersionCode": {"$ref": "#/$defs/longVersionCode"},
+        "abis": {"$ref": "#/$defs/abis"},
+        "apk": {"$ref": "#/$defs/apkFile"},
+        "manifestSha256": {"$ref": "#/$defs/sha256"},
+        "capabilitiesSha256": {"$ref": "#/$defs/sha256"},
+        "payloadSha256": {"$ref": "#/$defs/sha256"},
+        "runtimeInputs": {"type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true, "items": {"$ref": "#/$defs/runtimeInput"}},
+        "signing": {"$ref": "#/$defs/sourceSigning"},
+        "pins": {"$ref": "#/$defs/pins"}
+      },
+      "$comment": "Hash-identical in candidate and final. Intentionally contains no artifact ID, receipt reference, future conclusion or final artifact digest."
+    },
+    "gateReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "recordType", "toolchainId", "producer", "pins", "applicationId", "version", "longVersionCode", "abis", "candidate", "candidateApk", "gateWorkflow", "checkouts", "testPlan", "testPlanSha256", "packageChecks", "testSigning", "payloadInvariant", "probes", "evidenceFiles", "writer"],
+      "properties": {
+        "schema": {"const": 1},
+        "recordType": {"const": "qfli-next-toolchain-gate"},
+        "toolchainId": {"$ref": "#/$defs/toolchainId"},
+        "producer": {"$ref": "#/$defs/producer"},
+        "pins": {"$ref": "#/$defs/pins"},
+        "applicationId": {"$ref": "#/$defs/applicationId"},
+        "version": {"$ref": "#/$defs/version"},
+        "longVersionCode": {"$ref": "#/$defs/longVersionCode"},
+        "abis": {"$ref": "#/$defs/abis"},
+        "candidate": {"$ref": "#/$defs/candidate"},
+        "candidateApk": {"$ref": "#/$defs/apkFile"},
+        "gateWorkflow": {"$ref": "#/$defs/gateWorkflow"},
+        "checkouts": {"$ref": "#/$defs/checkouts"},
+        "testPlan": {"$ref": "#/$defs/testPlan"},
+        "testPlanSha256": {"$ref": "#/$defs/sha256", "description": "SHA256 of canonical generated per-candidate executionPlan bytes, not a fixed Next source file. Equal testPlan.executionPlan.sha256."},
+        "packageChecks": {"$ref": "#/$defs/jobEvidence"},
+        "testSigning": {"$ref": "#/$defs/testSigning"},
+        "payloadInvariant": {"$ref": "#/$defs/payloadInvariant"},
+        "probes": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "prefixItems": [
+            {"allOf": [{"$ref": "#/$defs/probe"}, {"properties": {"profile": {"const": "api29"}}}]},
+            {"allOf": [{"$ref": "#/$defs/probe"}, {"properties": {"profile": {"const": "x86_64-16k"}}}]}
+          ],
+          "items": false
+        },
+        "evidenceFiles": {"type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": true, "items": {"$ref": "#/$defs/file"}},
+        "writer": {"$ref": "#/$defs/writer"}
+      },
+      "$comment": "Receipt has no own containing artifact ID/hash and no self-asserted passed flag. Evidence upload outputs supply those identities after upload. Detached authentication and API truth are mandatory."
+    },
+    "detachedAttestation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["profile", "bundle", "subjectSha256"],
+      "properties": {
+        "profile": {"const": "github-oidc-sigstore-v1"},
+        "bundle": {"$ref": "#/$defs/file"},
+        "subjectSha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "gateReference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact", "receipt", "attestation", "writerJob", "uploadStepId"],
+      "properties": {
+        "artifact": {"$ref": "#/$defs/artifact"},
+        "receipt": {"$ref": "#/$defs/file"},
+        "attestation": {"$ref": "#/$defs/detachedAttestation"},
+        "writerJob": {"$ref": "#/$defs/completedJob"},
+        "uploadStepId": {"const": "upload_gate_evidence"}
+      },
+      "$comment": "All five caller needs.toolchain_gate outputs bind directly through workflow/job outputs to upload_gate_evidence. Compare archive AND receipt subject AND authenticated writer job/attempt, never free inputs."
+    },
+    "finalReference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact", "apk", "provenance", "checksums", "uploadStepId"],
+      "properties": {
+        "artifact": {"$ref": "#/$defs/artifact"},
+        "apk": {"$ref": "#/$defs/apkFile"},
+        "provenance": {"$ref": "#/$defs/file"},
+        "checksums": {"$ref": "#/$defs/file"},
+        "uploadStepId": {"const": "upload_final"}
+      },
+      "$comment": "Final archive ID/digest are exclusively own upload_final step outputs in reviewed promotion job; three original member identities equal candidate."
+    },
+    "promotionReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "recordType", "toolchainId", "producer", "pins", "applicationId", "version", "longVersionCode", "abis", "candidate", "candidateApk", "gate", "final", "writer"],
+      "properties": {
+        "schema": {"const": 1},
+        "recordType": {"const": "qfli-toolchain-promotion"},
+        "toolchainId": {"$ref": "#/$defs/toolchainId"},
+        "producer": {"$ref": "#/$defs/producer"},
+        "pins": {"$ref": "#/$defs/pins"},
+        "applicationId": {"$ref": "#/$defs/applicationId"},
+        "version": {"$ref": "#/$defs/version"},
+        "longVersionCode": {"$ref": "#/$defs/longVersionCode"},
+        "abis": {"$ref": "#/$defs/abis"},
+        "candidate": {"$ref": "#/$defs/candidate"},
+        "candidateApk": {"$ref": "#/$defs/apkFile"},
+        "gate": {"$ref": "#/$defs/gateReference"},
+        "final": {"$ref": "#/$defs/finalReference"},
+        "writer": {"$ref": "#/$defs/writer"}
+      },
+      "$comment": "Written after final upload; own artifact ID/digest is external. Candidate/final APK, provenance and SHA256SUMS must be byte-identical; final archive digest may differ. Writer job success verified externally after completion."
+    }
+  }
+}
