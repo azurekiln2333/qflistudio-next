@@ -195,7 +195,11 @@ def patched_source(original):
         deviceId,
         appIdentifier,
         ...launchArgs,
-      ], throwOnError: true);
+      ], throwOnError: true, environment: <String, String>{
+        // The iOS engine logs its VM URI through syslog. Mirror it into the
+        // launch-owned stderr file, as Flutter's devicectl console path does.
+        'SIMCTL_CHILD_OS_ACTIVITY_DT_MODE': 'enable',
+      });
     } on ProcessException catch (exception) {
       throwToolExit('Unable to launch $appIdentifier on $deviceId:\\n$exception');
     }

@@ -399,6 +399,8 @@ void main() {
         '--stderr=/runner/stdio/launch-new/stderr.log',
         'test-device', _fixtureBundle, '--enable-dart-profiling',
       ],
+      // The real iOS engine emits the VM URI through syslog, not raw stdio.
+      environment: <String, String>{'SIMCTL_CHILD_OS_ACTIVITY_DT_MODE': 'enable'},
       stdout: 'com.example.qfliGitExample: 1234\n',
     ));
     final control = SimControl(logger: logger, processManager: processes, xcode: xcode);
