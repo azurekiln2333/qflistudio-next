@@ -59,7 +59,9 @@ internal class ToolchainPackageDiscovery(
 
     private fun validateSelection(packageName: String, abi: String): PackageSnapshotResult.Failure? = when {
         packageName == hostPackageName -> failure(PackageSnapshotResult.Reason.HOST_PACKAGE_FORBIDDEN)
-        packageName !in allowedPackageNames || !PACKAGE_NAME.matches(packageName) ->
+        packageName !in allowedPackageNames ||
+            packageName.length !in MIN_PACKAGE_NAME_BYTES..MAX_PACKAGE_NAME_BYTES ||
+            !PACKAGE_NAME.matches(packageName) ->
             failure(PackageSnapshotResult.Reason.PACKAGE_NOT_ALLOWED)
         abi.isBlank() -> failure(PackageSnapshotResult.Reason.INVALID_ABI)
         abi !in SUPPORTED_TOOLCHAIN_ABIS -> failure(PackageSnapshotResult.Reason.UNSUPPORTED_ABI)
@@ -111,6 +113,9 @@ internal class ToolchainPackageDiscovery(
     private fun failure(reason: PackageSnapshotResult.Reason) = PackageSnapshotResult.Failure(reason)
 
     private companion object {
+        // The fullmatch admits ASCII only, so accepted string lengths equal decoded UTF-8 bytes.
+        const val MIN_PACKAGE_NAME_BYTES = 3
+        const val MAX_PACKAGE_NAME_BYTES = 223
         val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
     }
 }

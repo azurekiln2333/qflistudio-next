@@ -88,6 +88,92 @@ class ToolchainPackageDiscoveryTest {
     }
 
     @Test
+    fun acceptsExactDecodedPackageNamesWithinTheAmendmentFiveByteBounds() {
+        // Discovery receives decoded names; JSON escape spelling belongs to wire-parser tests.
+        val names = listOf(
+            "a.b", "A.B0_", "com.Example_tool.V2", "a.class",
+            "a." + "a".repeat(199),
+            "a." + "a".repeat(220),
+            "a." + "a".repeat(221),
+        )
+        for (name in names) {
+            val source = source()
+            source.packages[name] = facts().copy(packageName = name)
+            val discovery = discovery(source, setOf(name))
+            val snapshot = success(discovery.capture(name, "arm64-v8a"))
+            assertEquals(name, snapshot.packageName)
+            assertEquals(snapshot, success(discovery.recheck(snapshot)))
+            assertEquals(listOf(host, name, host, name), source.requests)
+        }
+    }
+
+    @Test
+    fun rejectsInvalidDecodedPackageNamesEvenWhenAllowlistedBeforeReadingFacts() {
+        val invalidNames = listOf(
+            "", "a", "ab", "android", ".a", "a.", "a..b", ".", "..",
+            "1a.b", "_a.b", "a.1b", "a._b", "a.\$b",
+            "a.b-c", "a.b+c", "a/b", "a\\b", "a:b", "a.\"b", "a.%62",
+            " a.b", "a.b ", "a. b", "a.b\t", "a.b\r", "a.b\n", "a.b\r\n",
+            "a.b\u0000", "a.\u0000b", "a.b\u007f",
+            "é.b", "a.中", "ａ.b", "a．b", "a.\u2028b", "a.\u2029b", "a.\uD83D\uDE00",
+            "a." + "a".repeat(222),
+            "a." + "a".repeat(254),
+        )
+        for (name in invalidNames) {
+            val source = source()
+            source.packages[name] = facts().copy(packageName = name)
+            failure(PackageSnapshotResult.Reason.PACKAGE_NOT_ALLOWED,
+                discovery(source, setOf(name)).capture(name, "arm64-v8a"))
+            assertTrue(source.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun validPackageNamesStillRequireExactAllowlistAndInstalledIdentity() {
+        val source = source()
+        val selected = "a.B"
+        val other = "a.b"
+        source.packages[selected] = facts().copy(packageName = selected)
+        source.packages[other] = facts().copy(packageName = other)
+        val discovery = discovery(source, setOf(selected))
+
+        failure(PackageSnapshotResult.Reason.PACKAGE_NOT_ALLOWED,
+            discovery.capture(other, "arm64-v8a"))
+        assertTrue(source.requests.isEmpty())
+
+        val snapshot = success(discovery.capture(selected, "arm64-v8a"))
+        assertEquals(selected, snapshot.packageName)
+        source.packages[selected] = facts().copy(packageName = other)
+        source.requests.clear()
+        failure(PackageSnapshotResult.Reason.INVALID_PACKAGE_FACTS,
+            discovery.capture(selected, "arm64-v8a"))
+        assertEquals(listOf(host, selected), source.requests)
+        source.requests.clear()
+        failure(PackageSnapshotResult.Reason.PACKAGE_CHANGED, discovery.recheck(snapshot))
+        assertEquals(listOf(host, selected), source.requests)
+    }
+
+    @Test
+    fun recheckRejectsAnOverlongSnapshotNameBeforeReadingFacts() {
+        val source = source()
+        val name = "a." + "a".repeat(222)
+        val snapshot = ToolchainPackageSnapshot(
+            packageName = name,
+            longVersionCode = 10L,
+            lastUpdateTime = 100L,
+            currentSignerSha256 = listOf(signer),
+            sourceDir = base,
+            splitSourceDirs = listOf(split),
+            abi = "arm64-v8a",
+            nativeLibraryDir = native,
+            toolchainManifestSha256 = manifest,
+        )
+        failure(PackageSnapshotResult.Reason.PACKAGE_NOT_ALLOWED,
+            discovery(source, setOf(name)).recheck(snapshot))
+        assertTrue(source.requests.isEmpty())
+    }
+
+    @Test
     fun copiesInjectedAllowlistRatherThanGuessingCatalogIds() {
         val source = source()
         val allowed = mutableSetOf(extension)
