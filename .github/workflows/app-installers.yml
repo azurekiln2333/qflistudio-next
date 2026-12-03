@@ -82,7 +82,7 @@ env:
   # the version inside its BUILD_INFO.txt agree. The other jobs read pubspec.yaml.
   APP_VERSION: "5.0.14"
   FLUTTER_VERSION: "3.50.0"
-  CORE_REF: "acf0720a4b75f2b27ce800b0f7259be0ae68f0c6"
+  CORE_REF: "06d9800e6f42a56c0103599e39118ef10ca881d5"
   # The complete core suite reads the Java receiver's committed ArkTS contract.
   JAVA_REF: "60d97c783f29da767fafe503980812101f6aa61f"
   # qfli_git C ABI version and Dart binding version. Package jobs reject a
