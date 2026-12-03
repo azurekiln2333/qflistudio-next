@@ -1,65 +1,141 @@
-# Preview HTTP proposal — December 3, 2026
+# Preview HTTP ownership proposal — December 3, 2026
 
-Status: owner review draft, not a freeze. Authority remains `9e74ae6`.
-This closes the HTTP spelling gap in design section 10 without new request or
-result keys. Web and Core must review it before adoption.
+Status: revised owner-review draft, not a freeze. Authority is
+`2ceb001003b4185b01544242116bb7fb0d07e1e4`.
+This replaces the insecure raw-token exchange in draft `0e3f184`.
+Web identified the foreign-listener spoof. Web and Core must review this revision.
 
-## Health exchange
+## Challenge proof
 
-- `bridgeToken` and `frontToken` each encode 32 independent CSPRNG bytes as
-  exactly 64 lowercase hexadecimal characters. Never reuse a token across sessions.
-- Health is `GET /__qfli/health` on the selected `127.0.0.1` listener and port.
-  Send one `X-QFLI-Preview-Token` header whose value is the corresponding token.
-  Do not put the health credential in the query, body or cookie.
-- Success is HTTP 200 with exact ASCII body `qfli-preview/1\n`, media type
-  `text/plain; charset=utf-8`, and `Cache-Control: no-store`. No redirect is
-  followed and no token is echoed. The verifier checks status and exact body;
-  media-type parameters may be parsed case-insensitively as HTTP metadata.
-- Missing, repeated, malformed or unequal token headers fail with a non-200
-  response and disclose no file or credential. Health does not enable CORS.
-  Health requests and responses stay within `startupTimeoutMs` and use a
-  bounded response reader. A caller never substitutes a cached response.
-- In Nginx mode, the exact health location validates `frontToken`, then proxies
-  to the fixed bridge health endpoint with `X-QFLI-Preview-Token: bridgeToken`.
-  It replaces the incoming credential; it never forwards the front token to
-  the bridge. Only the bridge's successful health response reaches the probe.
-  The config disables caching and redirects on this route. This verifies the
-  live front and bridge together rather than returning a synthetic ready page.
-- Direct mode probes the bridge with `bridgeToken`. Note's bridge health may
-  succeed before the HTML artifact arrives; `preview-ready` still waits for
-  the validated/imported document required by section 10.
+Next retains its actual bridge socket for the whole session. The front candidate
+is not reserved. Process liveness, fixed HTTP body and public header echoes do
+not prove a successful bind. Never send a reusable token to an unproven front.
 
-The protected Nginx config is written only by Next. Web reads it and starts the
-inventoried Nginx binary. Existing app-only `__webforge/health` conventions are
-not aliases for this shared contract.
+bridgeToken and frontToken each encode 32 independent CSPRNG bytes as 64 lowercase
+hex characters. Next privately registers sessionId, mode, bridge port, selected
+front port and both keys before launching its protected config. HTTP inputs
+cannot create, select or replace this registration.
 
-## Entry URL and resources
+For each attempt the probe generates a fresh 32-byte challenge, encoded as 64
+lowercase hex characters. Send GET /__qfli/health with exactly one
+X-QFLI-Preview-Challenge header. Send no body, Authorization, cookie, query,
+token-bearing URL, bridgeToken or frontToken. Use no proxy settings or redirects.
 
-- `bridgeBasePath` is exactly `/` + `bridgeToken` + `/`.
-- For Web, append the canonical source `entry`, encoding each path segment's
-  UTF-8 bytes with RFC 3986 percent encoding and uppercase hex; leave only
-  ASCII unreserved characters literal and retain `/` only between segments.
-  Do not add query, fragment, userinfo, an index guess or a second decoding pass.
-- Direct-mode `startURL` uses `http://127.0.0.1:<bridgePort>` plus that path.
-  Nginx-mode `startURL` uses its actual `frontPort` and the same tokenized path.
-  Next's protected config preserves that path when proxying to the bridge.
-  The bridge resolves only the selected immutable project snapshot.
-- Note retains its existing `bridgeBasePath + index.html` document mapping
-  and `bridgeBasePath + assets/` resource inventory. Its URL does not derive
-  from the Markdown entry extension.
-- A tokenized route is a bearer URL. The existing `startURL` and
-  `bridgeBasePath` result fields therefore contain that credential by design;
-  the current phrase "no bridge/front secret" must be narrowed on adoption to
-  prohibit separate token fields and the front health token. Consumers redact
-  bearer paths from logs, persistence and shared evidence. They validate the
-  complete URL against the active session before display.
-- Token revocation at terminal cleanup invalidates every route immediately.
-  Health and content from an earlier session never make a new session ready.
+The bridge computes HMAC-SHA-256 with decoded token bytes over these ASCII lines,
+with exactly one LF after each line, including the last:
 
-## Hosted acceptance
+```text
+qfli-preview-proof/1
+<32-lowercase-hex-sessionId>
+<none-or-nginx>
+127.0.0.1
+<actual-facing-port-in-canonical-decimal>
+<64-lowercase-hex-challenge>
+```
 
-Exercise correct/wrong/duplicate health headers, wrong body/status, redirect,
-backend unavailable, front bind collision, timeout and stale-token revocation.
-Exercise nested/Unicode/space/percent/question/hash entry paths, exact escaping,
-and rejection of encoded traversal. Compare direct Note and Nginx Web mappings.
-This proposal supplies no green implementation or device receipt.
+Direct mode uses bridgeToken and the held bridge port. Nginx mode uses frontToken
+and the actual accepted front connection port authenticated by the protected
+proxy path below. Mode/port binding prevents a direct proof satisfying a front
+proof. Never accept an arbitrary requested MAC domain.
+
+The exact body is ASCII `qfli-preview-proof/1 `, 64 lowercase hex MAC characters,
+then LF. Require status 200, text/plain with charset=utf-8, Cache-Control
+containing no-store, exact bounded body and constant-time expected-MAC comparison.
+Parse metadata tokens case-insensitively; conflicting Content-Type or malformed
+metadata fails. No cached response, retry challenge reuse or redirect follows.
+Never log keys or challenge responses.
+
+## Protected proxy path
+
+Next writes and leases the mode-0600 config. It allows exactly one selected
+127.0.0.1 listening endpoint: no wildcard/IPv6/alternate listener, reuseport,
+project include, alternate upstream or separate health responder.
+
+The exact health location uses proxy directives already present in Web Nginx.
+It requires no rewrite, auth_basic, regex or map. Disable incoming-header
+forwarding, request-body forwarding, caching and upstream retry. Clear
+Content-Length. Set only these proof headers from the specified sources:
+
+| Header | Source |
+| --- | --- |
+| X-QFLI-Preview-Proxy-Key | protected config literal frontToken |
+| X-QFLI-Preview-Challenge | $http_x_qfli_preview_challenge |
+| X-QFLI-Preview-Front-Port | $server_port |
+| X-QFLI-Preview-Original-Target | $request_uri |
+
+Use proxy_pass_request_headers off, proxy_pass_request_body off, proxy_set_header,
+proxy_cache off and proxy_next_upstream off. Forward only to the held bridge
+health endpoint. Preserve the original method. proxy_redirect off suppresses
+Location rewriting only; the probe still rejects all non-200 responses.
+
+The bridge requires actual GET, the exact config-held key, one strict challenge,
+the selected front port and original target exactly /__qfli/health. Comma-joined
+duplicates, query/encoded/normalized aliases and malformed headers fail.
+The existing held listener selects its registered session. HTTP values never
+select a session or expected key. Compare the proxy key without disclosing it.
+
+In direct mode accept challenge-only requests with no proxy headers and compute
+only the direct proof. In Nginx mode a direct request without the correct proxy
+key gets no proof. bridgeToken cannot authorize a front-mode MAC. No key is echoed.
+
+The possession argument requires the verified binary plus this sole protected
+config. A foreign port winner sees only a challenge. It cannot authenticate to
+the bridge and there is no second configured Nginx port from which to relay a
+proof. The supervisor must still own the exact tree and reject ready after exit
+or cleanup begins. Reject if these preconditions cannot be established.
+
+This proves the path at that instant. It is not a permanent port reservation or
+authenticated browser connection. Invalidate readiness and close the view on
+owned process loss, health failure, cancellation or timeout. A prior proof never
+authorizes another candidate or reconnect after the front exits.
+**Open review gate:** hostile rebind between proof and a browser connection.
+If the required threat boundary demands continuous endpoint authentication,
+reserve/inherit the socket or adopt a reviewed authenticated connection transport
+before freeze. HMAC alone does not solve that separate race.
+
+## Startup, URL mapping and cache
+
+startupTimeoutMs is one monotonic deadline covering prepare/start, config,
+all candidates/retries, health I/O and required document import. Retries never
+reset it. Reads use the remaining budget and a fixed small body cap. Exhaustion
+prevents ready and starts owned cleanup. Note imports its verified HTML artifact
+before ready, then performs final live health within the same deadline.
+
+bridgeBasePath is / + bridgeToken + /. Web appends canonical source entry with
+RFC3986 UTF-8 segment encoding: only ASCII unreserved characters literal,
+uppercase hex escapes and slash only between segments. Note retains index.html
+and assets/ mappings, but this proposal requires the same segment encoder for
+assets, including !, apostrophe, parentheses and *. That Note encoder adjustment
+requires owner ACK before adoption.
+
+Direct startURL uses actual bridgePort; Nginx uses actual frontPort. Both retain
+the tokenized path. No query, fragment, userinfo, index guess or second decode.
+Next validates the complete URL against the active session before display.
+
+Health, index.html, assets and error responses all use no-store. Do not return
+conditional 304 from an older session or install a service worker for previews.
+Revoke/close disposes the view. A cached body or already-rendered page does not
+prove an old URL still works.
+
+startURL and bridgeBasePath are bearer values. Adoption must narrow the design's
+conflicting no-secret sentence in the same commit: no separate key fields or
+health key in results. Redact bearer paths, credential headers and protected
+config from logs, persistence, screenshots and shared evidence.
+
+## Hosted adversarial acceptance
+
+- Foreign bind winner returning fixed200, echoing challenge, replaying a MAC or
+  forwarding to direct bridge cannot make ready and receives no reusable key.
+- Forged proxy headers, wrong key/port/session, cross-mode/session relay, or
+  a genuine Nginx at an unselected port cannot satisfy the proof.
+- Reject alternate listeners/reuseport/upstreams; bind failure with live Nginx
+  cannot pass; process loss between proof and ready fails.
+- Missing/duplicate/comma/malformed challenge, HEAD/POST, query/encoded aliases,
+  302, wrong media/body/MAC, oversized response and stale challenge all fail.
+- Exercise foreign rebind during active preview; resolve the open review gate.
+- Total deadline across three candidates and Note import; final proof after import.
+- Revocation/no-store for all resources, nested Unicode path spelling and secret
+  redaction across headers, config and bearer URLs.
+
+This is a design draft, not adopted HTTP behavior, implementation/device proof
+or release eligibility.
