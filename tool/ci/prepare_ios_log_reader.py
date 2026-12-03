@@ -118,17 +118,32 @@ def patched_source(original):
 
     // Launch the updated application in the simulator.""",
     )
+    # Anchor cleanup to the original plist read, not the shared error message.
     text = replace_once(
         text,
         """      final String plistPath = globals.fs.path.join(package.simulatorBundlePath, 'Info.plist');
       final String? bundleIdentifier = globals.plistParser.getValueFromFile<String>(
         plistPath,
         PlistParser.kCFBundleIdentifierKey,
-      );""",
+      );
+      if (bundleIdentifier == null) {
+        globals.printError(
+          'Invalid prebuilt iOS app. Info.plist does not contain bundle identifier',
+        );
+        return LaunchResult.failed();
+      }""",
         """      bundleIdentifier ??= globals.plistParser.getValueFromFile<String>(
         globals.fs.path.join(package.simulatorBundlePath, 'Info.plist'),
         PlistParser.kCFBundleIdentifierKey,
-      );""",
+      );
+      if (bundleIdentifier == null) {
+        globals.printError(
+          'Invalid prebuilt iOS app. Info.plist does not contain bundle identifier',
+        );
+        await vmServiceDiscovery?.cancel();
+        qfliStdioReader?.dispose();
+        return LaunchResult.failed();
+      }""",
     )
     text = replace_once(
         text,
@@ -158,17 +173,6 @@ def patched_source(original):
       return LaunchResult.failed();
     }
 """,
-    )
-    text = replace_once(
-        text,
-        """          'Invalid prebuilt iOS app. Info.plist does not contain bundle identifier',
-        );
-        return LaunchResult.failed();""",
-        """          'Invalid prebuilt iOS app. Info.plist does not contain bundle identifier',
-        );
-        await vmServiceDiscovery?.cancel();
-        qfliStdioReader?.dispose();
-        return LaunchResult.failed();""",
     )
     text = replace_once(
         text,
