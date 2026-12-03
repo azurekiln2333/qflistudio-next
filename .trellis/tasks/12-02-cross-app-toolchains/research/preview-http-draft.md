@@ -89,9 +89,19 @@ authenticated browser connection. Invalidate readiness and close the view on
 owned process loss, health failure, cancellation or timeout. A prior proof never
 authorizes another candidate or reconnect after the front exits.
 **Open review gate:** hostile rebind between proof and a browser connection.
-If the required threat boundary demands continuous endpoint authentication,
-reserve/inherit the socket or adopt a reviewed authenticated connection transport
-before freeze. HMAC alone does not solve that separate race.
+Next must continuously retain the actual BRIDGE listening socket through view
+disposal and confirmed process/pipe cleanup. For Nginx, the proposed native
+launcher retains a duplicate of the actual FRONT listening socket throughout
+the same lifetime and passes that socket through driver/exec to Nginx. These
+are separate sockets. There must be no release/rebind window. Driver-only
+ownership is insufficient when the child dies before Next observes its exit.
+This requires a reviewed startup amendment and actual Android FD-handoff proof;
+the current Dart Process.start path does not establish that handoff. The proof
+must identify the selected Nginx executable build, distinguish embedded patches,
+cover CLOEXEC handling across every exec, verify the served listener is the
+reserved one, and exercise worker death plus hostile rebind. A source-level
+inherited-descriptor primitive alone does not satisfy this gate. Until accepted,
+the draft remains unfrozen. HMAC alone does not solve continuous ownership.
 
 ## Startup, URL mapping and cache
 
@@ -105,12 +115,15 @@ bridgeBasePath is / + bridgeToken + /. Web appends canonical source entry with
 RFC3986 UTF-8 segment encoding: only ASCII unreserved characters literal,
 uppercase hex escapes and slash only between segments. Note retains index.html
 and assets/ mappings, but this proposal requires the same segment encoder for
-assets, including !, apostrophe, parentheses and *. That Note encoder adjustment
-requires owner ACK before adoption.
+assets, including !, apostrophe, parentheses and *. Note ACKed this direction
+conditionally: shared hosted byte vectors must cover those characters, Unicode,
+literal percent/query/hash and exactly one decode before implementation adoption.
 
 Direct startURL uses actual bridgePort; Nginx uses actual frontPort. Both retain
 the tokenized path. No query, fragment, userinfo, index guess or second decode.
 Next validates the complete URL against the active session before display.
+After the final proof, it rechecks cancellation, session identity and listener
+ownership before ready. The final proof never resets the startup deadline.
 
 Health, index.html, assets and error responses all use no-store. Do not return
 conditional 304 from an older session or install a service worker for previews.
@@ -118,9 +131,11 @@ Revoke/close disposes the view. A cached body or already-rendered page does not
 prove an old URL still works.
 
 startURL and bridgeBasePath are bearer values. Adoption must narrow the design's
-conflicting no-secret sentence in the same commit: no separate key fields or
-health key in results. Redact bearer paths, credential headers and protected
-config from logs, persistence, screenshots and shared evidence.
+conflicting no-secret sentence in the same commit: the embedded bridgeToken in
+startURL/bridgeBasePath is an explicit bearer exception, including direct mode
+where it also supplies the HMAC key. No separate key field or frontToken may
+appear in results. Redact bearer paths, credential headers, proof responses and
+protected config from logs, persistence, screenshots and shared evidence.
 
 ## Hosted adversarial acceptance
 
