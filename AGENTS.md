@@ -89,7 +89,6 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 只保留 `main` 一个分支。分支合入 main 后，删除本地分支和远端分支，把对应的 worktree 移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。
 - CI 状态用 gh 读：`gh run list --branch main`。main 最新提交的全部工作流都要是 success。
 - 在 Git Bash 里用 herdr 发 `/new`、`/model`、`/thinking` 这类斜杠命令时，先设 `MSYS_NO_PATHCONV=1`，或改用 PowerShell。否则 Git Bash 会把 `/new` 改写成 `D:/ProgramFiles/Git/new`。
-
 - README 只写给用户：英文 README.md，简繁中文放 docs/。构建、测试、CI、签名和验收记录写进 docs/development.md。
 
 ## 提交与分支收尾细则
@@ -110,7 +109,35 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 主 agent 用 gpt-6-astra，推理强度 ultra 或 xhigh。
 - 同工作区的 Pi 子 agent 用 `newapi/gpt-6.1-sol`、thinking `max`。切换命令：`/model newapi/gpt-6.1-sol`，再发 `/thinking max`。
 - 用 `herdr pane read` 看页脚确认 Pi 的模型和推理强度。
-- Pi 出现断流、429、断开连接，或会话超过 100 轮：发 `/new` 开新会话，再把任务完整重新派一次。
-- Pi 遇到并发限制，重开会话并重派 3 次仍失败时，切到 `newapi/deepseek-v4.1-flash` 后重派。下一项任务先切回 `newapi/gpt-6.1-sol`。
+- Pi 出现普通断流、`ECONNRESET`、断开连接，或会话超过 100 轮：发 `/new` 开新会话，再把任务完整重新派一次。
+- `EADDRINUSE`、`ENOBUFS`、`ECONNREFUSED` 是端口和网络缓冲问题，不是模型问题。等 30 秒再发 `continue` 恢复同一会话。不发 `/new`，不换模型，不重派任务。
+- 只有服务端返回 429、`Too Many Requests` 或 `concurrency limit` 才算并发限制。遇到并发限制先发 `/new` 开新会话并重派。重派 3 次仍失败，才把受限的 Pi 切到 `newapi/deepseek-v4.1-flash` 并重派。下一项任务开始前切回 `newapi/gpt-6.1-sol`。
 - 给 Pi 派任务时写清仓库、目标、验收条件和上面这些规则。
+
+## 分支、PR 与 CI 的对应关系
+
+- PR 的 CI 用 `gh pr checks <编号>` 或 `gh run list --branch <分支名>` 读，看的是该 PR head SHA 的结论。
+- `main` 的 CI 用 `gh run list --branch main --commit <SHA>` 读，看的是合入后新提交的结论。
+- 两处都要看，只看一处不算核对完。旧提交的结果不能当新提交的验证。
+- CI 全绿是合并门槛，不是真机验收结论。设备运行、签名和产物验收单独记录。
+
+## README 规则（用户 2026-12-02 批准，父 PRD 第 5 节）
+
+- 每个仓库三份：`README.md` 英文，`docs/README.zh-CN.md` 简体中文，`docs/README.zh-TW.md` 繁体中文。
+- 繁体用台湾用语：程式、檔案、設定、軟體。不要逐字转码。
+- 先写英文，再写简体，最后写繁体。三份的章节和事实相同。
+- 标题取界面显示的名字，三种语言相同，产品名不翻译。来源按顺序取 OHOS `AppScope/app.json5` 的 label、Android `android:label`、应用 `title`。三处不一致时用 OHOS label，并在 pane 里报告。core 标题是 `QFLIStudio Core`，git 标题是 `QFLIStudio Git`。
+- 语言切换行固定在标题下一行：
+  - `README.md`：`English | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md)`
+  - `docs/README.zh-CN.md`：`[English](../README.md) | 简体中文 | [繁體中文](README.zh-TW.md)`
+  - `docs/README.zh-TW.md`：`[English](../README.md) | [简体中文](README.zh-CN.md) | 繁體中文`
+- 章节顺序：标题与语言切换、一句话简介、截图（仓库已有才放，不新建图片）、Features 5 到 8 条、Platforms、Getting started 3 到 5 步、Privacy、Not supported（最多 5 条，没有就省略）、Related projects、License。
+- 每节写用户能做什么，不写实现方式。只写 `main` 上已有的功能。
+- 最后一行固定为 `Developer documentation: [docs/development.md](docs/development.md)`，中文版翻译这一行。
+- README 不写构建、测试、lint 命令，不写 CI、GitHub Actions、Trellis、spec、AGENTS.md 和工作流路径，不写签名、密钥、profile、环境变量、内部脚本路径、内部版本号和未发布功能。
+- 上面排除的内容搬进 `docs/development.md`，不丢信息。`.trellis/spec/` 已有的内容只放链接。
+- `docs/` 下的文件引用仓库根的图片和其他文件时用 `../`。根目录旧中文 README 用 `git mv` 移进 `docs/` 再改写，并全仓库改旧路径。
+- 每份正文 40 到 100 行。英文按 ASD-STE100：主动语态，一般现在时，说明句不超过 25 个词。中文用受控中文「中文-顺」档。
+- 每份文件单独提交：`docs(readme): rewrite README for users`、`docs(readme): add Simplified Chinese README`、`docs(readme): add Traditional Chinese README`、`docs: move developer notes to docs/development.md`。
+- 仓库有中文 lint 工作流时，改为检查 `docs/README.zh-CN.md` 和 `docs/README.zh-TW.md`，不再检查 `README.md`。lint 只在 GitHub Actions 跑。改了工作流走 PR。
 

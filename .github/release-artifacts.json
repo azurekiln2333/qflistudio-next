@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "branch": "main",
+  "android": {
+    "workflow": "app-installers.yml",
+    "artifact": "qflistudio-*-android-*",
+    "files": [
+      "QFLIStudioN-*-android-x86_64.apk",
+      "QFLIStudioN-*-android-armeabi-v7a.apk",
+      "QFLIStudioN-*-android-arm64-v8a.apk"
+    ],
+    "applicationId": "com.azurekiln.qflistudio"
+  },
+  "ohos": {
+    "workflow": "app-installers.yml",
+    "artifact": "qflistudio-*-ohos-arm64",
+    "bundleName": "com.azurekiln.qflistudio",
+    "hap": ["QFLIStudioN-*-ohos-arm64-unsigned.hap"],
+    "app": ["QFLIStudioN-*-ohos-arm64-unsigned.app"]
+  }
+}
