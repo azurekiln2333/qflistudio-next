@@ -26,6 +26,7 @@ MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_DECODED_BYTES = 1024 * 1024 * 1024
 MAX_ENTRIES = 20000
 MAX_APP_METADATA_BYTES = 1024 * 1024
+MAX_APP_METADATA_DEPTH = 64  # Count the outermost object/array as one container.
 CHUNK = 1024 * 1024
 
 
@@ -67,6 +68,35 @@ def read_json(data: bytes | str, label: str) -> dict:
     return result
 
 
+def check_metadata_json_depth(document: str, label: str) -> None:
+    """Enforce the metadata container limit before invoking the JSON decoder.
+
+    Count arrays and objects, but not delimiters in quoted/escaped text. The
+    decoder still validates syntax; its recursion limit is not our depth policy.
+    """
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in document:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_APP_METADATA_DEPTH:
+                raise InspectionError(
+                    f"{label}: JSON nesting exceeds {MAX_APP_METADATA_DEPTH} containers"
+                )
+        elif char in "]}":
+            depth -= 1
+
+
 def check_optional_app_metadata(archive, files, name: str, label: str) -> None:
     info = files.get(name)
     if info is None:
@@ -91,6 +121,7 @@ def check_optional_app_metadata(archive, files, name: str, label: str) -> None:
         document = data.decode("utf-8-sig")
     except UnicodeError as error:
         raise InspectionError(f"{label}/{name}: expected UTF-8 JSON metadata") from error
+    check_metadata_json_depth(document, f"{label}/{name}")
     parse_json(document, f"{label}/{name}")
 
 

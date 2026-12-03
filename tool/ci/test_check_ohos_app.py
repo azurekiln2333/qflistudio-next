@@ -1,8 +1,9 @@
 """Hosted regressions for unsigned OHOS HAP/APP packaging.
 
 Fixtures model OpenHarmony pack.info and merged module.json, not a hand-built
-alternative APP layout. Only llvm-nm symbol output is mocked; the existing
-native payload, contract, CA, ZIP and digest checks execute unchanged.
+alternative APP layout. Package fixtures mock llvm-nm symbol output; focused
+metadata tests also inject decoder and resource-limit failures. The native
+payload, contract, CA, ZIP and digest checks execute unchanged.
 """
 from __future__ import annotations
 
@@ -201,12 +202,13 @@ class OhosAppTests(unittest.TestCase):
             (b" ", "pac.json: invalid JSON"),
             (b"{not-json}", "pac.json: invalid JSON"),
             (b"{} trailing", "pac.json: invalid JSON"),
+            (b'{"value":[}', "pac.json: invalid JSON"),
+            (b'{"value":"unterminated}', "pac.json: invalid JSON"),
             (b'{"key":1,"key":2}', "pac.json: duplicate JSON key"),
             (b'{"nested":{"key":1,"key":2}}', "pac.json: duplicate JSON key"),
             (b'{"value":NaN}', "non-standard JSON constant"),
             (b'{"value":Infinity}', "non-standard JSON constant"),
             (b'{"value":-Infinity}', "non-standard JSON constant"),
-            (b"[" * 1100 + b"]" * 1100, "JSON nesting exceeds parser limit"),
             (bytes([255]), "pac.json: expected UTF-8 JSON metadata"),
             ("{}".encode("utf-16"), "pac.json: expected UTF-8 JSON metadata"),
         )
@@ -214,6 +216,62 @@ class OhosAppTests(unittest.TestCase):
             with self.subTest(pac=pac):
                 self.fixture.save(metadata=[("pac.json", pac)])
                 self.assert_invalid(error)
+
+    def test_optional_root_pac_json_container_depth_boundary(self):
+        limit = inspector.MAX_APP_METADATA_DEPTH
+        self.assertEqual(limit, 64)
+        baseline = self.fixture.inspect()
+        for container in ("arrays", "objects", "mixed"):
+            for depth in (limit - 1, limit, limit + 1):
+                with self.subTest(container=container, depth=depth):
+                    document = b"null"
+                    for level in range(depth):
+                        if container == "arrays" or (container == "mixed" and level % 2 == 0):
+                            document = b"[" + document + b"]"
+                        else:
+                            document = b'{"nested":' + document + b"}"
+                    self.fixture.save(metadata=[("pac.json", document)])
+                    self.mock_symbols.reset_mock()
+                    if depth <= limit:
+                        facts = self.fixture.inspect()
+                        self.assertEqual(facts["payloadSha256"], baseline["payloadSha256"])
+                        self.assertEqual(self.mock_symbols.call_count, 2)
+                    else:
+                        self.assert_invalid(f"pac.json: JSON nesting exceeds {limit} containers")
+                        self.mock_symbols.assert_not_called()
+
+    def test_optional_root_pac_json_excessive_depth_fails_before_decoder(self):
+        # Reproduce the hosted Python 3.13 case without relying on its parser limit.
+        self.fixture.save(metadata=[("pac.json", b"[" * 1100 + b"]" * 1100)])
+        with mock.patch.object(inspector, "parse_json") as decoder:
+            self.assert_invalid(
+                f"pac.json: JSON nesting exceeds {inspector.MAX_APP_METADATA_DEPTH} containers"
+            )
+        decoder.assert_not_called()
+        self.mock_symbols.assert_not_called()
+
+    def test_optional_root_pac_json_quoted_delimiters_do_not_count_as_nesting(self):
+        baseline = self.fixture.inspect()
+        document = json.dumps({
+            "[{" * 128: "}]" * 128,
+            "escaped_quotes": '"[{' * 128,
+            "backslashes_before_quote": "\\" * 3 + '"[{' * 128,
+            "trailing_backslash": "[{" * 128 + "\\",
+        }).encode()
+        # The outer arrays plus this object reach exactly the container limit.
+        wrappers = inspector.MAX_APP_METADATA_DEPTH - 1
+        document = b"[" * wrappers + document + b"]" * wrappers
+        self.fixture.save(metadata=[("pac.json", document)])
+        self.mock_symbols.reset_mock()
+        facts = self.fixture.inspect()
+        self.assertEqual(facts["payloadSha256"], baseline["payloadSha256"])
+        self.assertEqual(self.mock_symbols.call_count, 2)
+
+    def test_metadata_decoder_recursion_error_is_labeled(self):
+        with mock.patch.object(inspector.json, "loads", side_effect=RecursionError("decoder limit")):
+            with self.assertRaises(inspector.InspectionError) as caught:
+                inspector.parse_json("[]", "test.app/pac.json")
+        self.assertEqual(str(caught.exception), "test.app/pac.json: JSON nesting exceeds parser limit")
 
     def test_optional_root_pac_json_size_boundary(self):
         with mock.patch.object(inspector, "MAX_APP_METADATA_BYTES", 8):
