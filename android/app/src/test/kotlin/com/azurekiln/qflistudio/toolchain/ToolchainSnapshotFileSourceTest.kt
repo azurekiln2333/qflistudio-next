@@ -816,7 +816,6 @@ class ToolchainSnapshotFileSourceTest {
 
         private companion object {
             const val DEVICE = 55L
-            const val MODE_DIR = TYPE_DIR or OWNER_READ or OWNER_EXECUTE or OWNER_WRITE
             const val TYPE_DIR = 0x4000
             const val TYPE_REG = 0x8000
             const val TYPE_LINK = 0xA000
@@ -826,6 +825,7 @@ class ToolchainSnapshotFileSourceTest {
             const val OWNER_READ = 0x100
             const val OWNER_WRITE = 0x80
             const val OWNER_EXECUTE = 0x40
+            const val MODE_DIR = TYPE_DIR or OWNER_READ or OWNER_EXECUTE or OWNER_WRITE
             const val GROUP_WRITE = 0x10
             const val OTHER_WRITE = 0x2
             const val SET_UID = 0x800
