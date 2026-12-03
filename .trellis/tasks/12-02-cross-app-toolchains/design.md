@@ -1,15 +1,18 @@
 # 契约冻结
 
-# Cross-app toolchain contract
+# Cross-app toolchain contract — revision 1, amendment 4
 
-Status: revision 1, amendment 3 frozen on December 3, 2026 after source review.
-This amendment specifies canonical capability string bytes and queryModes,
-and clarifies compiled-ABI and semantic-NUL request validation. Its predecessor
-is amendment 2, `9e74ae678acf87573700161c38bc83e4aa09334f`.
-Amendment 2's bounded Next-owned project snapshot and parser rules remain in
-force. The remaining OHOS, runtime and release-record contracts are unchanged.
-Preview HTTP ownership proof, preserved-binary acquisition and signature-member
-classification remain separate reviews; this amendment adopts none of them.
+Status: revision 1, amendment 4 frozen on December 4, 2026 (local), following
+Core and SQL source review on December 3, 2026. This amendment defines the
+decoded opaque ASCII token grammar for action engines, asset archive IDs and
+delivered artifact IDs. Its predecessor is amendment 3,
+`2ceb001003b4185b01544242116bb7fb0d07e1e4`. Amendments 1–3 remain in force.
+No field, object shape, schema number or protocol version changes.
+The signature-member classifier was accepted separately at
+`3ae0f5b7648df0f3585cbdbb6fb2243b135383d2`; that acceptance remains in force.
+Preview HTTP ownership proof, preserved-binary acquisition and the canonical
+ZIP/payload inventory adapter remain unadopted separate proposals.
+Amendment 4 adopts none of those proposals.
 The commit containing this amendment heading is its immutable contract receipt.
 Owners may implement their assigned boundaries after receiving that receipt.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
@@ -207,6 +210,31 @@ is `action={compile,run,analyze,validate,format,query,preview}`,
 `mode={artifact,source-interpreter,vm,native-shared-object,diagnostics,document,project-engine,document-preview}`;
 `delivery={jsonl,final,none}` and `presentation={caller,receiver}`. Any
 unknown enum invalidates the complete schema-1 document.
+
+**Opaque ASCII token rule (amendment 4).** `ActionDescriptor.engine`,
+`Archive.id` in section 4.1, and artifact descriptor `id` in section 7 each
+require a JSON string whose complete decoded value matches
+`[\x21-\x7e]{1,64}`. Decode JSON escapes before checking the range and length.
+Each decoded character is U+0021 through U+007E inclusive; decoded character
+and UTF-8 byte counts therefore agree. Require 1..64 characters, not 1..64
+characters of JSON escape spelling. Do not trim, case-fold, normalize, or
+impose an alphanumeric-leading rule. Empty values, spaces, controls, DEL,
+non-ASCII characters and decoded NUL are invalid tokens.
+
+Slash (`/`), backslash (`\`), colon (`:`) and quote (`"`) are valid opaque
+identifier characters. Exact identity lookup is allowed, including archive
+record references and advertised-engine membership. Never interpret token
+contents as filesystem paths, URI syntax/components or shell syntax, or derive
+paths, URIs or shell commands from them. Use the separate validated `path`,
+`assetPath` and `entry` fields for filesystem and archive-entry operations.
+Duplicate identities remain rejected wherever the enclosing contract requires
+uniqueness. SQL's action-specific advertised-engine checks in section 7 remain
+unchanged; lexical token validity alone does not authorize a query engine.
+
+This rule applies only to those three fields and exact archive-ID references.
+All named path, command, native-basename, type-token, version, `assetsVersion`,
+package, session and digest grammars retain their existing constraints.
+Closed object schemas and canonical JSON escaping remain unchanged.
 
 A complete canonical Dart capability input is representative of the required
 shape and is generated identically into Android and OHOS resources:
@@ -421,13 +449,16 @@ proof. The mandatory driver has `kind=pie` in every delivered ABI.
 `assets` has mandatory `version`, `archives` (0..32), `files` (0..100000),
 `links` (0..4096). Empty inventories remain present.
 
-- Archive: `{id,assetPath,abi,size,sha256}`. `id` is an ASCII token 1..64;
-  `assetPath` is a canonical relative APK asset path under `qfli-toolchain/`;
-  `abi` is one of the two Android ABIs or `common`; size/hash describe ZIP bytes.
+- Archive: `{id,assetPath,abi,size,sha256}`. `id` follows the decoded opaque ASCII
+  token rule in section 3. `assetPath` is a canonical relative APK asset path
+  under `qfli-toolchain/`; `abi` is one of the two Android ABIs or `common`;
+  size/hash describe ZIP bytes.
 - File: `{path,size,sha256,abi,source}`. `path` is the canonical destination
   path under the leased assets root, size is a nonnegative integer; `source`
   is either `{assetPath}` for a direct APK asset or `{archive,entry}` for a
-  regular file in a declared ZIP. `abi` selects an ABI or `common`.
+  regular file in a declared ZIP. `archive` references a declared `Archive.id`
+  by exact decoded identity, not path interpretation. `abi` selects an ABI or
+  `common`.
 - Link: `{path,nativeFile,abi}`. These are **host-created layout links**, never
   ZIP links. `path` is inside the leased layout; `nativeFile` references an
   inventoried selected-ABI native file. No link targets another app-private
@@ -788,8 +819,9 @@ Known codes: `bad_request`, `unsupported_action`, `unsupported_language`,
 
 ## 7. Typed output artifacts and SQL operation semantics
 
-A delivered artifact descriptor has required `id` (ASCII token 1..64), `path`
-(canonical relative regular file under outputDir), `type` (type token), `size`
+A delivered artifact descriptor has required `id` (decoded opaque ASCII token
+as defined in section 3), `path` (canonical relative regular file under outputDir),
+`type` (type token), `size`
 (nonnegative integer), `sha256` (lowercase SHA-256), `abi` (Android ABI or
 `none`), and `runMode` (`none`, `vm`, `source-interpreter`,
 `native-shared-object`). Host reopens without following links and verifies
