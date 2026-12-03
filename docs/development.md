@@ -125,11 +125,15 @@ git -C qflistudio-core checkout --detach 1ae4674a4b153701b0c3b3ff04b1a1b77a31861
 
 云项目关闭服务器宿主机 Git 接口，但继续提供文件同步。在线终端是无网络的临时 gVisor 沙箱。它不能直接连接 GitHub 或 Gitee。云项目与沙箱不共享存储。
 
+在线运行会将项目副本上传到沙箱。副本随会话保留，在重置、超时或断开连接时清除。云端项目、社区、在线终端和 AI 助手向 `https://qfli.suanxiwanjie.cn` 发送数据。AI 请求携带提示词和用户附加的文件内容。
+
 服务统一连接官方 HTTPS 来源。地址由共享内核的 `lib/config/api_config.dart` 维护。登录和设置不提供自定义软件服务器入口。个人 AI 接口、Git 远端和本地网页预览保留各自用途。具体地址和部署边界见[云端服务配置](deployment.md)。
 
 业务后端 `azurekiln-qfli-server` 不在当前仓库中。服务部署与沙箱限额见[云端终端与云项目](deployment.md#云端终端与云项目)。在线终端流和项目快照边界见[终端规范](../.trellis/spec/frontend/editor-terminal.md)。
 
 ### 社区与账户
+
+个人页提供个人资料卡、积分与签到、创作入口和偏好设置。全局主题也在设置中调整。页面说明见[应用介绍](app-intro.md)。
 
 社区将教程和讨论作为两种内容类型。专区包括 Java、Python、C/C++、前端、Flutter 和鸿蒙。内容可按专区和标签浏览。列表支持标题与正文搜索、分页和下拉刷新。
 
