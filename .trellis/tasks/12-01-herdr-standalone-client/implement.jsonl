@@ -1,0 +1,6 @@
+{"reason":"Cloud-only execution and temporary worktree constraints","file":"AGENTS.md"}
+{"reason":"Existing connections, identity and source ownership","file":".trellis/spec/frontend/remote-companion.md"}
+{"reason":"PC/tablet routes and retained editor boundaries","file":".trellis/spec/frontend/large-screen-workbench.md"}
+{"reason":"Separate App/Core revisions and sibling paths","file":".trellis/spec/frontend/repository-layout.md"}
+{"reason":"Frozen event and rendering API","file":".trellis/tasks/12-01-herdr-standalone-client/design.md"}
+{"reason":"Eight Pi file ownership and cloud gate","file":".trellis/tasks/12-01-herdr-standalone-client/implement.md"}

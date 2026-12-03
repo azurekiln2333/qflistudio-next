@@ -82,7 +82,7 @@ env:
   # the version inside its BUILD_INFO.txt agree. The other jobs read pubspec.yaml.
   APP_VERSION: "5.0.14"
   FLUTTER_VERSION: "3.50.0"
-  CORE_REF: "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+  CORE_REF: "acf0720a4b75f2b27ce800b0f7259be0ae68f0c6"
   # The complete core suite reads the Java receiver's committed ArkTS contract.
   JAVA_REF: "60d97c783f29da767fafe503980812101f6aa61f"
   # qfli_git C ABI version and Dart binding version. Package jobs reject a
@@ -312,6 +312,8 @@ jobs:
             -p 'test_plugin_provenance.py' -v
           python3 -m unittest discover -s tool/ci -t tool/ci \
             -p 'test_check_git_payload.py' -v
+          python3 -m unittest discover -s tool/ci -t tool/ci \
+            -p 'test_check_ohos_app.py' -v
 
       - name: Upload verification logs
         if: always()
@@ -1573,32 +1575,61 @@ jobs:
 
       - name: Boot an iPhone simulator
         run: |
+          set -euo pipefail
+          xcode_path="$(xcode-select -p)"
+          xcode_version="$(xcodebuild -version | tr '\n' ' ')"
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          printf 'xcode_path=%s\nxcode_version=%s\niphonesimulator_sdk=%s\n' \
+            "$xcode_path" "$xcode_version" "$sdk_version"
+          xcrun simctl list runtimes -j > "$RUNNER_TEMP/simulator-runtimes.json"
           xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
-          python3 - "$RUNNER_TEMP/simulators.json" "$RUNNER_TEMP/simulator-choice.txt" <<'PY'
+          python3 - "$RUNNER_TEMP/simulator-runtimes.json" "$RUNNER_TEMP/simulators.json" \
+            "$sdk_version" "$RUNNER_TEMP/simulator-choice.txt" <<'PY'
           import json
+          import re
           import sys
 
-          devices = json.load(open(sys.argv[1], encoding='utf-8'))['devices']
-          chosen = None
-          for runtime in sorted(devices, reverse=True):
-              if 'iOS' not in runtime:
-                  continue
-              for item in devices[runtime]:
-                  if item.get('isAvailable') and item['name'].startswith('iPhone'):
-                      chosen = (runtime, item['name'], item['udid'])
-                      break
-              if chosen:
-                  break
-          if chosen is None:
-              raise SystemExit('no available iPhone simulator runtime')
-          runtime, name, udid = chosen
+          def version(value):
+              if not isinstance(value, str) or not re.fullmatch(r'\d+(?:\.\d+)*', value):
+                  raise SystemExit(f'invalid simulator SDK/runtime version: {value!r}')
+              parts = [int(part) for part in value.split('.')]
+              while len(parts) > 1 and parts[-1] == 0:
+                  parts.pop()
+              return tuple(parts)
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              runtimes = json.load(stream)['runtimes']
+          with open(sys.argv[2], encoding='utf-8') as stream:
+              devices = json.load(stream)['devices']
+          sdk = version(sys.argv[3])
+          matching = sorted(
+              runtime['identifier'] for runtime in runtimes
+              if runtime.get('isAvailable') is True
+              and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              and version(runtime['version']) == sdk
+          )
+          choices = sorted(
+              (runtime, item['name'], item['udid'])
+              for runtime in matching for item in devices.get(runtime, [])
+              if item.get('isAvailable') is True and item['name'].startswith('iPhone')
+          )
+          if not choices:
+              available = sorted(
+                  runtime['version'] for runtime in runtimes
+                  if runtime.get('isAvailable') is True
+                  and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              )
+              raise SystemExit(
+                  f'no available iPhone matches active iphonesimulator SDK {sys.argv[3]}; '
+                  f'available iOS runtimes: {available}'
+              )
+          runtime, name, udid = choices[0]
           print(f'ios_runtime={runtime}')
           print(f'ios_simulator={name}')
           print(f'ios_udid={udid}')
-          with open(sys.argv[2], 'w', encoding='utf-8') as stream:
-              # The trailing newline matters: `read` returns non-zero at EOF
-              # without it, and the step runs under bash -e.
-              stream.write('\t'.join(chosen) + '\n')
+          with open(sys.argv[4], 'w', encoding='utf-8') as stream:
+              # read under bash -e requires the trailing newline.
+              stream.write('\t'.join((runtime, name, udid)) + '\n')
           PY
           IFS=$'\t' read -r runtime name udid < "$RUNNER_TEMP/simulator-choice.txt"
           xcrun simctl boot "$udid" || true
@@ -1607,39 +1638,213 @@ jobs:
             echo "SIMULATOR_UDID=$udid"
             echo "SIMULATOR_NAME=$name"
             echo "SIMULATOR_RUNTIME=$runtime"
+            echo "SIMULATOR_SDK_VERSION=$sdk_version"
+            echo "SIMULATOR_XCODE_PATH=$xcode_path"
+            echo "SIMULATOR_XCODE_VERSION=$xcode_version"
           } >> "$GITHUB_ENV"
 
       # The test step keeps its own log and must fail the job when the test
       # fails: pipefail plus no continue-on-error, and no skip path.
+      - name: Prepare the pinned simulator log reader
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" \
+            | tee "$RUNNER_TEMP/git-ios-log-reader.log"
+          flutter --version
+
       - name: Run the plugin integration test on the simulator
         timeout-minutes: 20
         working-directory: qfli_git_fixture/example
         run: |
           set -o pipefail
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/watch_ios_vm_service.py" \
+            "$RUNNER_TEMP/git-ios-flow-test.log" "$RUNNER_TEMP/git-ios-vm-wait.log" &
+          watcher_pid=$!
+          cleanup_watcher() {
+            kill "$watcher_pid" 2>/dev/null || true
+            wait "$watcher_pid" 2>/dev/null || true
+          }
+          trap cleanup_watcher EXIT
           flutter test integration_test/flow_test.dart \
             -d "$SIMULATOR_UDID" --verbose --reporter expanded \
             2>&1 | tee "$RUNNER_TEMP/git-ios-flow-test.log"
 
+      - name: Restore the pinned simulator log reader
+        if: always() && env.QFLI_FLUTTER_ROOT != ''
+        run: python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" --restore
+
       - name: Collect the Runner system log
         if: always()
         run: |
-          report="$RUNNER_TEMP/git-ios-runner-system.log"
-          : > "$report"
-          if [ -z "${SIMULATOR_UDID:-}" ]; then
-            echo 'no simulator was started' >> "$report"
-          else
-            echo '== simulator identity ==' >> "$report"
-            echo "name=${SIMULATOR_NAME:-} runtime=${SIMULATOR_RUNTIME:-} udid=$SIMULATOR_UDID" >> "$report"
-            echo '== available devices ==' >> "$report"
-            xcrun simctl list devices available >> "$report" 2>&1 || true
-            echo '== Runner process log ==' >> "$report"
-            xcrun simctl spawn "$SIMULATOR_UDID" log show --last 20m --style compact \
-              --predicate 'process == "Runner" OR processImagePath CONTAINS "Runner"' \
-              >> "$report" 2>&1 || true
-            echo '== crash reports ==' >> "$report"
-            ls -1 "$HOME/Library/Logs/DiagnosticReports" >> "$report" 2>&1 || true
+          if [ -f "$RUNNER_TEMP/git-ios-vm-wait.log" ]; then
+            echo '== Exact launched process while VM discovery waited =='
+            head -c 65536 "$RUNNER_TEMP/git-ios-vm-wait.log" || true
           fi
-          tail -n 200 "$report" || true
+          python3 - <<'PY' || echo '::warning::Optional Runner diagnostics failed; the integration-test result is unchanged.'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import selectors
+          import signal
+          import subprocess
+          import time
+
+          # Optional diagnostics cannot fail a passing test or mask a failed one.
+          # Bound each owned subprocess by time/bytes and reap it after capture.
+          deadline = time.monotonic() + 25
+          sections = []
+          def record(title, text):
+              sections.append(f'== {title} ==\n{text}\n')
+
+          def capture(command, seconds=5, budget=8192):
+              remaining = min(seconds, deadline - time.monotonic())
+              if remaining <= 0:
+                  return '', 'diagnostic time budget exhausted'
+              record('diagnostic command', json.dumps(command))
+              data = bytearray()
+              reason = 'complete'
+              process = None
+              errors = []
+              try:
+                  process = subprocess.Popen(
+                      command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                      start_new_session=True,
+                  )
+                  end = time.monotonic() + remaining
+                  with selectors.DefaultSelector() as selector:
+                      selector.register(process.stdout, selectors.EVENT_READ)
+                      while True:
+                          wait = end - time.monotonic()
+                          if wait <= 0 or not selector.select(wait):
+                              reason = 'diagnostic command timed out'
+                              break
+                          chunk = os.read(process.stdout.fileno(), min(8192, budget - len(data)))
+                          if not chunk:
+                              break
+                          data.extend(chunk)
+                          if len(data) >= budget:
+                              reason = 'diagnostic output truncated at byte budget'
+                              break
+                  if reason == 'complete':
+                      process.wait(timeout=max(0.01, end - time.monotonic()))
+              except Exception as error:
+                  reason = f'diagnostic command unavailable: {type(error).__name__}: {error}'
+              finally:
+                  if process is not None:
+                      try:
+                          if reason != 'complete' or process.poll() is None:
+                              try:
+                                  os.killpg(process.pid, signal.SIGKILL)
+                              except ProcessLookupError:
+                                  pass
+                              except OSError as error:
+                                  errors.append(f'process-group cleanup: {error}')
+                                  process.kill()
+                      except Exception as error:
+                          errors.append(f'process cleanup: {type(error).__name__}: {error}')
+                      try:
+                          process.wait(timeout=2)
+                      except Exception as error:
+                          errors.append(f'process reap: {type(error).__name__}: {error}')
+                      try:
+                          if process.stdout is not None:
+                              process.stdout.close()
+                      except Exception as error:
+                          errors.append(f'pipe cleanup: {type(error).__name__}: {error}')
+              status = f'{reason}; exit={process.returncode if process is not None else "not started"}'
+              return data.decode('utf-8', errors='replace'), '; '.join([status, *errors])
+
+          def collect():
+              udid = os.environ.get('SIMULATOR_UDID', '')
+              bundle = 'com.example.qfliGitExample'
+              record('simulator and toolchain', '\n'.join(
+                  f'{key}={os.environ.get(key, "unknown")}' for key in (
+                      'SIMULATOR_NAME', 'SIMULATOR_RUNTIME', 'SIMULATOR_UDID',
+                      'SIMULATOR_SDK_VERSION', 'SIMULATOR_XCODE_PATH', 'SIMULATOR_XCODE_VERSION',
+                      'QFLI_FLUTTER_VERSION', 'QFLI_PLUGIN_COMMIT',
+                  )
+              ))
+              if not udid:
+                  record('Runner diagnostics', 'no simulator was started')
+                  return
+              app_path, status = capture(['xcrun', 'simctl', 'get_app_container', udid, bundle, 'app'])
+              app_path = app_path.strip()
+              exact_app = '\n' not in app_path and app_path.startswith('/') and app_path.endswith('/Runner.app')
+              executable = f'{app_path}/Runner' if exact_app else None
+              record('exact app container', f'{app_path}\n{status}')
+              processes, status = capture(['ps', '-axo', 'pid=,comm='], budget=65536)
+              matches = [line for line in processes.splitlines()
+                         if executable and line.strip().endswith(executable)]
+              process_text = '\n'.join(matches) or 'no exact process found'
+              record('exact Runner process snapshot', f'{process_text}\n{status}')
+              # Without a verified executable path, use only the exact bundle
+              # identifier instead of guessing from every Runner process.
+              predicate = f'eventMessage CONTAINS {json.dumps(bundle)}'
+              if executable:
+                  predicate = f'processImagePath == {json.dumps(executable)} OR ({predicate})'
+              output, status = capture([
+                  'xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--last', '20m',
+                  '--style', 'compact', '--info', '--debug', '--predicate', predicate,
+              ], seconds=12, budget=65536)
+              record('exact Runner and bundle log', f'{output}\n{status}')
+              roots = [
+                  Path.home() / 'Library/Logs/DiagnosticReports',
+                  Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid / 'data/Library/Logs/CrashReporter',
+              ]
+              candidates = []
+              for root in roots:
+                  try:
+                      with os.scandir(root) as entries:
+                          for index, entry in enumerate(entries):
+                              if index >= 256 or time.monotonic() >= deadline:
+                                  record('crash scan', f'entry/time budget reached in {root}')
+                                  break
+                              try:
+                                  if (re.match(r'^Runner[-_.]', entry.name)
+                                          and Path(entry.name).suffix in ('.ips', '.crash')
+                                          and entry.is_file(follow_symlinks=False)):
+                                      stamp = entry.stat(follow_symlinks=False).st_mtime
+                                      if stamp >= time.time() - 30 * 60:
+                                          candidates.append((stamp, entry.path))
+                              except OSError as error:
+                                  record('crash metadata unavailable', f'{entry.path}: {error}')
+                  except OSError as error:
+                      record('crash directory unavailable', f'{root}: {error}')
+              shown = 0
+              for _, path in sorted(candidates, reverse=True)[:8]:
+                  if time.monotonic() >= deadline:
+                      record('crash scan', 'diagnostic time budget exhausted')
+                      break
+                  try:
+                      with open(path, 'rb') as stream:
+                          data = stream.read(32768)
+                  except OSError as error:
+                      record('crash read unavailable', f'{path}: {error}')
+                      continue
+                  # A Runner filename alone is not the selected fixture's identity.
+                  if bundle.encode() not in data and not (executable and executable.encode() in data):
+                      continue
+                  record('fixture crash text (max 32 KiB)', f'{path}\n{data.decode("utf-8", errors="replace")}')
+                  shown += 1
+                  if shown == 2:
+                      break
+              if not shown:
+                  record('fixture crash text', 'no recent exact-bundle crash found in bounded scan')
+
+          try:
+              collect()
+          except Exception as error:
+              record('optional diagnostic error', f'{type(error).__name__}: {error}')
+          finally:
+              report = '\n'.join(sections)
+              try:
+                  destination = Path(os.environ['RUNNER_TEMP']) / 'git-ios-runner-system.log'
+                  destination.write_text(report, encoding='utf-8')
+              except Exception as error:
+                  print(f'::warning::Runner diagnostic report could not be saved: {error}')
+              print(report)
+          PY
 
       - name: Upload the integration diagnostics
         if: always()
@@ -1649,6 +1854,8 @@ jobs:
           path: |
             ${{ runner.temp }}/git-ios-flow-test.log
             ${{ runner.temp }}/git-ios-runner-system.log
+            ${{ runner.temp }}/git-ios-log-reader.log
+            ${{ runner.temp }}/git-ios-vm-wait.log
           if-no-files-found: warn
           retention-days: 14
 
@@ -1664,7 +1871,7 @@ jobs:
             echo
             echo "Simulator: ${SIMULATOR_NAME:-none} (${SIMULATOR_RUNTIME:-none})"
             echo
-            echo 'Runs the example integration test against the released plugin commit on the production Flutter SDK.'
+            echo 'Runs the exact released plugin and engine with the recorded simulator log-start tool workaround.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   android:
@@ -2008,7 +2215,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   ohos:
-    name: OHOS unsigned HAP
+    name: OHOS unsigned HAP and APP
     needs:
       - cloud-guard
       - resolve-flutter
@@ -2016,8 +2223,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:
-      HAP_PATH: build/ohos/hap/entry-default-unsigned.hap
-      SIGNING_STATE: "unsigned (sign with your own HarmonyOS certificate and profile before installing)"
+      HAP_PATH: ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+      APP_PATH: ohos/build/outputs/default/ohos-default-unsigned.app
+      SIGNING_STATE: "unsigned (production signing belongs to qflistudio-release)"
     steps:
       - name: Check out app
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2225,41 +2433,55 @@ jobs:
             echo "hvigor_node=$("${NODE_HOME:-}/bin/node" --version 2>/dev/null || echo unknown)"
           } | tee "$RUNNER_TEMP/ohos-toolchain.txt"
 
-      - name: Remove local signing from the runner's build profile
+      - name: Require the empty OHOS signing configuration
         run: |
-          # The tracked profile names a key store on the developer's machine.
-          # This edit stays on the runner. The tracked file keeps its entries.
-          python3 tool/ci/strip_ohos_signing.py ohos/build-profile.json5
-          git --no-pager diff --stat -- ohos/build-profile.json5
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --check-profile-only
 
-      - name: Build the unsigned release HAP
+      - name: Build the unsigned release HAP and APP with identical Flutter properties
         run: |
-          bash tool/ci/run_logged.sh "flutter build hap" \
-            flutter build hap --release --target-platform ohos-arm64 --no-codesign \
-            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
-          # Neither the fork nor hvigor agrees on one output directory, so the
-          # newest unsigned HAP is taken and pinned for the later steps.
-          hap=""
-          for candidate in "$HAP_PATH" \
-            ohos/entry/build/default/outputs/default/entry-default-unsigned.hap \
-            $(find build/ohos ohos/entry/build -name '*-unsigned.hap' 2> /dev/null | sort || true); do
-            if [ -s "$candidate" ]; then
-              hap="$candidate"
-              break
-            fi
-          done
-          if [ -z "$hap" ]; then
-            # find fails on a missing directory. That must not hide the error below.
-            found="$(find build/ohos ohos/entry/build -name '*.hap' 2> /dev/null | tr '\n' ' ' || true)"
-            echo "::error::flutter build hap produced no unsigned HAP. HAP files found: ${found:-none}"
-            exit 1
-          fi
-          echo "HAP_PATH=$hap" >> "$GITHUB_ENV"
-          ls -l "$hap"
-          # No signing material exists on the runner, so no signed HAP can exist.
-          signed="$(find build/ohos ohos/entry/build -name '*-signed.hap' 2> /dev/null | tr '\n' ' ' || true)"
+          set -euo pipefail
+          touch "$RUNNER_TEMP/ohos-package-start"
+          # Pinned fork adaf911 appends TARGET_PLATFORM and all BuildInfo
+          # properties (including encoded DART_DEFINES) to assembleApp.
+          # Bare hvigor assembleApp defaults back to ARM64+x64. Use Flutter's
+          # wrapper for both commands and inspect the final native HAP, not
+          # Flutter's earlier copied HAP from build/ohos/hap/.
+          TARGET_PLATFORM=ohos-arm64
+          build_args=(--release --target lib/main.dart \
+            --target-platform "$TARGET_PLATFORM" --no-codesign \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID")
+          bash tool/ci/run_logged.sh "flutter build hap (ARM64 release)" \
+            flutter build hap "${build_args[@]}"
+          bash tool/ci/run_logged.sh "flutter build app (assembleApp, same ARM64 BuildInfo)" \
+            flutter build app "${build_args[@]}"
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --check-profile-only
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          started = Path(os.environ['RUNNER_TEMP'], 'ohos-package-start').stat().st_mtime_ns
+          for key, directory, pattern in (
+              ('HAP_PATH', Path('ohos/entry/build/default/outputs/default'), '*.hap'),
+              ('APP_PATH', Path('ohos/build/outputs/default'), '*.app'),
+          ):
+              expected = Path(os.environ[key])
+              matches = sorted(directory.glob(pattern))
+              if matches != [expected]:
+                  raise SystemExit(f'{key}: expected only {expected}, found {matches}')
+              if expected.is_symlink() or not expected.is_file():
+                  raise SystemExit(f'{key}: missing or linked package: {expected}')
+              info = expected.stat()
+              if info.st_size == 0 or info.st_mtime_ns < started:
+                  raise SystemExit(f'{key}: empty or stale package: {expected}')
+              print(f'Fresh unsigned package: {expected} ({info.st_size} bytes)')
+          PY
+          signed="$(find build/ohos ohos/entry/build ohos/build/outputs \
+            -type f \( -name '*-signed.hap' -o -name '*-signed.app' \) \
+            2> /dev/null | tr '\n' ' ' || true)"
           if [ -n "$signed" ]; then
-            echo "::error::Unexpected signed HAP on a runner without signing material: $signed"
+            echo "::error::Unexpected signed OHOS package: $signed"
             exit 1
           fi
 
@@ -2348,20 +2570,44 @@ jobs:
             --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
             --plugin-root "$QFLI_PLUGIN_ROOT" \
             --nm "$llvm_nm"
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --app-config ohos/AppScope/app.json5 \
+            --hap "$HAP_PATH" --app "$APP_PATH" \
+            --bundle-name "$OHOS_BUNDLE_NAME" --version-name "$APP_VERSION" \
+            --contract "$QFLI_PLUGIN_ROOT/tool/ci/native_contract.json" \
+            --cacert-sha256 "$QFLI_PLUGIN_CACERT_SHA256" \
+            --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
+            --plugin-root "$QFLI_PLUGIN_ROOT" --nm "$llvm_nm" \
+            --report "$RUNNER_TEMP/ohos-app-inspection.json"
 
-      - name: Stage the OHOS package
+      - name: Stage the OHOS HAP and APP together
         run: |
-          package_name="QFLIStudioN-$APP_VERSION-ohos-arm64-unsigned.hap"
+          hap_name="QFLIStudioN-$APP_VERSION-ohos-arm64-unsigned.hap"
+          app_name="QFLIStudioN-$APP_VERSION-ohos-arm64-unsigned.app"
           mkdir -p "$RUNNER_TEMP/package"
-          cp "$HAP_PATH" "$RUNNER_TEMP/package/$package_name"
+          cp "$HAP_PATH" "$RUNNER_TEMP/package/$hap_name"
+          cp "$APP_PATH" "$RUNNER_TEMP/package/$app_name"
           extra="$RUNNER_TEMP/ohos-build-info.txt"
           cat "$RUNNER_TEMP/ohos-toolchain.txt" "$RUNNER_TEMP/hap-inspection.txt" > "$extra"
+          python3 - "$RUNNER_TEMP/ohos-app-inspection.json" >> "$extra" <<'PY'
+          import json
+          import sys
+
+          facts = json.load(open(sys.argv[1], encoding='utf-8'))
+          for name in ('bundleName', 'versionName', 'versionCode', 'appEntry',
+                       'hapSha256', 'appSha256', 'payloadSha256', 'unsignedZipLayout'):
+              print(f'ohos_pair_{name}={facts[name]}')
+          PY
+          # The helper clears its output directory. Stage both files in one call.
           QFLI_SIGNING="$SIGNING_STATE" QFLI_BUILD_INFO_EXTRA="$extra" \
             bash tool/ci/stage_artifact.sh "qflistudio-$APP_VERSION-ohos-arm64" \
-            "$RUNNER_TEMP/package/$package_name"
-          echo "PACKAGE_NAME=$package_name" >> "$GITHUB_ENV"
+            "$RUNNER_TEMP/package/$hap_name" "$RUNNER_TEMP/package/$app_name"
+          {
+            echo "HAP_PACKAGE_NAME=$hap_name"
+            echo "APP_PACKAGE_NAME=$app_name"
+          } >> "$GITHUB_ENV"
 
-      - name: Upload the OHOS package
+      - name: Upload the OHOS HAP and APP
         id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -2372,22 +2618,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Summarize the OHOS package
+      - name: Summarize the OHOS HAP and APP
         env:
           ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
         run: |
           {
-            echo "### OHOS unsigned release HAP"
+            echo "### OHOS unsigned release HAP and APP"
             echo
             echo "[Download app-ohos-arm64]($ARTIFACT_URL)"
             echo
-            echo "Contents: $PACKAGE_NAME, BUILD_INFO.txt, SHA256SUMS and LICENSE."
+            echo "Contents: $HAP_PACKAGE_NAME, $APP_PACKAGE_NAME, BUILD_INFO.txt, SHA256SUMS and LICENSE."
             echo
             echo "Flutter: $OHOS_FLUTTER_VERSION. Tools: HarmonyOS command-line tools $OHOS_TOOLS_VERSION,"
             echo 'a third-party redistribution from the ErBWs/ohos-sdk release, not an official Huawei channel.'
-            echo "Signing: $SIGNING_STATE. A device rejects this HAP until it is signed."
-            echo 'Retention: 14 days. This HAP is not an APP package or a store release.'
-            echo 'Validation: ZIP entries, the bundle name, the ABI set and the AArch64 libraries.'
+            echo "Signing: $SIGNING_STATE. Both packages require central signing."
+            echo 'Retention: 14 days. These packages are not store-signed releases.'
+            echo 'Validation: safe unique ZIP entries, source bundle/version, one entry HAP and no HSP,'
+            echo 'matching decoded payload digests, ARM64-only ELF libraries and pinned Git exports/CA.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish-release:
