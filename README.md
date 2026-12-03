@@ -33,13 +33,12 @@ Download installers from [GitHub Releases](https://github.com/azurekiln2333/qfli
 2. Open **Home**, tap **New project** and choose a language.
 3. Edit the template file and tap **Save**. On a computer, press Ctrl+S or Cmd+S.
 4. Tap **Run** to preview or execute the file.
-5. To compile Java on HarmonyOS, install QFLIJVMX. For every other language on a phone, sign in from **Profile** and open the online terminal.
+5. To run Java on HarmonyOS, install QFLIJVMX. For every other language on a phone, sign in from **Profile** and open the online terminal.
 
 ## Privacy
 
-Local projects are stored on your device. An online run uploads a copy of the project to the sandbox. That copy lasts for the session and clears on reset, timeout or disconnect.
-
-Cloud projects, the community, the online terminal and the AI assistant send data to `https://qfli.suanxiwanjie.cn`. An AI request carries your prompt and the file context you attach. Android requests internet access only. iOS requests no data permission. HarmonyOS also requests network status and pasteboard access, so you can paste code.
+Local projects stay on your device, while online features send project copies, prompts and attached files to the [service](https://qfli.suanxiwanjie.cn).
+Android requests internet access, HarmonyOS also requests network status and pasteboard access, and iOS requests no data permission.
 
 ## Not supported
 
