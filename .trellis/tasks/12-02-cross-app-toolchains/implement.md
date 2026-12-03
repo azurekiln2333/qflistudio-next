@@ -1,6 +1,6 @@
 # 实施计划：跨应用工具链联动
 
-状态：交 root 冻结评审。`design.md` 独占契约语义。本文件只写执行顺序、文件边界、验收与回滚。
+状态：修订 2。`design.md` 定义契约语义。本文件只写执行顺序、文件边界、验收与回滚。
 写入者：Pi6 w6D:p6。独占写本文件与 `research/capability-matrix.md`。
 `design.md` 由设计位维护。root 独占 Git、PR、冻结通知、提交与 CI 调度。
 本轮未跑 Git、构建、测试、分析、安装、下载，未派发子代理。
@@ -562,6 +562,11 @@ applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK�
 | A34 | 同一 run 的产物与来源 | release CI | artifact 名精确唯一；provenance 的 runId/attempt/sourceSha 与选中 run 一致；跨 run 或跨 attempt 复用失败 |
 | A35 | 同源接收端字节 | Core + 各仓 CI | 各仓接收端源码与 Core 输入逐字节一致，provenance SHA 匹配 |
 | A36 | 签名后身份 | release CI | 签名后重算校验和；signer 集合与主应用相等；applicationId 与 `apps.json` 一致 |
+| A37 | Android 接受前拒绝 | Core、Next、语言仓 hosted 测试 | 文件不安全、JSON 非法、重复键、未知顶层键、关联字段或 lease 非法：stdout 为空，固定 stderr 含 LF 不超过 4096 字节，退出 2，无动作副作用 |
+| A38 | Android 语义错误 | Core、Next、语言仓 hosted 测试 | 关联可信后，缺失或错误类型的语义字段先 accepted，再 bad_request；浮点及指数 token 不取整、不转字符串 |
+| A39 | lease 与 entry 一致性 | Core、Next、语言仓 hosted 测试 | 版本只接收规范正十进制字符串且不超过有符号 64 位上限；entry 拒控制字符、冒号、反斜杠、绝对路径及空、点、双点路径段，按 UTF-8 字节计长 |
+| A40 | 项目快照租约 | Next hosted 单测与 A33 | Android 输入最多 32 MiB、4096 个普通文件、64 层路径及 240 UTF-8 路径字节，SDK 资源独立计量，OHOS 限额不变；捕获未保存编辑和相对依赖，禁止原工作区路径泄漏；编辑、刷新、取消及清理不能改动活动快照；实际进程与流清理后释放 |
+| A41 | 只可搜索祖先目录 | 语言仓 hosted 测试与 A33 | 非 root 身份经过 0111 祖先目录读取合法最终文件；路径越界、符号链接及最终所有权错误仍拒绝 |
 
 测试不得依赖本机执行，全部在 workflow 内跑。
 

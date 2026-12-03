@@ -2,11 +2,14 @@
 
 # Cross-app toolchain contract
 
-Status: revision 1, amendment 1 frozen on December 2, 2026 after source review.
-This amendment supersedes the changed boundaries of the original freeze
-`8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c`: request correlation and stdin,
-OHOS authentication/scalars/expiry, Note preview, JSON shared-runtime scope,
-Python assets, and the candidate/gate/promotion records adopted in §13.2.1.
+Status: revision 1, amendment 2 frozen on December 3, 2026 after source review.
+This amendment clarifies Android request parsing and Next-owned project snapshot
+leases. Its predecessor is amendment 1,
+`a22773e89f6a04bfcb3006342c10da84fd1217cb`, which superseded the changed
+boundaries of the original freeze `8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c`.
+Amendment 1's OHOS, capability, runtime and release-record contracts remain in
+force. Preserved-binary acquisition is still a separate research proposal;
+this amendment adds no such release schema alternative.
 The commit containing this amendment heading is its immutable contract receipt.
 Owners may implement their assigned boundaries after receiving that receipt.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
@@ -548,7 +551,7 @@ mandatory:
 | `action` | one of section 3.1, advertised by selected Android profile |
 | `language` | member of selected ActionDescriptor languages |
 | `projectRoot` | absolute canonical readable local directory, no NUL, at most 4096 UTF-8 bytes |
-| `entry` | canonical relative regular project file, max 240 bytes; no links/traversal |
+| `entry` | canonical relative regular project file, max 240 UTF-8 bytes; reject absolute/drive-prefixed paths, colon, backslash, U+0000..U+001F/U+007F, empty/`.`/`..` segments and links |
 | `outputDir` | canonical Next-owned mode-0700 session directory, not user-specified |
 | `assetsRoot` | exact verified leased layout root |
 | `timeoutMs` | integer within effective 1000..120000 budget |
@@ -567,6 +570,54 @@ Project paths from SAF/content URIs must first be materialized into a local
 project-owned directory under the existing external-folder policy; they are
 not cast to filesystem paths. Action input sources and output files must be
 regular, no-follow and confined to their stated roots.
+
+#### 6.1.1 Private project snapshot lease
+
+Before driver launch, Next materializes the complete required project input in
+a fresh private per-run directory. `projectRoot` and cwd name that staged root,
+not the mutable editor workspace or an original document-provider path. Capture
+the current unsaved editor contents and every required relative local dependency,
+asset and package-configuration entry, preserving their relative layout. Resolve
+local package references into the inventoried snapshot or reject preparation;
+never let a package config, import or asset path silently read an original
+workspace, another session or an uninventoried external directory. References to
+the separately verified and leased SDK/assets remain governed by their existing
+inventory. No package resolution or network download occurs.
+
+The Android project snapshot has host-only ceilings of 33554432 decoded bytes
+(32 MiB) across at most 4096 regular input files. Each relative file path has at
+most 64 components including its filename and at most 240 UTF-8 bytes, with the
+same canonical path restrictions as `entry`. Materialize only the directories
+needed for those files. Check sums and counts before allocation/copy; a smaller
+host budget is allowed. Reject oversized, incomplete or changed captures instead
+of truncating or running partial input. These limits add no request or capability
+keys and do not count the separately inventoried SDK/assets. The OHOS request
+ceilings remain 256 KiB decoded input and 64 files under section 12.
+
+Next owns the snapshot lease. After validation and before spawn it seals the
+input tree against application-managed edits: editor saves, file watchers, cache
+refreshes, later runs and cleanup cannot write, replace or retarget its members.
+Keep generated outputs, HOME and TMPDIR in separate writable session locations.
+Any supported action that edits source writes a distinct result for explicit
+import after completion. Keep the snapshot and verified SDK/assets leases alive
+until the supervisor confirms all owned execution and output-stream cleanup.
+Cancellation alone, view detach and an early terminal frame do not release them.
+
+A runtime such as Dart may reopen the staged entry by path to preserve relative
+import semantics. It must retain the validated path and snapshot lease, and use
+no-follow confined validation for all adapter-managed input/output operations.
+Descriptor-bound compile output is allowed where supported; hash and report the
+same reserved regular file descriptor before promotion. Directory traversal must
+work with search-only ancestors such as Android `/data` and `/data/user`; do not
+require read/list permission on those ancestors. Linux adapters can use
+`O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` for directory traversal while retaining
+the final file's ownership, mode, confinement and read/write checks.
+
+This lease prevents races among cooperating Next components. Processes running
+under the same Android UID are not isolated from malicious same-UID writes by
+mode bits or this contract. Do not claim a hostile-code sandbox or kernel-enforced
+immutability. Snapshot preparation and runtime gates must test cooperating
+editor/update/cleanup races; a detected integrity change fails the session.
 
 The overall session deadline starts before asset preparation, not after spawn.
 Prepare, waiting, compile, run and cleanup all retain the same session/generation
@@ -625,8 +676,31 @@ closed lease object before correlation. Next compares the lease with the install
 package snapshot before launch. The driver needs no extra lease environment/file,
 no self-embedded manifest hash, and no separate source for that snapshot. It
 echoes the exact validated lease in `accepted`. Validate packageName syntax,
-decimal-string longVersionCode, a supported ABI value and 64 lowercase hex
-manifestSha256.
+canonical positive decimal-string longVersionCode, a supported ABI value and
+64 lowercase hex manifestSha256. The exact longVersionCode grammar is
+`^[1-9][0-9]{0,18}$` with numerical value at most `9223372036854775807`, identical
+to the adopted release-record definition. Keep it a string. Zero, leading zero,
+sign, whitespace, decimal point, exponent and overflow are invalid lease values.
+This is the toolchain protocol's restriction; it makes no claim about all Android
+packages' possible version values.
+
+The parser accepts JSON syntax independently of capability-document
+canonicalization. Reject duplicate decoded object keys at any depth, unknown
+top-level envelope keys and unknown lease keys before correlation. Missing or
+wrong-type protocol/sessionId/lease fields also reject before correlation.
+The allowed top-level key set is exactly the field table in §6.1. Once that
+structural envelope and closed lease validate, a missing/wrong-type semantic
+field such as action, entry, timeoutMs, stdinPresent or argv is correlated below.
+Unknown action-specific options are semantic errors, not unknown envelope keys.
+
+Valid JSON fractional or exponent number tokens in semantic fields must survive
+syntax parsing without rounding, truncation or string coercion. An integer-only
+field requires an integer lexical token and its declared range: `1000.5`,
+`1000.0` and `1e3` are semantic `bad_request`, after `accepted`. Unknown nested
+options/types follow their closed action schema. Invalid JSON syntax (including
+NaN/Infinity or malformed numbers), invalid Unicode and duplicate keys remain
+pre-accept failures. The capability document's independent no-floats rule is
+unchanged; do not apply that document parser as a request-envelope grammar.
 
 An unreadable or unsafe request file, unparseable envelope, wrong protocol,
 noncanonical sessionId or malformed/missing lease cannot establish trusted
