@@ -12,15 +12,25 @@
   "assignee": "lichengyu",
   "createdAt": "2026-12-01",
   "completedAt": null,
-  "branch": "feat/agent-conversation-ui",
+  "branch": null,
   "base_branch": "main",
-  "worktree_path": "E:/MyNewProjects/Temp/agent-conversation-ui-20261201/qflistudio-next",
-  "commit": null,
-  "pr_url": null,
+  "worktree_path": null,
+  "commit": "ea1a2c2705e271e400f217f40418b8364d906721",
+  "pr_url": "https://github.com/azurekiln2333/qflistudio-next/pull/1",
   "subtasks": [],
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
-  "meta": {}
+  "notes": "PR 1 merged and all required PR/main jobs passed. The iOS repair receipt is complete. Deferred wave 2 remains open.",
+  "meta": {
+    "mergedBranch": "feat/agent-conversation-ui",
+    "prHead": "21c78c29000edf019639d2b70ae4be9168cfb05b",
+    "syntheticMerge": "120b6a037e189a18f99bb3bbf01d66ec17d0ed4f",
+    "mainMerge": "ea1a2c2705e271e400f217f40418b8364d906721",
+    "mainInstallerRun": 47309803202,
+    "mainInstallerAttempt": 1,
+    "mainIosJob": 144962131377,
+    "mainInstallerConclusion": "success",
+    "retirementPath": "E:/MyNewProjects/Temp/ARecyclerBin/qflistudio-next-agent-conversation-ui-20261201"
+  }
 }
