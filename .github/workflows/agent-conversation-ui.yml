@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CORE_REF: acf0720a4b75f2b27ce800b0f7259be0ae68f0c6
+  CORE_REF: 06d9800e6f42a56c0103599e39118ef10ca881d5
   CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
   JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
   FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
@@ -74,6 +74,9 @@ jobs:
           set -euo pipefail
           python3 tool/ci/prepare_ios_log_reader.py --sdk-root ../flutter-ios-tool --restore
           git -C ../flutter-ios-tool diff --exit-code -- packages/flutter_tools/lib/src/ios/simulators.dart
+          # The original tool has no launch-file reader type. Keep its negative
+          # control independent of the new transport tests so failure is semantic.
+          cp tool/ci/flutter_ios_log_start_negative_test.dart.template ../flutter-ios-tool/packages/flutter_tools/test/general.shard/ios/qfli_log_start_test.dart
 
       - name: Prove the ordering regression rejects the original source
         working-directory: flutter-ios-tool/packages/flutter_tools

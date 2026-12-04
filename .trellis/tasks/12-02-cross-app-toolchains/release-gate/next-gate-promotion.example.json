@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "recordType": "qfli-toolchain-promotion",
+  "toolchainId": "cpp",
+  "producer": {
+    "repository": "azurekiln2333/qflistudio-cpp",
+    "repositoryId": 1000000001,
+    "repositoryOwnerId": 1000000002,
+    "workflowPath": ".github/workflows/app-installers.yml",
+    "workflowId": 1000000003,
+    "sourceSha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "event": "push",
+    "runId": 50000000001,
+    "runAttempt": 2
+  },
+  "pins": {
+    "contractSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "coreSha": "2222222222222222222222222222222222222222",
+    "nextSha": "3333333333333333333333333333333333333333"
+  },
+  "applicationId": "com.azurekiln.qfli.cpp.toolchain",
+  "version": "1.2.3",
+  "longVersionCode": "10203",
+  "abis": ["arm64-v8a", "x86_64"],
+  "candidate": {
+    "artifact": {
+      "id": 60000000001,
+      "name": "qfli-toolchain-cpp-android-candidate-50000000001-2",
+      "size": 100005000,
+      "sha256": "3030303030303030303030303030303030303030303030303030303030303030"
+    },
+    "provenance": {
+      "path": "toolchain-provenance.json",
+      "size": 2500,
+      "sha256": "4040404040404040404040404040404040404040404040404040404040404040"
+    },
+    "checksums": {
+      "path": "SHA256SUMS",
+      "size": 214,
+      "sha256": "5050505050505050505050505050505050505050505050505050505050505050"
+    },
+    "buildJob": {
+      "jobKey": "toolchain_candidate",
+      "jobId": 70000000001,
+      "jobName": "Toolchain candidate",
+      "conclusion": "success"
+    },
+    "uploadStepId": "upload_candidate"
+  },
+  "candidateApk": {
+    "path": "packages/qfli-toolchain-cpp-1.2.3-android-arm64-x64.apk",
+    "size": 100000000,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "gate": {
+    "artifact": {
+      "id": 60000000005,
+      "name": "qfli-toolchain-cpp-android-gate-50000000001-2",
+      "size": 255120000,
+      "sha256": "0808080808080808080808080808080808080808080808080808080808080808"
+    },
+    "receipt": {
+      "path": "next-gate-receipt.json",
+      "size": 17000,
+      "sha256": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+    },
+    "attestation": {
+      "profile": "github-oidc-sigstore-v1",
+      "bundle": {
+        "path": "next-gate-receipt.sigstore.json",
+        "size": 8000,
+        "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+      },
+      "subjectSha256": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+    },
+    "writerJob": {
+      "jobKey": "receipt",
+      "jobId": 70000000005,
+      "jobName": "Next toolchain gate / Receipt",
+      "conclusion": "success"
+    },
+    "uploadStepId": "upload_gate_evidence"
+  },
+  "final": {
+    "artifact": {
+      "id": 60000000006,
+      "name": "qfli-toolchain-cpp-android",
+      "size": 100005100,
+      "sha256": "0909090909090909090909090909090909090909090909090909090909090909"
+    },
+    "apk": {
+      "path": "packages/qfli-toolchain-cpp-1.2.3-android-arm64-x64.apk",
+      "size": 100000000,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "provenance": {
+      "path": "toolchain-provenance.json",
+      "size": 2500,
+      "sha256": "4040404040404040404040404040404040404040404040404040404040404040"
+    },
+    "checksums": {
+      "path": "SHA256SUMS",
+      "size": 214,
+      "sha256": "5050505050505050505050505050505050505050505050505050505050505050"
+    },
+    "uploadStepId": "upload_final"
+  },
+  "writer": {
+    "job": {
+      "jobKey": "toolchain_promote",
+      "jobId": 70000000006,
+      "jobName": "Toolchain promote"
+    },
+    "authentication": {
+      "profile": "github-oidc-sigstore-v1",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "sourceRepository": "azurekiln2333/qflistudio-cpp",
+      "sourceRepositoryId": 1000000001,
+      "sourceRepositoryOwnerId": 1000000002,
+      "sourceSha": "1111111111111111111111111111111111111111",
+      "sourceRef": "refs/heads/main",
+      "callerWorkflowPath": ".github/workflows/app-installers.yml",
+      "callerWorkflowSha": "1111111111111111111111111111111111111111",
+      "signerRepository": "azurekiln2333/qflistudio-cpp",
+      "signerWorkflowPath": ".github/workflows/app-installers.yml",
+      "signerWorkflowSha": "1111111111111111111111111111111111111111",
+      "invocationUri": "https://github.com/azurekiln2333/qflistudio-cpp/actions/runs/50000000001/attempts/2",
+      "runnerEnvironment": "github-hosted"
+    }
+  }
+}

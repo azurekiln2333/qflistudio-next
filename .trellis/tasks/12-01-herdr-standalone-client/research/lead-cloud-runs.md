@@ -1,24 +1,166 @@
 # Hosted candidate evidence
 
-## Core post-main-integration PR checks — head cd2a2d32
+## Current handoff state — 2026-12-02, source-only
 
-**Core consumer gate: SUCCESS. Core full check: PENDING at this API snapshot.**
-Lead reports the Core PR head after main integration is
-`cd2a2d32d031ef664a4d2003cb096fe7cf149c3e`. Pi 8 read both run/job APIs on
-2026-12-02 after the lead's pending handoff:
+**App installer package gate: NOT ACCEPTED** for App
+`685f1fbb3689a05e406934f5d807823474e8f675` / Core
+`acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`. The required iOS integration job
+hit the 25-minute job cap and was cancelled. The Runner never reported a VM
+Service URI. A narrow transport repair is under way; it has no source commit,
+no App SHA and no run. This section hands over current state. It adds no new
+API poll, log download, workflow dispatch or validation result.
 
-| Workflow | Run | Exact head | Observed result |
+| Item | Current fact |
+| --- | --- |
+| Installer workflow | [46793152177](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46793152177), `completed/cancelled` at `2026-12-02T03:32:52Z`. |
+| Required jobs | 17 success, 1 cancelled (iOS integration). Conditional publish job skipped. No other required job failed. |
+| Cancelled job | iOS `143162064624`, `03:06:49Z`–`03:32:51Z` (26m02s). Annotation `143162064624` states `The job has exceeded the maximum execution time of 25m0s`; second annotation `The operation was canceled.` at `03:32:02Z`. |
+| Integration step | `03:12:34Z`–`03:32:02Z` (19m28s), cancelled. Simulator boot `1m31s` and log-reader preparation `2m52s` both succeeded before it. |
+| Last Runner output before the cap | App launch `03:18:15.7613580Z`; `Waiting for VM Service port to be available...` `03:18:19.7164760Z`; Pi 2 source-log sample `03:19:21.593` with no VM Service URI. |
+| Passing comparison | Job `142951512142` in run [46730667931](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46730667931) on a different App/Core pair. Device URL `20:53:35.6324860Z`, DDS URI `20:53:37.5151310Z` (2026-12-01 UTC), flow complete `20:53:41.9403150Z`. Pi 2 reports a `0.406s` URI handoff on this job from source logs. |
+| Repair ownership | Pi 5 owns the narrow transport repair for the missing URI. Repair scope stays narrow: the URI handoff, not the plugin flow, the packaging matrix or the 25-minute budget. |
+| Repair status | Under way. No commit, no push, no new App SHA, no run ID, no hosted result. The 25-minute cap and the earlier cancelled job remain the only terminal evidence. |
+
+Evidence provenance: the Pi 2 sample at `03:19:21.593` is source-log text taken
+from the hosted Runner stream, not the `03:32` cancellation echo. Pi 2 reports
+`0.406s` for the URI handoff on job `142951512142`. The two absolute lines
+recorded here are 1.8826s apart, so `0.406s` comes from different adjacent
+source-log lines. This handoff did not reopen the log to enumerate them.
+
+Not established by any current evidence: package acceptance for the
+`685f1fbb` / `acf0720a` pair, physical-device behavior, production signing,
+remote integration and Android/iOS package installation.
+
+Next gate: Pi 5 repair source, then root push, then the full installer matrix
+on one immutable App/Core pair. A repair is accepted only when the required
+iOS integration job reports success inside the 25-minute cap and every other
+required job stays green on the same SHA.
+
+## Core post-merge terminal gates — main SHA acf0720a
+
+### Narrow transport repair review — read-only, 2026-12-02
+
+No newer helper is saved. The latest pair is committed in `cf75283`, an ancestor
+of `685f1fbb`, and `git status` is clean for both paths. Source reviewed:
+`tool/ci/watch_ios_vm_service.py` (82 lines,
+`a9ca02e55166197665624fc57a7ec1a9dabcea5d462517c8636d4e8772cc4862`) and
+`tool/ci/prepare_ios_log_reader.py` (121 lines). Findings, in order of impact on
+the current failure:
+
+1. The watcher's internal deadline is 18 minutes from step start. The cancelled
+   step started `03:12:34Z`, so the watcher should have stopped at `03:30:34Z`,
+   about 1m28s before the `03:32:02Z` cancellation. The watcher had time to
+   write `git-ios-vm-wait.log`. The evidence ledger records no dump of that
+   file for run `46793152177`, so whether the PID match and capture fired is
+   unverified here. Resolving it needs the job log, which root owns.
+2. `prepare_ios_log_reader.py` dedupes a single initialization future and
+   awaits it before launch, which is the intended ordering fix. Its `_stop()`
+   patch resets `_startFuture` without awaiting an in-flight `_startLogging()`.
+   A stop that lands before the log process is spawned can leave one
+   `simctl spawn log stream` running, and a restart then spawns a second. This
+   is a narrow residual race. It does not explain a missing VM Service URI on
+   a single start.
+3. Restoration deletes `flutter_tools.snapshot` and `flutter_tools.stamp`, so
+   the next `flutter` call rebuilds the tool. Apply and restore both pay that
+   cost inside the iOS job. The repair must shorten the URI wait. It cannot
+   extend timeouts: the step cap is 20 minutes and the job cap is 25 minutes,
+   and the job cap binds first because boot and preparation consume 4m23s
+   before the test step.
+4. Both helpers abort unless `GITHUB_ACTIONS=true` and
+   `RUNNER_ENVIRONMENT=github-hosted`. No local execution is possible for them,
+   which matches the cloud-only policy. Nothing here was executed.
+
+Review is source-only. It establishes no repair result and no package acceptance.
+
+## Core post-merge terminal gates — main SHA acf0720a
+
+Merge commit `acf0720a4b75f2b27ce800b0f7259be0ae68f0c6` has parents
+`b3e5c3f35d985647e281d65bc3474e9ea4e084f7` and Core PR head
+`cd2a2d32d031ef664a4d2003cb096fe7cf149c3e`. Post-merge `push` checks on
+`main`, exact SHA `acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`, are terminal and
+successful:
+
+| Workflow | Run | Result | Job evidence |
 | --- | --- | --- | --- |
-| `core-check` | [46788671094](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46788671094) | `cd2a2d32d031ef664a4d2003cb096fe7cf149c3e` | Nonterminal. Run endpoint `queued` with null conclusion; `check` job `143145318321` and canonical interop job `143145318685` in progress, five jobs queued. |
-| `core-consumer-check` | [46788671089](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46788671089) | `cd2a2d32d031ef664a4d2003cb096fe7cf149c3e` | `completed/success`, updated `2026-12-02T01:42:33Z`. Official `143145168095` succeeded at `01:39:08Z`; OHOS `143145168542` succeeded at `01:42:32Z`. |
+| `core-check` | [46793028408](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46793028408) | `completed/success`, 7/7 success; updated `2026-12-02T02:29:11Z`. | Main `check` 143160011520; screenshots 143160011107; canonical 143160011583; legacy 143160011469; relocated 143160011397; invalid-Java-root 143160011600; missing-App-root 143160011655. All succeeded; jobs API has no failed steps. |
+| `core-consumer-check` | [46793028602](https://github.com/azurekiln2333/qflistudio-core/actions/runs/46793028602) | `completed/success`, 2/2 success; updated `2026-12-02T02:13:38Z`. | Official 143160011346 and OHOS 143160011662 both succeeded. |
 
-Both were `pull_request` runs created at `2026-12-02T01:37:16Z`. The run-level
-queue snapshot and already-started full-check jobs are nonterminal evidence,
-not a failure or acceptance. No full-check terminal conclusion is recorded.
-Lead reports the initial TLS push failure was retried successfully. That is a
-transport retry, not a CI result. Lead retains all Git, retry, dispatch and
-merge ownership. These checks concern a different Core head from the App
-package/focused runs below.
+The lead independently confirmed `core-check` success after session recovery.
+Earlier checks against PR head `cd2a2d32...` are distinct and remain below.
+
+## Current App installer terminal result — head 685f1fbb
+
+Current state is summarised in the handoff section above. The detail below is
+the terminally recorded matrix for this pair.
+
+App PR head `685f1fbb3689a05e406934f5d807823474e8f675` used Core
+`acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`. Focused workflow
+[46793152045](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46793152045)
+remains `completed/success`, with both focused jobs successful.
+
+Installer workflow
+[46793152177](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46793152177)
+ended `completed/cancelled` at `2026-12-02T03:32:52Z`. Its jobs API records
+17 required jobs successful and the required iOS integration job cancelled;
+the conditional publish job was skipped. The 17 successful required jobs
+include both macOS DMG jobs, Android, both Linux packages, both Windows
+installers, OHOS, iOS unsigned IPA, Core OHOS verification, Java, Node,
+Flutter resolution, the hosted-runner guard and the Windows assistant package.
+No other required job failed.
+
+| iOS job | Result | Timing |
+| --- | --- | --- |
+| `143162064624` / [Studio Git iOS integration](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46793152177/job/143162064624) | `cancelled` | Job `03:06:49Z`–`03:32:51Z` (26m02s), exceeding 25 minutes; workflow terminal at `03:32:52Z`. |
+| Step 9 — Boot an iPhone simulator | success | `03:08:10Z`–`03:09:41Z` (1m31s) |
+| Step 10 — Prepare the pinned simulator log reader | success | `03:09:42Z`–`03:12:34Z` (2m52s) |
+| Step 11 — Run the plugin integration test on the simulator | **cancelled** | `03:12:34Z`–`03:32:02Z` (19m28s) |
+
+The iOS job passed checkout, Core setup, released plugin commit/fixture
+identity and native-lock checks before launch. It used Core
+`acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`, plugin
+`697291a27818612ae9dc53d83d4f99fa5887908e`, an iPhone 16 simulator and iOS
+18.5 runtime. The simulator-only log-start workaround was applied at
+`03:10:17Z` and restored at `03:32:03Z`.
+
+### Last observed iOS stage and concrete cancellation evidence
+
+The hosted log shows the test loading at `03:13:48.4359500Z`, device probing at
+`03:13:20Z`/`03:13:47Z`, and the Runner log stream starting at
+`03:18:07.2784490Z`. Flutter launched the app at `03:18:15.7613580Z` and logged
+`Waiting for VM Service port to be available...` at `03:18:19.7164760Z`. Pi 2
+sampled the same Runner stream at `03:19:21.593` and still found no VM Service
+URI. The `03:32` block in that log is the cancellation echo, not later Runner
+output. No `VM Service URL`, DDS URI, `qfli-git-flow` stage, test result or `All
+tests passed` line followed. The check-run annotation at `2026-12-02T03:32:51Z`
+states `The job has exceeded the maximum execution time of 25m0s`; another
+failure annotation records `The operation was canceled.` at `03:32:02Z`. Runner
+cleanup restored the pinned log reader, collected the system log, uploaded
+diagnostics and completed the summary. The optional diagnostic command itself
+timed out at `03:32:17.8613140Z` with exit `-9`; this is separate from the
+required integration test's cancellation.
+
+### Comparison with the earlier passing iOS run
+
+The historical iOS job `142951512142` in installer run
+[46730667931](https://github.com/azurekiln2333/qflistudio-next/actions/runs/46730667931)
+passed on its then-pinned App/Core pair. Pi 2 reports the URI handoff on that
+pair at `0.406s`: device URL to DDS URI. The absolute lines recorded here are
+`20:53:35.6324860Z` and `20:53:37.5151310Z` on 2026-12-01 UTC. Its corresponding
+phases were:
+
+| Phase | Earlier passing run | Current run |
+| --- | --- | --- |
+| Boot simulator | `20:44:58Z`–`20:47:25Z` (2m27s) | `03:08:10Z`–`03:09:41Z` (1m31s), success |
+| Prepare log reader | `20:47:26Z`–`20:49:58Z` (2m32s) | `03:09:42Z`–`03:12:34Z` (2m52s), success |
+| VM Service | Device URL at `20:53:35.6324860Z`, DDS URI at `20:53:37.5151310Z` (2026-12-01 UTC). Pi 2 reports a `0.406s` URI handoff. | No VM Service URL or DDS URI before cancellation |
+| Integration flow | Setup, clone, divergent branch, conflicted merge, merge commit, push, remote verification and `00:04 +1: All tests passed!` by `20:53:41.9403150Z` | No flow-stage output; cancellation at `03:32:02.5973710Z` |
+
+The earlier run completed its integration step in about 3m44s after step start
+and its full job in 11m17s. The current job reached app launch and the VM-port
+wait but never produced a VM URI or executed the plugin flow to a result. The
+historical pass does not establish package acceptance for current App/Core
+revisions. No artifact was downloaded, no rerun was dispatched and no local
+validation ran.
 
 ## Latest App PR package gate — SUCCESS, run 46730667931
 
