@@ -1,17 +1,24 @@
 # 契约冻结
 
-# Cross-app toolchain contract
+# Cross-app toolchain contract — revision 1, amendment 5
 
-Status: revision 1, amendment 3 frozen on December 3, 2026 after source review.
-This amendment specifies canonical capability string bytes and queryModes,
-and clarifies compiled-ABI and semantic-NUL request validation. Its predecessor
-is amendment 2, `9e74ae678acf87573700161c38bc83e4aa09334f`.
-Amendment 2's bounded Next-owned project snapshot and parser rules remain in
-force. The remaining OHOS, runtime and release-record contracts are unchanged.
-Preview HTTP ownership proof, preserved-binary acquisition and signature-member
-classification remain separate reviews; this amendment adopts none of them.
+Status: revision 1, amendment 5 frozen on December 4, 2026 (local), following
+root and independent exact-source review, with Core and Web owner ACKs, of
+the proposal commit `7e6dacc838b65684c2ccd0f4798c0a7558431b9f` and its draft
+blob `b5b1e9b17f6ff60d460edea6b973b03b731ac970`. This amendment defines the
+exact decoded grammar for request and echoed lease `packageName`: at least two
+nonempty ASCII letter-leading segments separated by dots, 3..223 decoded bytes.
+Its predecessor is amendment 4, `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
+Amendments 1–4 remain in force. No field, object shape, schema number, protocol
+version, error code or other named grammar changes. Amendment 4's
+opaque ASCII token rule for engines, archive IDs and artifact IDs is untouched.
+The signature-member classifier was accepted separately at
+`3ae0f5b7648df0f3585cbdbb6fb2243b135383d2`; that acceptance remains in force.
+Preview HTTP ownership proof, preserved-binary acquisition and the canonical
+ZIP/payload inventory adapter remain unadopted separate proposals.
+Amendment 5 adopts none of those proposals.
 The commit containing this amendment heading is its immutable contract receipt.
-Owners may implement their assigned boundaries after receiving that receipt.
+Owners may implement the assigned package boundary after receiving that receipt.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
 Any wire or capability change requires a reviewed amendment and a new freeze
 receipt sent to every owner. All runtime, device and signing gates remain open
@@ -207,6 +214,32 @@ is `action={compile,run,analyze,validate,format,query,preview}`,
 `mode={artifact,source-interpreter,vm,native-shared-object,diagnostics,document,project-engine,document-preview}`;
 `delivery={jsonl,final,none}` and `presentation={caller,receiver}`. Any
 unknown enum invalidates the complete schema-1 document.
+
+**Opaque ASCII token rule (amendment 4).** `ActionDescriptor.engine`,
+`Archive.id` in section 4.1, and artifact descriptor `id` in section 7 each
+require a JSON string whose complete decoded value matches
+`[\x21-\x7e]{1,64}`. Decode JSON escapes before checking the range and length.
+Each decoded character is U+0021 through U+007E inclusive; decoded character
+and UTF-8 byte counts therefore agree. Require 1..64 characters, not 1..64
+characters of JSON escape spelling. Do not trim, case-fold, normalize, or
+impose an alphanumeric-leading rule. Empty values, spaces, controls, DEL,
+non-ASCII characters and decoded NUL are invalid tokens.
+
+Slash (`/`), backslash (`\`), colon (`:`) and quote (`"`) are valid opaque
+identifier characters. Exact identity lookup is allowed, including archive
+record references and advertised-engine membership. Never interpret token
+contents as filesystem paths, URI syntax/components or shell syntax, or derive
+paths, URIs or shell commands from them. Use the separate validated `path`,
+`assetPath` and `entry` fields for filesystem and archive-entry operations.
+Duplicate identities remain rejected wherever the enclosing contract requires
+uniqueness. SQL's action-specific advertised-engine checks in section 7 remain
+unchanged; lexical token validity alone does not authorize a query engine.
+
+This rule applies only to those three fields and exact archive-ID references.
+All named path, command, native-basename, type-token, version, `assetsVersion`,
+package, session and digest grammars retain their existing constraints, with the
+one package-grammar addition in §6.3. Closed object schemas and canonical JSON
+escaping remain unchanged.
 
 A complete canonical Dart capability input is representative of the required
 shape and is generated identically into Android and OHOS resources:
@@ -421,13 +454,16 @@ proof. The mandatory driver has `kind=pie` in every delivered ABI.
 `assets` has mandatory `version`, `archives` (0..32), `files` (0..100000),
 `links` (0..4096). Empty inventories remain present.
 
-- Archive: `{id,assetPath,abi,size,sha256}`. `id` is an ASCII token 1..64;
-  `assetPath` is a canonical relative APK asset path under `qfli-toolchain/`;
-  `abi` is one of the two Android ABIs or `common`; size/hash describe ZIP bytes.
+- Archive: `{id,assetPath,abi,size,sha256}`. `id` follows the decoded opaque ASCII
+  token rule in section 3. `assetPath` is a canonical relative APK asset path
+  under `qfli-toolchain/`; `abi` is one of the two Android ABIs or `common`;
+  size/hash describe ZIP bytes.
 - File: `{path,size,sha256,abi,source}`. `path` is the canonical destination
   path under the leased assets root, size is a nonnegative integer; `source`
   is either `{assetPath}` for a direct APK asset or `{archive,entry}` for a
-  regular file in a declared ZIP. `abi` selects an ABI or `common`.
+  regular file in a declared ZIP. `archive` references a declared `Archive.id`
+  by exact decoded identity, not path interpretation. `abi` selects an ABI or
+  `common`.
 - Link: `{path,nativeFile,abi}`. These are **host-created layout links**, never
   ZIP links. `path` is inside the leased layout; `nativeFile` references an
   inventoried selected-ABI native file. No link targets another app-private
@@ -701,6 +737,43 @@ to the adopted release-record definition. Keep it a string. Zero, leading zero,
 sign, whitespace, decimal point, exponent and overflow are invalid lease values.
 This is the toolchain protocol's restriction; it makes no claim about all Android
 packages' possible version values.
+
+The amendment-5 request and echoed lease `packageName` grammar is
+exactly `[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` over the complete
+decoded value, with 3..223 UTF-8 bytes inclusive after JSON decoding. Decode JSON
+escapes before matching and counting; the ASCII alphabet makes decoded character
+and UTF-8 byte counts identical. Require at least two nonempty segments, each
+starting with an ASCII letter and continuing with ASCII letters, digits or underscore. No
+lowercase-only rule, keyword blacklist, DNS-label limit or separate per-segment
+limit applies. The platform special case `android` is outside this grammar.
+Preserve the decoded value exactly. Apply no trimming, case folding,
+normalization, percent or URI decoding, suffix insertion or truncation. Use no
+locale-sensitive class, Unicode `\w`, Java-source validator or prefix match;
+fullmatch the complete decoded string, so a final LF/CR fails. 223 is this
+protocol's ceiling, matching the pinned Android 14 AAPT2 and framework-parser
+bound. It is not a universal rule for every Android release, and it is distinct
+from the 200-character release `testApk.applicationId` record limit, whose
+schema stays unchanged. This is the named package grammar, not amendment 4's
+opaque visible-ASCII rule; slash, backslash, colon, quote, hyphen, plus, dollar,
+controls, spaces, DEL and non-ASCII remain invalid here.
+
+Request package syntax is checked before `accepted`. A missing, wrong-type,
+malformed or over-223-byte request packageName fails closed-lease validation:
+no stdout or JSONL, one fixed raw-stderr diagnostic at most 4096 bytes including
+LF, exit 2 and no action side effect. A syntactically valid request name that
+differs from what Next selected passes this stage, because the portable envelope
+carries no independent expected
+installed identity; with the other correlation fields valid, the driver echoes
+that exact request lease in `accepted`. Catalog allowlist and host-app exclusion
+stay Next prelaunch rejections before any driver start. Installed discovery,
+returned-package and snapshot disagreements stay Next identity rejections before
+launch or retarget. A first `accepted` lease that differs from the host's
+registered expected lease stays a host/Core correlation failure
+(`protocol_error`) with cleanup and no success. Later action or owner semantic
+failures stay correlated structured errors after `accepted`. Identity,
+correlation and semantic failures do not become lexical errors. No error code
+is added.
+
 An otherwise supported ABI that differs from the compiled driver ABI is an
 invalid lease and uses the preaccept rejection below. This comparison adds no
 external lease source or wire key.
@@ -788,8 +861,9 @@ Known codes: `bad_request`, `unsupported_action`, `unsupported_language`,
 
 ## 7. Typed output artifacts and SQL operation semantics
 
-A delivered artifact descriptor has required `id` (ASCII token 1..64), `path`
-(canonical relative regular file under outputDir), `type` (type token), `size`
+A delivered artifact descriptor has required `id` (decoded opaque ASCII token
+as defined in section 3), `path` (canonical relative regular file under outputDir),
+`type` (type token), `size`
 (nonnegative integer), `sha256` (lowercase SHA-256), `abi` (Android ABI or
 `none`), and `runMode` (`none`, `vm`, `source-interpreter`,
 `native-shared-object`). Host reopens without following links and verifies
