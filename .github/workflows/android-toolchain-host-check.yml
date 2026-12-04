@@ -1,0 +1,243 @@
+name: Android toolchain host tests
+
+on:
+  push:
+    branches:
+      - main
+      - feat/android-toolchain-host
+    paths:
+      - "android/app/build.gradle.kts"
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/main/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/app/src/test/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/build.gradle.kts"
+      - "android/settings.gradle.kts"
+      - "android/gradle/**"
+      - "android/gradlew"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/actions/app-setup/**"
+      - ".github/workflows/android-toolchain-host-check.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android/app/build.gradle.kts"
+      - "android/app/src/main/cpp/**"
+      - "android/app/src/main/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/app/src/test/kotlin/com/azurekiln/qflistudio/toolchain/**"
+      - "android/build.gradle.kts"
+      - "android/settings.gradle.kts"
+      - "android/gradle/**"
+      - "android/gradlew"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/actions/app-setup/**"
+      - ".github/workflows/android-toolchain-host-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-toolchain-host-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qflistudio
+
+env:
+  FLUTTER_VERSION: "3.50.0"
+  CORE_REF: "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+  ANDROID_NDK_VERSION: "27.0.12077973"
+  ANDROID_CMAKE_VERSION: "3.22.1"
+
+jobs:
+  cloud-guard:
+    name: Require GitHub-hosted execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert the cloud runner context
+        working-directory: ${{ github.workspace }}
+        env:
+          EXPECTED_WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -n "${GITHUB_RUN_ID:-}"
+          test -n "${GITHUB_SHA:-}"
+          test -n "${RUNNER_TEMP:-}"
+          test -d "${GITHUB_WORKSPACE:-}"
+          test "${GITHUB_WORKSPACE:-}" = "$EXPECTED_WORKSPACE"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+
+  toolchain-host-tests:
+    name: Compile and test Android toolchain package
+    needs:
+      - cloud-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Resolve the pinned Flutter release
+        id: flutter
+        env:
+          REQUESTED_FLUTTER_VERSION: ${{ env.FLUTTER_VERSION }}
+        run: |
+          set -euo pipefail
+          bash tool/ci/resolve_flutter.sh "$REQUESTED_FLUTTER_VERSION" | tee "$RUNNER_TEMP/resolved-flutter.txt"
+          cat "$RUNNER_TEMP/resolved-flutter.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          flutter-commit: ${{ steps.flutter.outputs.commit }}
+          core-ref: ${{ env.CORE_REF }}
+          cache-scope: android-toolchain-host
+          patch-upstream-core: "true"
+
+      - name: Restore Android dependency and native toolchain caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK_VERSION }}
+            /usr/local/lib/android/sdk/cmake/${{ env.ANDROID_CMAKE_VERSION }}
+          key: gradle-android-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_NDK_VERSION }}-${{ env.ANDROID_CMAKE_VERSION }}-${{ hashFiles('qflistudio/android/gradle/wrapper/gradle-wrapper.properties', 'qflistudio/android/settings.gradle.kts', 'qflistudio/android/build.gradle.kts', 'qflistudio/android/app/build.gradle.kts', 'qflistudio/pubspec.lock', 'qflistudio-core/pubspec.lock') }}
+
+      - name: Select JDK 17 and install the pinned Android build tools
+        run: |
+          set -euo pipefail
+          selected_java_home=""
+          for candidate in JAVA_HOME_17_X64 JAVA_HOME_17_X86_64; do
+            if [ -n "${!candidate:-}" ] && [ -x "${!candidate}/bin/java" ]; then
+              selected_java_home="${!candidate}"
+              break
+            fi
+          done
+          if [ -z "$selected_java_home" ]; then
+            echo "::error::The runner image has no JDK 17 at JAVA_HOME_17_X64"
+            exit 1
+          fi
+          export JAVA_HOME="$selected_java_home"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          bash tool/ci/run_logged.sh "sdkmanager" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$ANDROID_NDK_VERSION" "cmake;$ANDROID_CMAKE_VERSION"
+          if [ ! -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties" ]; then
+            echo "::error::NDK $ANDROID_NDK_VERSION has no source.properties after installation"
+            exit 1
+          fi
+
+      - name: Generate Flutter Android Gradle configuration
+        run: flutter build apk --debug --config-only --no-pub --target-platform android-arm,android-arm64,android-x64
+
+      - name: Compile and run toolchain package unit tests
+        id: junit
+        working-directory: qflistudio/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
+            --tests 'com.azurekiln.qflistudio.toolchain.*'
+
+      - name: Require executed JUnit tests for the toolchain package
+        if: ${{ !cancelled() && steps.junit.outcome == 'success' }}
+        env:
+          JUNIT_REPORT_DIR: ${{ github.workspace }}/qflistudio/build/app/test-results/testDebugUnitTest
+        run: |
+          set -euo pipefail
+          python3 - "$JUNIT_REPORT_DIR" <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report_dir = Path(sys.argv[1])
+          reports = sorted(report_dir.glob("TEST-*.xml"))
+          if not reports:
+              raise SystemExit(f"No JUnit XML reports found in {report_dir}")
+
+          package_prefix = "com.azurekiln.qflistudio.toolchain."
+          cases = 0
+          executed = 0
+          failures = 0
+          errors = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  if not case.get("classname", "").startswith(package_prefix):
+                      continue
+                  cases += 1
+                  executed += case.find("skipped") is None
+                  failures += case.find("failure") is not None
+                  errors += case.find("error") is not None
+
+          print(
+              f"toolchain_junit_cases={cases} executed={executed} "
+              f"failures={failures} errors={errors} reports={len(reports)}"
+          )
+          if cases == 0 or executed == 0:
+              raise SystemExit("No non-skipped Android toolchain JUnit tests executed")
+          if failures or errors:
+              raise SystemExit("Android toolchain JUnit reports contain failures or errors")
+          PY
+
+      - name: Assemble debug APK with the Next-owned descriptor library
+        working-directory: qflistudio/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace \
+            -Ptarget-platform=android-arm,android-arm64,android-x64
+
+      - name: Require packaged descriptor libraries for both supported ABIs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          import zipfile
+
+          apk = Path("build/app/outputs/apk/debug/app-debug.apk")
+          with zipfile.ZipFile(apk) as package:
+              engine_members = {name for name in package.namelist() if name.endswith("/libflutter.so")}
+              expected_engines = {
+                  "lib/armeabi-v7a/libflutter.so",
+                  "lib/arm64-v8a/libflutter.so",
+                  "lib/x86_64/libflutter.so",
+              }
+              if engine_members != expected_engines:
+                  raise SystemExit(f"Product Flutter ABI policy changed: {sorted(engine_members)}")
+              expected = {
+                  "lib/arm64-v8a/libqfli_snapshot_descriptors.so": 183,
+                  "lib/x86_64/libqfli_snapshot_descriptors.so": 62,
+              }
+              members = [name for name in package.namelist() if name.endswith("/libqfli_snapshot_descriptors.so")]
+              if len(members) != len(expected) or set(members) != set(expected):
+                  raise SystemExit(f"Unexpected packaged descriptor libraries: {members}")
+              for name, machine in expected.items():
+                  data = package.read(name)
+                  if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", data, 18)[0] != machine:
+                      raise SystemExit(f"Wrong packaged ELF identity: {name}")
+                  phoff = struct.unpack_from("<Q", data, 32)[0]
+                  phsize, phcount = struct.unpack_from("<HH", data, 54)
+                  loads = []
+                  for index in range(phcount):
+                      position = phoff + index * phsize
+                      if struct.unpack_from("<I", data, position)[0] == 1:
+                          loads.append(struct.unpack_from("<Q", data, position + 48)[0])
+                  if not loads or any(value < 16384 or value % 16384 for value in loads):
+                      raise SystemExit(f"Packaged library lacks 16 KiB PT_LOAD alignment: {name}")
+                  print(f"packaged_snapshot_library={name} machine={machine} load_alignment=16384")
+          PY
