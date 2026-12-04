@@ -77,6 +77,20 @@ describe('Herdr registry reader', () => {
     assert.equal(await createWindowsRegistryQuery({ maxOutputBytes: 8, run: async () => ({ code: 0, stdout: '    Path    REG_SZ    too large' }) })('key', 'Path'), undefined);
   });
 
+  it('distinguishes missing, empty and unavailable PATH with one bounded key read each', async () => {
+    const calls: string[][] = [];
+    const query = createWindowsRegistryQuery({ run: async (argv) => {
+      calls.push(argv);
+      if (argv[1] === 'unavailable') return { code: 1, stdout: '' };
+      if (argv[1] === 'missing') return { code: 0, stdout: '    Other    REG_SZ    retained\r\n' };
+      return { code: 0, stdout: '    Path    REG_SZ\r\n' };
+    } });
+    assert.deepEqual(await query.readPath!('missing'), { status: 'missing' });
+    assert.deepEqual(await query.readPath!('empty'), { status: 'value', value: '' });
+    assert.deepEqual(await query.readPath!('unavailable'), { status: 'unavailable' });
+    assert.deepEqual(calls, [['query', 'missing'], ['query', 'empty'], ['query', 'unavailable']]);
+  });
+
   it('uses an absolute reg.exe and shell:false with case-insensitive SystemRoot', async () => {
     const fake = fakeProcess((stdout, child) => {
       stdout.write('    Path    REG_SZ    C:\\live\r\n');
@@ -122,6 +136,42 @@ describe('Herdr registry reader', () => {
 });
 
 describe('Herdr fresh Windows environment', () => {
+  for (const failedScope of ['machine', 'user'] as const) {
+    it('preserves the complete inherited PATH when only ' + failedScope + ' is unreadable', async () => {
+      const pathReads: string[][] = [];
+      const inheritedPath = 'C:\\machine-old;C:\\user-old';
+      const query = createWindowsRegistryQuery({ run: async (argv) => {
+        if (argv.length !== 2) return { code: 1, stdout: '' };
+        pathReads.push(argv);
+        if (argv[1] === REGISTRY_KEYS[failedScope]) return { code: 1, stdout: '' };
+        return { code: 0, stdout: '    Path    REG_SZ    D:\\fresh-success\r\n' };
+      } });
+      const snapshot = await createWindowsEnvironmentSnapshot({ inherited: { Path: inheritedPath, PATHEXT: '.EXE' }, query });
+      assert.equal(snapshot.path(), inheritedPath);
+      assert.equal(snapshot.merged().PATH, inheritedPath);
+      assert.equal(snapshot.pathSource(), 'inherited');
+      assert.deepEqual(pathReads, [['query', REGISTRY_KEYS.machine], ['query', REGISTRY_KEYS.user]]);
+      assert.equal(await resolveExecutableInView('herdr', snapshot, {
+        platform: 'win32', isExecutable: async (file) => file === 'C:\\machine-old\\herdr.exe',
+      }), 'C:\\machine-old\\herdr.exe');
+    });
+  }
+
+  for (const missingScope of ['machine', 'user'] as const) {
+    it('uses fresh PATH when ' + missingScope + ' is readable but has no PATH value', async () => {
+      const query = createWindowsRegistryQuery({ run: async (argv) => {
+        if (argv.length !== 2) return { code: 1, stdout: '' };
+        return argv[1] === REGISTRY_KEYS[missingScope]
+          ? { code: 0, stdout: '    Other    REG_SZ    retained\r\n' }
+          : { code: 0, stdout: '    Path    REG_SZ    D:\\fresh\r\n' };
+      } });
+      const snapshot = await createWindowsEnvironmentSnapshot({ inherited: { PATH: 'C:\\stale' }, query });
+      assert.equal(snapshot.path(), 'D:\\fresh');
+      assert.equal(snapshot.pathSource(), 'registry');
+      assert.equal(snapshot.merged().PATH, 'D:\\fresh');
+    });
+  }
+
   it('combines Machine then User PATH instead of keeping the stale inherited PATH', async () => {
     const snapshot = await createWindowsEnvironmentSnapshot({
       inherited: { Path: 'C:\\stale', Keep: 'untouched' },

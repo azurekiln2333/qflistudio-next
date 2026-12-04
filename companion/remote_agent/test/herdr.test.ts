@@ -338,6 +338,58 @@ describe('herdr fresh launch resolution', () => {
     ]);
   });
 
+  it('invalidates a ready cache before a failed forced probe interleaved with a command', { timeout: 5_000 }, async () => {
+    const fixture = runtimeLaunchFixture('win32');
+    let failing = false;
+    let blocked = false;
+    let statusCalls = 0;
+    let notifyStatusStarted = () => {};
+    let releaseStatus = () => {};
+    const statusStarted = new Promise<void>((resolve) => { notifyStatusStarted = resolve; });
+    const statusReleased = new Promise<void>((resolve) => { releaseStatus = resolve; });
+    const bridge = new HerdrBridge({
+      ...fixture.options,
+      runnerFactory: (launch) => {
+        const runner = fixture.runnerFactory(launch);
+        return async (options) => {
+          const result = await runner(options);
+          if (options.argv[0] !== 'status') return result;
+          statusCalls += 1;
+          if (!failing) return result;
+          if (!blocked) {
+            blocked = true;
+            notifyStatusStarted();
+            await statusReleased;
+          }
+          return { code: 1, stdout: '', stderr: 'Herdr server stopped', timedOut: false };
+        };
+      },
+    });
+    const ready = await bridge.availability();
+    assert.equal(ready.available, true);
+    assert.equal(ready.canControl, true);
+    assert.ok(ready.socket);
+    failing = true;
+    const forced = bridge.availability(true);
+    await statusStarted;
+    const duringRefresh = bridge.availability();
+    const socketDuringRefresh = bridge.socketPath();
+    try {
+      await bridge.workspaces();
+    } finally {
+      releaseStatus();
+    }
+    assert.equal((await forced).available, false);
+    assert.equal((await duringRefresh).canControl, false);
+    assert.equal(await socketDuringRefresh, undefined);
+    const next = await bridge.availability();
+    assert.equal(next.available, false);
+    assert.equal(next.canControl, false);
+    assert.equal(next.socket, undefined);
+    assert.equal(await bridge.socketPath(), undefined);
+    assert.equal(statusCalls, 3, 'a generation-suppressed refresh must not reveal the old ready cache');
+  });
+
   it('preserves an explicitly injected runner ahead of runnerFactory', async () => {
     const fixture = runtimeLaunchFixture('linux');
     const calls: HerdrRunOptions[] = [];

@@ -611,6 +611,9 @@ export class HerdrBridge {
     const ttl = this.opts.availabilityTtlMs ?? 10_000;
     const cached = this.availabilityCache;
     if (!force && cached && Date.now() - cached.at < ttl) return cached.value;
+    // A refresh supersedes the old display state even when a concurrent
+    // command later prevents this probe from publishing its result.
+    this.availabilityCache = undefined;
     // A burst of terminal keys shares discovery instead of spawning two CLI
     // processes for every event before the first probe completes.
     if (this.availabilityProbe) return this.availabilityProbe;

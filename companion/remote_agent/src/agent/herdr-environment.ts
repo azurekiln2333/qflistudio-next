@@ -18,7 +18,14 @@ export type HerdrEnvironmentView = {
 
 export type HerdrPathSource = 'registry' | 'inherited';
 export type EnvironmentReader = (name: string) => string | undefined;
-export type WindowsRegistryQuery = (key: string, value: string) => Promise<string | undefined>;
+export type WindowsRegistryRead =
+  | { status: 'value'; value: string }
+  | { status: 'missing' }
+  | { status: 'unavailable' };
+export type WindowsRegistryQuery = ((key: string, value: string) => Promise<string | undefined>) & {
+  /** A readable key without PATH differs from a failed key read. */
+  readPath?: (key: string) => Promise<WindowsRegistryRead>;
+};
 
 export const REGISTRY_KEYS = {
   machine: 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
@@ -60,15 +67,25 @@ export function createWindowsRegistryQuery(options: RegistryRunOptions & {
   run?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
 } = {}): WindowsRegistryQuery {
   const run = options.run ?? ((argv) => defaultRun(argv, options));
-  return async (key, value) => {
+  const read = async (argv: string[], name: string): Promise<WindowsRegistryRead> => {
     try {
-      const result = await run(['query', key, '/v', value]);
-      if (result.code !== 0 || Buffer.byteLength(result.stdout, 'utf8') > (options.maxOutputBytes ?? MAX_REGISTRY_OUTPUT_BYTES)) return undefined;
-      return parseRegQuery(result.stdout, value);
+      const result = await run(argv);
+      if (result.code !== 0 || Buffer.byteLength(result.stdout, 'utf8') > (options.maxOutputBytes ?? MAX_REGISTRY_OUTPUT_BYTES)) return { status: 'unavailable' };
+      const value = parseRegQuery(result.stdout, name);
+      return value === undefined ? { status: 'missing' } : { status: 'value', value };
     } catch {
-      return undefined;
+      return { status: 'unavailable' };
     }
   };
+  const query: WindowsRegistryQuery = async (key, name) => {
+    const result = await read(['query', key, '/v', name], name);
+    return result.status === 'value' ? result.value : undefined;
+  };
+  // reg.exe uses the same failure exit for missing values and unreadable keys.
+  // Read each PATH scope once as a whole key to distinguish these outcomes
+  // without localized error parsing or an extra per-value process.
+  query.readPath = (key) => read(['query', key], 'PATH');
+  return query;
 }
 
 function defaultRun(argv: string[], options: RegistryRunOptions): Promise<{ code: number; stdout: string }> {
@@ -177,21 +194,25 @@ export async function createWindowsEnvironmentSnapshot(options: {
   const inherited = { ...(options.inherited ?? processEnvironment()) };
   const deadline = Date.now() + (options.timeoutMs ?? SNAPSHOT_TIMEOUT_MS);
   let queryCount = 0;
-  const queries = new Map<string, Promise<string | undefined>>();
-  const query = (key: string, name: string): Promise<string | undefined> => {
+  const queries = new Map<string, Promise<WindowsRegistryRead>>();
+  const query = (key: string, name: string): Promise<WindowsRegistryRead> => {
     const id = key.toLowerCase() + '\0' + name.toLowerCase();
     const cached = queries.get(id);
     if (cached) return cached;
-    if (queryCount >= MAX_REGISTRY_QUERIES || Date.now() >= deadline) return Promise.resolve(undefined);
+    if (queryCount >= MAX_REGISTRY_QUERIES || Date.now() >= deadline) return Promise.resolve({ status: 'unavailable' });
     queryCount += 1;
-    const pending = new Promise<string | undefined>((resolve) => {
-      const timer = setTimeout(() => resolve(undefined), Math.max(0, deadline - Date.now()));
-      Promise.resolve().then(() => options.query(key, name)).then((value) => {
+    const pending = new Promise<WindowsRegistryRead>((resolve) => {
+      const timer = setTimeout(() => resolve({ status: 'unavailable' }), Math.max(0, deadline - Date.now()));
+      Promise.resolve().then(async (): Promise<WindowsRegistryRead> => {
+        if (name.toLowerCase() === 'path' && options.query.readPath) return options.query.readPath(key);
+        const value = await options.query(key, name);
+        return value === undefined ? { status: 'missing' } : { status: 'value', value };
+      }).then((result) => {
         clearTimeout(timer);
-        resolve(value !== undefined && value.length <= MAX_ENVIRONMENT_VALUE_LENGTH ? value : undefined);
+        resolve(result.status === 'value' && result.value.length > MAX_ENVIRONMENT_VALUE_LENGTH ? { status: 'unavailable' } : result);
       }, () => {
         clearTimeout(timer);
-        resolve(undefined);
+        resolve({ status: 'unavailable' });
       });
     });
     queries.set(id, pending);
@@ -205,22 +226,28 @@ export async function createWindowsEnvironmentSnapshot(options: {
       [REGISTRY_KEYS.machine, name],
     ];
     for (const [key, field] of locations) {
-      const value = await query(key, field);
-      if (value !== undefined) {
-        raw.set(name.toLowerCase(), { name, value });
+      const result = await query(key, field);
+      if (result.status === 'value') {
+        raw.set(name.toLowerCase(), { name, value: result.value });
         return;
       }
     }
     raw.set(name.toLowerCase(), { name, value: inheritedLookup(inherited, name) });
   };
   const fields = Promise.all(ENVIRONMENT_FIELDS.filter((name) => name !== 'PATH').map(locate));
-  const [machinePath, userPath] = await Promise.all([
+  const [machineRead, userRead] = await Promise.all([
     query(REGISTRY_KEYS.machine, 'PATH'),
     query(REGISTRY_KEYS.user, 'PATH'),
   ]);
   await fields;
-  const hasRegistryPath = machinePath !== undefined || userPath !== undefined;
-  raw.set('path', { name: 'PATH', value: hasRegistryPath ? [machinePath, userPath].filter((value) => value !== undefined && value !== '').join(';') : inheritedLookup(inherited, 'PATH') });
+  const machinePath = machineRead.status === 'value' ? machineRead.value : undefined;
+  const userPath = userRead.status === 'value' ? userRead.value : undefined;
+  const inheritedPath = inheritedLookup(inherited, 'PATH');
+  // An inherited PATH is already combined. It cannot be separated reliably
+  // into Machine/User portions when just one fresh scope is unavailable.
+  const useInheritedPath = inheritedPath !== undefined && (machineRead.status === 'unavailable' || userRead.status === 'unavailable');
+  const hasRegistryPath = !useInheritedPath && (machinePath !== undefined || userPath !== undefined);
+  raw.set('path', { name: 'PATH', value: hasRegistryPath ? [machinePath, userPath].filter((value) => value !== undefined && value !== '').join(';') : inheritedPath });
 
   // Refresh variables referenced by registry strings too, instead of expanding
   // e.g. a new %LOCALAPPDATA% against Explorer's old environment block.
