@@ -43,3 +43,7 @@ No external reference was needed for the source-to-source contradiction. Review 
 ## Caveats / Not Found
 
 This receipt reviews a draft diagnostic disposition. It does not accept a manifest schema, certify packaging/installation behavior, or satisfy either hosted gate. No builds, tests, analyzers, dependency operations, Git operations, CI dispatch, artifact downloads or nested agents were used. Only this receipt was written; the proposal remains root-owned.
+
+## Resolution — 2026-12-04
+
+PASS for the draft diagnostic disposition. Read-back of `link-input-contract-proposal.md:134-135` confirms that Next and release must define the APK/native-byte budget before adoption, that installation preflight remains a separate requirement, and that A5 `design.md:105-107` is correctly described as alignment requirements rather than a size ceiling. This resolves the only required edit above. No remaining required edit was identified within the reviewed scope. This PASS does not adopt the proposed schema or satisfy Gate D or Gate N.
