@@ -89,3 +89,55 @@ Reviewed without editing these four existing files. Their conclusions are histor
 - No local build, test, analyzer, formatter, install, or dependency resolution was run. No artifact was downloaded. No CI was dispatched or rerun. No Git write operation was performed.
 - Physical-device behavior and production signing are not established by hosted simulator/unsigned-package checks.
 - Root owns the still-pending main installer run, final main integration receipt, merge follow-up, and cleanup.
+
+## Final main installer and retirement receipt
+
+This addendum supersedes the obsolete queued snapshot above. The immutable PR
+source mapping is PR head `21c78c29000edf019639d2b70ae4be9168cfb05b`, synthetic
+PR merge `120b6a037e189a18f99bb3bbf01d66ec17d0ed4f`, and actual main merge
+`ea1a2c2705e271e400f217f40418b8364d906721`; GitHub's commit API reports the
+same tree `f64925207ebe7c83a11960f7332464076f32c268`. The current documentation
+main is `b3c53351fd01cc3dd6996aa910e9bbbaa302098d`, a later docs-only descendant.
+
+The exact hosted receipts are all terminal and green:
+
+| Workflow | Run / attempt | Result | Exact jobs
+| --- | --- | --- | --- |
+| PR App installers | `47291489460` / 1 | success | iOS `144900884385` success
+| PR UI regressions | `47291489505` / 1 | success | focused UI jobs success
+| PR host checks | `47291489464` / 2 | success | host job `144937968489` success
+| Main App installers | `47309803202` / 1 | success | 18 required jobs success;
+publish `145012545805` skipped; iOS `144962131377` success at
+`2026-12-04T11:22:30Z`; run completed at `11:22:31Z`
+| Main UI | `47309803135` / 1 | success | all required jobs success
+| Main host | `47309803027` / 1 | success | all required jobs success
+
+The main iOS job checked out the actual merge source, used Core
+`06d9800e6f42a56c0103599e39118ef10ca881d5` and plugin
+`697291a27818612ae9dc53d83d4f99fa5887908e`, and reported remote verification
+at `11:20:15.639002Z`, all tests passed at `11:20:24.076680Z`, exit 0 at
+`11:20:24.101786Z`, and reader restoration at `11:20:32.662414Z`. The
+diagnostics artifact is ID `15835437093`, SHA-256
+`d88b2c029d40385b9c6a5159670caddf9df5bef1cb59f63d0d77cbbee34c3031`; the
+unsigned IPA artifact is ID `15832427309`, archive SHA-256
+`c219a68df231af17739c084877322f3656365664ec8ec18680617b6e80a463cf`. These
+are hosted archive digests. No production signing or physical-device result
+follows.
+
+The five preserved source files retain these raw SHA-256 values:
+
+| File | SHA-256 |
+| --- | --- |
+| `cloud-validation.md` | `76abc5d1f779bd9f61286da55c403b63a9a81bae8081d1e2b24ef7693b369805` |
+| `lead-cloud-runs.md` | `c12746c0c81722817445a50347f27914be756506ddbea712b8adc2df750963a4` |
+| `ios-cancellation-research-handoff.md` | `fdeb97d88e1184193fc84880d35fdd88190f512035f346a741f9cfe572d6ef11` |
+| `ios-final-source-receipt.md` | `a6e44b3c7a71fd2787b0577d49433f2adba822f27bc100f86701dd776fcdf812` before this addendum |
+| `ios-stdio-latest-review.md` | `c709eb2f474f889efbebe5a8ecc9ff2df2108f5ba1aa4bab0cf818e24bef3698` |
+
+The source worktree remains dirty only with these five research paths. After
+the documentation commit is green, root may detach at the accepted PR head
+`21c78c29000edf019639d2b70ae4be9168cfb05b`, move the worktree to
+`E:/MyNewProjects/Temp/ARecyclerBin/qflistudio-next-agent-conversation-ui-20261201`,
+and delete only the merged local and remote `feat/agent-conversation-ui` refs.
+Do not clean, reset, remove or move the adjacent parent scratch files.
+Deferred wave 2 remains open; this receipt does not archive the task.
