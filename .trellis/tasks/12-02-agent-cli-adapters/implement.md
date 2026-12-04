@@ -1,5 +1,42 @@
 # Agent CLI adapters implementation plan
 
+## December 4 delivery order
+
+The user made this the only active product task on December 4, 2026. Deliver
+four Next PRs in order: Herdr discovery, visible CLI settings, resumable
+conversations, then the requested timeline layout. Each PR needs successful
+hosted checks before merge, followed by its exact main App installers receipt.
+Toolchain PR #4 and its uncommitted worker drafts remain paused and preserved.
+
+Core PR #4 is already merged at `81e0352b78feb4712e2bbef9d005fbdd0d9c8657`.
+Next main `6ffe87256c3de717368cbc785aa6cc477c2a620c` still builds with Core
+`06d9800e6f42a56c0103599e39118ef10ca881d5`. Its three production pins must move
+together. The separate Android toolchain host pin and the screenshot comparison
+baseline are not production CLI pins. Core already contains settings and protocol
+adapters; do not create duplicate pages or adapters in Next. Later PRs address
+verified behavior gaps and consumer coverage rather than claiming that one
+dependency update enabled the same implementation four times.
+
+The original ownership table below records the completed shared implementation.
+The continuation has these exclusive responsibilities:
+
+| Owner | Current responsibility |
+| --- | --- |
+| Root | Integration pins, task records, Git, PRs and hosted validation |
+| Pi p2 | Core Herdr fresh discovery, launch environment, PTY and retry regressions |
+| Pi p3 | Next companion Herdr resolver/environment and isolated environment tests |
+| Pi p9 | Existing companion Herdr bridge regression tests |
+| Pi p4 | Read-only settings behavior and entry review |
+| Pi p6 | Read-only timeline functionality and layout review |
+| Pi p7 | Read-only Claude and ACP continuation review |
+| Pi p8 | Read-only Codex continuation review |
+| Pi pA | Read-only Pi RPC continuation review |
+| Pi pC / next-watchdog | Only monitor root interruption and request continuation |
+
+Workers may edit only explicitly assigned paths and may not run local validation,
+perform Git writes, dispatch CI, download artifacts or start nested workers.
+The watchdog is excluded from the eight-worker development pool.
+
 ## Ownership
 
 All product code belongs in shared Core. The App lead owns Core branch integration, commits, PR and GitHub Actions. App changes only if a Core dependency pin/workflow update is required; App must not add parallel settings or CLI-host code.
