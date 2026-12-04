@@ -23,9 +23,10 @@ The continuation has these exclusive responsibilities:
 | Owner | Current responsibility |
 | --- | --- |
 | Root | Integration pins, task records, Git, PRs and hosted validation |
-| Pi p2 | Core Herdr fresh discovery, launch environment, PTY and retry regressions |
-| Pi p3 | Next companion Herdr resolver/environment and isolated environment tests |
-| Pi p9 | Existing companion Herdr bridge regression tests |
+| Native implementers | Assigned Core Herdr/settings files and companion environment/bridge fixes |
+| Pi p2 | Read-only Core Herdr regression semantics review |
+| Pi p3 | Read-only companion registry fallback and PATH precedence review |
+| Pi p9 | Companion launch regressions, then read-only frozen API review |
 | Pi p4 | Read-only settings behavior and entry review |
 | Pi p6 | Read-only timeline functionality and layout review |
 | Pi p7 | Read-only Claude and ACP continuation review |
@@ -36,6 +37,23 @@ The continuation has these exclusive responsibilities:
 Workers may edit only explicitly assigned paths and may not run local validation,
 perform Git writes, dispatch CI, download artifacts or start nested workers.
 The watchdog is excluded from the eight-worker development pool.
+
+### December 5 hosted checkpoint
+
+Core Herdr source `45d33c7f0c42270e012bb58358a9d7d89d57f7c3` is PR #8.
+Its required PR runs are core `47375613153`, consumers `47375613155`, and
+portable Dart `47375613223`; none is recorded as accepted yet.
+Next PR #5 is draft at companion source
+`15a57624f8517b4dc83270ed4ac8ec1259e742ce`, with App installers
+`47375617421` in progress. Its three Core production pins still await the
+accepted Core Herdr merge. Independent source review found partial registry
+failure and stale availability-cache races; both require fixes and hosted
+regressions before this PR is ready. Pi p9 regressions are committed at
+`1b0ef7e`; source inspection is not execution evidence.
+
+The settings clarification supersedes the original no-CLI-on-page-open rule
+only for bounded version probes of tools without saved results. Existing saved
+results, manual refresh, overrides, all thirteen tools and platform gates remain.
 
 ## Ownership
 
@@ -72,7 +90,7 @@ Do not run local builds, tests, analyzers, formatters, lint, dependency resoluti
 | --- | --- |
 | Windows environment | Injected HKLM/HKCU/volatile registry cases; case-insensitive keys; PATH merge and variable expansion; PATHEXT ordering; inherited fallback; registry values are re-read on redetection and actual launch; quoted paths and .cmd/.bat metacharacters. |
 | Resolver and store | Override precedence; invalid override retained; legacy provider fallback; cached detection never binds an executable launch; resolveInvocation returns current merged environment; fixed launch arguments; unsafe shims return unsupportedShellShim; prompt text stays on stdin; probe timeout/output cap; injected storage; writes serialize; absent fields default safely; unsupported platforms spawn nothing. |
-| Settings page | Exactly 13 ordered rows; saved path/version/status; save/clear/recheck; unsupported mobile state; page open creates no host, mux, PTY or process. |
+| Settings page | Exactly 13 ordered rows; saved path/version/status; missing-result-only bounded probes after storage load; save/clear/recheck; unsupported mobile state; no host, mux, PTY or conversation process startup. |
 | Transport | Fragmented and multiple JSON lines; malformed/oversized frames; numeric 1 and string "1" correlate independently and respond with the original type; out-of-order replies; unknown/stale/cross-session IDs send nothing; stderr drain; early exit; bounded startup; idempotent close; supervisor owns only the spawned child. |
 | History and projections | Bounded recent pages and exclusive cursors; original source order; live/history overlap replaces the same stable ID; timestamps agree in both projections; file path/additions/deletions/diff, plan/tool status and command details survive; approval/question IDs and options agree; unknown counts stay absent; replay overflow is explicit; no raw private fields enter model extra maps. |
 | Codex | Initialize; paged thread/list; exact thread read/resume; prompt/interrupt; exact permission decision; schema/capability errors; encrypted_content excluded from both typed projections, model extensions, cache, persistence, logs and fallback. |

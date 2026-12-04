@@ -2,7 +2,7 @@
 
 ## Boundary
 
-This task adds structured CLI discovery and protocol-backed local sessions to shared Core, then exposes discovery through Core Settings. App keeps its existing SettingsStore, product profile and default-host registration. Opening the settings page must not start a host, PTY, mux or CLI.
+This task adds structured CLI discovery and protocol-backed local sessions to shared Core, then exposes discovery through Core Settings. App keeps its existing SettingsStore, product profile and default-host registration. Under the user's December 4 delivery clarification, opening the settings page loads saved results and runs bounded version detection only for tools without a saved result. It must not start a host, PTY, mux or conversation process.
 
 Planning baseline: App 621876b35579eee122c60f5a4717857fa46bd882; Core 3145f0bb4ea04b1dbb11741fd6d4b339ce32a32b. The App lead owns the Core feature branch, commits and integration order.
 
@@ -109,7 +109,7 @@ The actual host must call resolveInvocation when it starts Herdr or a protocol a
 
 Do not persist PATH/PATHEXT, command output, credentials, auth state, protocol events or transcripts. Discovery state describes path/version checks only; it does not imply authentication or protocol readiness.
 
-CommandLineToolsPage displays all 13 rows with path, version, source and status visible. It offers Save override, Clear override, Recheck per row and Recheck all. Show saved values immediately, with checked time or a never-checked state. Keep the rows visible on unsupported platforms and spawn no probes there. Add one 命令行工具 route in the existing Editor Settings section; preserve category indexes and account/AI gates. The page receives the same Core controller instance and does not add another App SettingsStore.
+CommandLineToolsPage displays all 13 rows with path, version, source and status visible. It offers Save override, Clear override, Recheck per row and Recheck all. Show saved values immediately, with checked time. After storage loads, detect only tools with no saved result using the existing bounded controller. Preserve saved failures and successes until an explicit refresh or override action. Do not duplicate a probe already started by a manual action, and stop scheduling when the page is disposed. Keep the rows visible on unsupported platforms and spawn no probes there. Add one 命令行工具 route in the existing Editor Settings section; preserve category indexes and account/AI gates. The page receives the same Core controller instance and does not add another App SettingsStore.
 
 ## Protocol interface
 
@@ -314,7 +314,7 @@ Keep HarnessHost and HarnessSessionHandle unchanged. LocalHarnessHost offers pro
 | Tool missing | Keep the row, show notFound, start no session. |
 | Manual path invalid | Retain the entered override, show invalidOverride and do not silently fall back. |
 | Version command fails | Preserve resolved path and report versionUnavailable or probeFailed. |
-| Settings page opens | Render saved state; start no host, PTY, mux or CLI. |
+| Settings page opens | Render saved state; run bounded version probes only for missing results. Start no host, PTY, mux or conversation process. |
 | Protocol has no list method | Use only that provider's existing file inventory. |
 | Protocol history is unavailable | Report an explicit capability error; use no file transcript substitute. |
 | Shell shim launch is unsafe | Return unsupportedShellShim and start no child. |
