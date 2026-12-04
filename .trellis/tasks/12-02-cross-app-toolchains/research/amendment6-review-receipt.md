@@ -72,6 +72,23 @@ reviewed implementation before parity claims. A common-domain corpus does not
 replace boundary/refusal evidence. A6 chooses no new worker envelope and
 permits neither size-based legacy selection nor a local retry after refusal.
 
+## Supplemental retained-surface audit
+
+The JSON owner supplied a later exact-source audit from
+`azurekiln2333/qflistudio-json` commit
+`189ba494d166dfd24d66a97c08fe1069c7b082d6`,
+`.trellis/tasks/12-02-cross-app-toolchains/research/product-admission-review.md`,
+blob `7967fc8df8e6c52d5b727231128ecb44dbfb20f9`. It confirms the A6 gate's
+surface distinction and adds source-level facts that remain implementation
+work: inherited Core editor Format appends a final LF and uses Dart's duplicate
+and numeric behavior, the common JSON card has different formatting behavior,
+and the five shared byte guards do not prove UTF-16 text parity. The audit also
+records an unresolved raw isolated-UTF-16-surrogate carrier boundary. These
+facts do not amend A6's route names, limits, public schema or fallback rule.
+Before any replacement or parity claim, the owner must add hosted coverage for
+the inherited final-LF, duplicate/numeric differences and raw-surrogate carrier
+decision while retaining the explicit owner-design gate above.
+
 ## Independent final review
 
 The independent reviewer exact-read the final design blob
