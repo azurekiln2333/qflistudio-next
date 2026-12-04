@@ -166,10 +166,14 @@ The five preserved source files retain these raw SHA-256 values:
 | `ios-final-source-receipt.md` | `a6e44b3c7a71fd2787b0577d49433f2adba822f27bc100f86701dd776fcdf812` before this addendum |
 | `ios-stdio-latest-review.md` | `c709eb2f474f889efbebe5a8ecc9ff2df2108f5ba1aa4bab0cf818e24bef3698` |
 
-The source worktree remains dirty only with these five research paths. After
-the documentation commit is green, root may detach at the accepted PR head
-`21c78c29000edf019639d2b70ae4be9168cfb05b`, move the worktree to
-`E:/MyNewProjects/Temp/ARecyclerBin/qflistudio-next-agent-conversation-ui-20261201`,
-and delete only the merged local and remote `feat/agent-conversation-ui` refs.
-Do not clean, reset, remove or move the adjacent parent scratch files.
-Deferred wave 2 remains open; this receipt does not archive the task.
+On December 4, 2026, main documentation commit
+`a0432acb2e45c242a730c59ebbf6bdb9380d451b` passed run `47342017842`,
+jobs `145072007980` and `145072008665`. The writers released the worktree.
+Root detached it at `21c78c29000edf019639d2b70ae4be9168cfb05b` and used
+`git worktree move` to preserve it at
+`E:/MyNewProjects/Temp/ARecyclerBin/qflistudio-next-agent-conversation-ui-20261201`.
+Both copies of the before/after inventory matched, including all five raw
+SHA-256 values above, two tracked modifications, three untracked reports and
+21 ignored paths. The six adjacent scratch files stayed in the original parent.
+Root removed the merged local and remote `feat/agent-conversation-ui` refs and
+verified the remote ref was absent. Deferred wave 2 remains open.
