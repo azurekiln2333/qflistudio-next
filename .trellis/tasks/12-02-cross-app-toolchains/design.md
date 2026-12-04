@@ -1,24 +1,29 @@
 # 契约冻结
 
-# Cross-app toolchain contract — revision 1, amendment 5
+# Cross-app toolchain contract — revision 1, amendment 6
 
-Status: revision 1, amendment 5 frozen on December 4, 2026 (local), following
-root and independent exact-source review, with Core and Web owner ACKs, of
-the proposal commit `7e6dacc838b65684c2ccd0f4798c0a7558431b9f` and its draft
-blob `b5b1e9b17f6ff60d460edea6b973b03b731ac970`. This amendment defines the
-exact decoded grammar for request and echoed lease `packageName`: at least two
-nonempty ASCII letter-leading segments separated by dots, 3..223 decoded bytes.
-Its predecessor is amendment 4, `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
-Amendments 1–4 remain in force. No field, object shape, schema number, protocol
-version, error code or other named grammar changes. Amendment 4's
-opaque ASCII token rule for engines, archive IDs and artifact IDs is untouched.
+Status: revision 1, amendment 6 frozen on December 4, 2026 (local), following
+root and independent exact-source proposal review, with JSON owner ACK, of
+proposal commit `a5d582cb9934c854889e1ece2864e917d238c017`, proposal blob
+`aab7a9bd7db406686f4e5562be9a090ced1ac81f`. Review and retained-surface
+source receipts are in `research/amendment6-review-receipt.md`. Amendment 6
+permits only the bounded Android JSON `legacy-product` applicability exception
+below, retains `shared-product` byte equality, and adds normal-product and
+surface-preservation implementation gates. Its predecessor is amendment 5,
+`67b384e0be946af43796852ceb920f15ee0b5c42`, design blob
+`40c81bc0e2da3c9339ecaab8c0069627d92c637a`. Amendments 1–5 otherwise remain
+in force. No public field, object shape, schema number, protocol version, error
+code, capability or named grammar changes. Amendment 5's 3..223 decoded-byte
+lease package grammar and amendment 4's opaque ASCII token rule are untouched.
 The signature-member classifier was accepted separately at
 `3ae0f5b7648df0f3585cbdbb6fb2243b135383d2`; that acceptance remains in force.
-Preview HTTP ownership proof, preserved-binary acquisition and the canonical
-ZIP/payload inventory adapter remain unadopted separate proposals.
-Amendment 5 adopts none of those proposals.
+Preview HTTP ownership proof, preserved-binary acquisition, link inputs and the
+canonical ZIP/payload inventory adapter remain unadopted separate proposals.
+Amendment 6 adopts none of those proposals or an OHOS transport change.
 The commit containing this amendment heading is its immutable contract receipt.
-Owners may implement the assigned package boundary after receiving that receipt.
+JSON may implement the bounded product route and package work after receiving
+that receipt. Replacement of inherited Core surfaces remains gated on the
+separate explicit owner design required below; existing behavior is retained.
 Core's implementation SHA follows its own passing PR and is not a contract SHA.
 Any wire or capability change requires a reviewed amendment and a new freeze
 receipt sent to every owner. All runtime, device and signing gates remain open
@@ -110,17 +115,56 @@ assets/qfli-toolchain/capabilities.json
   unrelated interpreter/compiler. CI records runtime source identity/digests.
 
 For JSON, this equality applies to the runtime and trusted worker that perform
-the advertised `validate` and `format` operations. The JSON product and the
-extension must package and execute the same standalone worker and same-ABI
-runtime bytes for those operations. JSON may keep its Flutter editor's
-incremental parser for editing; that parser is not the advertised execution
-backend. Hosted parity tests must compare editor and shared-worker semantics,
-including errors, Unicode, limits and formatting. Record exact runtime source,
-build inputs, worker and per-ABI output hashes in both package inventories.
-Sharing Dart source or a Dart version label alone is insufficient. This scope
-clarification approves the shared-backend architecture, not an unreviewed VM
-revision or a separately rebuilt substitute. The JSON owner fixes immutable
-runtime pins and integrates the backend into both products before availability.
+the advertised `validate` and `format` operations in the extension and the
+Android product's `shared-product` route. Both must package and execute the same
+trusted standalone worker and same-ABI runtime bytes from accepted pinned
+inputs. Record runtime source/build inputs, worker, complete runtime/dependency
+member inventories and per-ABI sizes/hashes. Sharing Dart source or a Dart
+version label alone is insufficient. This amendment accepts no new runtime pin,
+VM revision, separately rebuilt substitute or preserved-binary acquisition rule.
+
+The only product-local equality exception is `legacy-product`: API 24–28 on an
+already supported compatible installed product ABI, or API 29+ with an actual
+32-bit ARMv7 product process, including an ARMv7 install on an ARM64-capable
+device. API 29+ with an actual supported ARM64 or x86_64 product process uses
+`shared-product`. These are internal implementation/test route identities, not
+public fields, capabilities or UI strings. The exception adds no ABI, API below
+24, cross-ABI emulation, non-Android route or legacy cross-app profile.
+
+Select the route before starting each action from the platform API and actual
+product process ABI/bitness, matched to its installed ABI/payload. Device
+`Build.SUPPORTED_ABIS` alone is insufficient. Unknown or mismatching identity
+fails explicitly; it cannot select legacy. Apply this one decision to product
+Run/preview, terminal check/format, document manual validate/format and product
+Tools format. Incremental editing retains its existing app-local parser under
+A5. Inherited Core editor Format and the common JSON card retain their existing
+behavior until their separate owner design passes the gates in §4.2 and §7.
+
+`legacy-product` uses the existing real app-local JSON implementation and
+retains its supported operations, diagnostics, cancellation and user-approved
+apply behavior. For `shared-product`, missing, corrupt, incompatible or
+unaccepted payload is a package/execution failure. Startup, validation, timeout,
+cancellation and runtime failures stay shared results. Never retry locally,
+route by document size or treat shared refusal as legacy applicability.
+
+Retain the product's API 24+ support, ARMv7/ARM64/x86_64 split APKs, three-ABI
+AAB, functions and entry points. The extension remains one universal
+`arm64-v8a`/`x86_64` APK at API 29+, with unchanged inventory/cardinality, signer,
+lease, Next-UID and runtime gates. Stage and verify approved shared payload in
+each normal supported 64-bit product output; ARMv7 carries the explicit legacy
+route, not a shared-runtime claim.
+
+Before claiming integrated shared support, compare ordinary ARM64/x86_64 split
+APKs and corresponding device-targeted installed APK sets generated from the
+real AAB with the same-ABI extension and pinned stage. Bind the full trusted
+worker and runtime/dependency set with exact sizes/hashes, including common
+assets and the installed native directory. A selected-ABI product projection
+is allowed only for this comparison; it cannot relax the extension's universal
+two-ABI inventory. A universal comparison APK is additional evidence, not a
+replacement for normal split/AAB and installed-route checks. JSON publishes
+immutable producer, comparator, fixture and hosted-run receipts. Hosted parity
+also satisfies the retained-surface requirements in §4.2 and §7 before any
+availability or parity claim.
 
 ### 2.1 Mandatory foreign-native-directory execution gate
 
@@ -503,9 +547,30 @@ are checked before arithmetic, allocation and extraction. Effective limits are
 | `artifactFiles` | 0..64 |
 
 These Android driver limits do not enlarge OHOS transport limits. OHOS still
-has 256 KiB/64 input files, 4 KiB stdin and 1..120 seconds. JSON's standalone
-2 MiB file cap / 2 Mi UTF-16 input and 4 Mi UTF-16 output are not cross-app caps.
-Reject oversized inputs, never truncate a document before validate/format.
+has 256 KiB/64 input files, 4 KiB stdin and 1..120 seconds. JSON product limits
+are surface-specific: retain the 2 Mi UTF-16 text admission, 2 MiB file-byte
+admission and 4 Mi UTF-16 formatted-output limit only at the Workbench/product
+surfaces that already enforce each one. They are neither universal product
+limits nor cross-app caps. Reject inputs above the applicable declared limit;
+never truncate a document before validate/format or return partial format output.
+
+At accepted Core `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, inherited editor
+Format (`CodeFormatter._formatJson`) uses `JsonEncoder.withIndent` and appends
+LF, without explicit 2 Mi UTF-16 input or 4 Mi UTF-16 output caps. The common
+JSON card's `JsonDocumentService.analyze` also uses `JsonEncoder.withIndent`
+without those explicit caps. The JSON profile leaves `codeFormatter` unset;
+the product Tools grid supplies no `commonToolOverrides`. Do not impose
+Workbench caps or claim Workbench parity for these inherited surfaces.
+
+Before replacing either inherited surface, require an explicit owner design
+that inventories its existing accepted inputs, complete output and semantics,
+and resolves admission and execution for that surface. Retain existing behavior
+until that decision and its reviewed implementation/hosted evidence are
+recorded. Amendment 6 authorizes no cap reduction, fallback, automatic source
+mutation or common-card/entry-point removal. The current standalone adapter's
+2 MiB UTF-8 admission is not equivalent to 2 Mi UTF-16 text admission. Resolve
+that narrower worker admission through separately reviewed implementation
+before claiming parity; this amendment chooses no new worker envelope.
 
 ## 5. Trust, version leases and asset installation
 
@@ -906,11 +971,24 @@ SQL `query` has required options `{engine,mode}`:
 
 `format` writes the transformed document under outputDir. It does not stream
 multi-MiB content into text frames or overwrite the source. User-approved apply
-occurs separately after verified artifact import. JSON validates/formatting
-through a native wrapper must pass a parity corpus against the existing Dart
-parser: duplicates, Unicode/surrogates, numeric range/lexemes, pointers, errors,
-source positions, depth/node limits and bounded transformation output. Until
-parity exists its Android action/command is not advertised.
+occurs separately after verified artifact import. JSON validate/format through
+a native wrapper must pass a surface-specific parity corpus against the
+existing implementation: duplicates, Unicode/surrogates, numeric range/lexemes,
+pointers, exact errors, UTF-16 source positions, depth/node limits, formatting,
+complete output, cancellation and stale-result rejection. Compare outcomes
+over each declared common admission domain and also test every retained
+surface boundary and explicit refusal. A common-domain pass alone does not
+prove retained product support. Multibyte text admitted by an existing surface
+but refused by the current 2 MiB UTF-8 adapter remains a parity gap.
+
+Do not describe inherited Core editor Format or common JSON-card behavior as
+Workbench behavior. Their separate explicit owner design, admission decision
+and reviewed hosted implementation receipt are required before replacement or
+parity claims; §4.2 preserves their current behavior in the meantime. No new
+cap, fallback, partial output or function removal is authorized. Until the real
+driver and applicable parity/runtime gates pass, the Android extension
+action/command is not advertised. Product applicability alone does not satisfy
+those cross-app gates.
 
 ## 8. Android command registry and actual PATH aliases
 
