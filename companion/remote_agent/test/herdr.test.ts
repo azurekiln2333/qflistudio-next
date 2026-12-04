@@ -600,6 +600,55 @@ describe('herdr availability', () => {
     });
   }
 
+  for (const [refresh, ttl] of [['forced', 60_000], ['expired', 0]] as const) {
+    it(`recovers discovery from missing to actually installed without a preceding command (${refresh} availability refresh)`, async () => {
+      const fixture = runtimeLaunchFixture('win32');
+      fixture.files.clear();
+      const bridge = new HerdrBridge({ ...fixture.options, availabilityTtlMs: ttl });
+      const missing = await bridge.availability();
+      assert.equal(missing.available, false);
+      assert.equal(missing.installed, false);
+      assert.equal(missing.canControl, false);
+      assert.deepEqual(fixture.launches, [], 'missing discovery must not construct a runner');
+      fixture.files.add(fixture.binaryB);
+      fixture.environment.PATH = fixture.directoryB;
+      fixture.environment.HERDR_TEST_MARKER = 'installed';
+      const recovered = await bridge.availability(refresh === 'forced');
+      assert.equal(recovered.available, true);
+      assert.equal(recovered.installed, true);
+      assert.equal(recovered.canControl, true);
+      assert.equal(recovered.reason, undefined);
+      assert.deepEqual(fixture.launches, [{ binary: fixture.binaryB, environment: { ...fixture.environment } }]);
+      assert.deepEqual(fixture.calls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['--version'] },
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['status'] },
+      ]);
+    });
+  }
+
+  for (const [refresh, ttl] of [['forced', 60_000], ['expired', 0]] as const) {
+    it(`recovers availability after the installed binary is removed, with no command in between (${refresh} availability refresh)`, async () => {
+      const fixture = runtimeLaunchFixture('linux');
+      const bridge = new HerdrBridge({ ...fixture.options, availabilityTtlMs: ttl });
+      const ready = await bridge.availability();
+      assert.equal(ready.available, true);
+      assert.equal(ready.installed, true);
+      assert.equal(ready.canControl, true);
+      assert.ok(ready.socket);
+      fixture.files.delete(fixture.binaryA);
+      const removed = await bridge.availability(refresh === 'forced');
+      assert.equal(removed.available, false);
+      assert.equal(removed.serverRunning, false);
+      assert.equal(removed.canControl, false);
+      assert.equal(removed.socket, undefined);
+      assert.equal(await bridge.socketPath(), undefined);
+      assert.match(removed.reason ?? '', /没有安装 Herdr/);
+      assert.equal(fixture.files.has(fixture.binaryA), false, 'the removal must not be undone by the fixture');
+      assert.deepEqual(fixture.launches.map((launch) => launch.binary), [fixture.binaryA]);
+      assert.deepEqual(fixture.calls.map((call) => call.argv), [['--version'], ['status']]);
+    });
+  }
+
   for (const stage of ['--version', 'status']) {
     it(`clears a previously ready socket and control state when ${stage} fails on refresh`, async () => {
       let failed = false;
