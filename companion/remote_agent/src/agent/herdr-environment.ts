@@ -22,7 +22,12 @@ export type WindowsRegistryRead =
   | { status: 'value'; value: string }
   | { status: 'missing' }
   | { status: 'unavailable' };
+export type WindowsRegistryKeyRead =
+  | { status: 'available'; stdout: string }
+  | { status: 'unavailable' };
 export type WindowsRegistryQuery = ((key: string, value: string) => Promise<string | undefined>) & {
+  /** Snapshots share a bounded key read across fields without caching later reads. */
+  readKey?: (key: string) => Promise<WindowsRegistryKeyRead>;
   /** A readable key without PATH differs from a failed key read. */
   readPath?: (key: string) => Promise<WindowsRegistryRead>;
 };
@@ -67,25 +72,31 @@ export function createWindowsRegistryQuery(options: RegistryRunOptions & {
   run?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
 } = {}): WindowsRegistryQuery {
   const run = options.run ?? ((argv) => defaultRun(argv, options));
-  const read = async (argv: string[], name: string): Promise<WindowsRegistryRead> => {
+  const read = async (argv: string[]): Promise<WindowsRegistryKeyRead> => {
     try {
       const result = await run(argv);
       if (result.code !== 0 || Buffer.byteLength(result.stdout, 'utf8') > (options.maxOutputBytes ?? MAX_REGISTRY_OUTPUT_BYTES)) return { status: 'unavailable' };
-      const value = parseRegQuery(result.stdout, name);
-      return value === undefined ? { status: 'missing' } : { status: 'value', value };
+      return { status: 'available', stdout: result.stdout };
     } catch {
       return { status: 'unavailable' };
     }
   };
   const query: WindowsRegistryQuery = async (key, name) => {
-    const result = await read(['query', key, '/v', name], name);
+    const result = registryField(await read(['query', key, '/v', name]), name);
     return result.status === 'value' ? result.value : undefined;
   };
   // reg.exe uses the same failure exit for missing values and unreadable keys.
-  // Read each PATH scope once as a whole key to distinguish these outcomes
+  // Read each scope once as a whole key to distinguish these outcomes
   // without localized error parsing or an extra per-value process.
-  query.readPath = (key) => read(['query', key], 'PATH');
+  query.readKey = (key) => read(['query', key]);
+  query.readPath = async (key) => registryField(await read(['query', key]), 'PATH');
   return query;
+}
+
+function registryField(result: WindowsRegistryKeyRead, name: string): WindowsRegistryRead {
+  if (result.status === 'unavailable') return result;
+  const value = parseRegQuery(result.stdout, name);
+  return value === undefined ? { status: 'missing' } : { status: 'value', value };
 }
 
 function defaultRun(argv: string[], options: RegistryRunOptions): Promise<{ code: number; stdout: string }> {
@@ -195,26 +206,43 @@ export async function createWindowsEnvironmentSnapshot(options: {
   const deadline = Date.now() + (options.timeoutMs ?? SNAPSHOT_TIMEOUT_MS);
   let queryCount = 0;
   const queries = new Map<string, Promise<WindowsRegistryRead>>();
-  const query = (key: string, name: string): Promise<WindowsRegistryRead> => {
-    const id = key.toLowerCase() + '\0' + name.toLowerCase();
-    const cached = queries.get(id);
-    if (cached) return cached;
+  const keyReads = new Map<string, Promise<WindowsRegistryKeyRead>>();
+  const read = <T>(operation: () => Promise<T>): Promise<T | { status: 'unavailable' }> => {
     if (queryCount >= MAX_REGISTRY_QUERIES || Date.now() >= deadline) return Promise.resolve({ status: 'unavailable' });
     queryCount += 1;
-    const pending = new Promise<WindowsRegistryRead>((resolve) => {
+    return new Promise((resolve) => {
       const timer = setTimeout(() => resolve({ status: 'unavailable' }), Math.max(0, deadline - Date.now()));
-      Promise.resolve().then(async (): Promise<WindowsRegistryRead> => {
-        if (name.toLowerCase() === 'path' && options.query.readPath) return options.query.readPath(key);
-        const value = await options.query(key, name);
-        return value === undefined ? { status: 'missing' } : { status: 'value', value };
-      }).then((result) => {
+      Promise.resolve().then(operation).then((result) => {
         clearTimeout(timer);
-        resolve(result.status === 'value' && result.value.length > MAX_ENVIRONMENT_VALUE_LENGTH ? { status: 'unavailable' } : result);
+        resolve(result);
       }, () => {
         clearTimeout(timer);
         resolve({ status: 'unavailable' });
       });
     });
+  };
+  const query = (key: string, name: string): Promise<WindowsRegistryRead> => {
+    const id = key.toLowerCase() + '\0' + name.toLowerCase();
+    const cached = queries.get(id);
+    if (cached) return cached;
+    let pending: Promise<WindowsRegistryRead>;
+    const readKey = options.query.readKey;
+    if (readKey) {
+      const keyId = key.toLowerCase();
+      let keyRead = keyReads.get(keyId);
+      if (!keyRead) {
+        keyRead = read(() => readKey(key));
+        keyReads.set(keyId, keyRead);
+      }
+      pending = keyRead.then((result) => registryField(result, name));
+    } else {
+      pending = read(async (): Promise<WindowsRegistryRead> => {
+        if (name.toLowerCase() === 'path' && options.query.readPath) return options.query.readPath(key);
+        const value = await options.query(key, name);
+        return value === undefined ? { status: 'missing' } : { status: 'value', value };
+      });
+    }
+    pending = pending.then((result) => result.status === 'value' && result.value.length > MAX_ENVIRONMENT_VALUE_LENGTH ? { status: 'unavailable' } : result);
     queries.set(id, pending);
     return pending;
   };
@@ -231,6 +259,7 @@ export async function createWindowsEnvironmentSnapshot(options: {
         raw.set(name.toLowerCase(), { name, value: result.value });
         return;
       }
+      if (result.status === 'unavailable') break;
     }
     raw.set(name.toLowerCase(), { name, value: inheritedLookup(inherited, name) });
   };

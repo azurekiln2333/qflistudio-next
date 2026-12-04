@@ -138,11 +138,11 @@ describe('Herdr registry reader', () => {
 describe('Herdr fresh Windows environment', () => {
   for (const failedScope of ['machine', 'user'] as const) {
     it('preserves the complete inherited PATH when only ' + failedScope + ' is unreadable', async () => {
-      const pathReads: string[][] = [];
+      const keyReads: string[][] = [];
       const inheritedPath = 'C:\\machine-old;C:\\user-old';
       const query = createWindowsRegistryQuery({ run: async (argv) => {
         if (argv.length !== 2) return { code: 1, stdout: '' };
-        pathReads.push(argv);
+        keyReads.push(argv);
         if (argv[1] === REGISTRY_KEYS[failedScope]) return { code: 1, stdout: '' };
         return { code: 0, stdout: '    Path    REG_SZ    D:\\fresh-success\r\n' };
       } });
@@ -150,7 +150,9 @@ describe('Herdr fresh Windows environment', () => {
       assert.equal(snapshot.path(), inheritedPath);
       assert.equal(snapshot.merged().PATH, inheritedPath);
       assert.equal(snapshot.pathSource(), 'inherited');
-      assert.deepEqual(pathReads, [['query', REGISTRY_KEYS.machine], ['query', REGISTRY_KEYS.user]]);
+      assert.equal(keyReads.filter((argv) => argv[1] === REGISTRY_KEYS.machine).length, 1);
+      assert.equal(keyReads.filter((argv) => argv[1] === REGISTRY_KEYS.user).length, 1);
+      assert.equal(new Set(keyReads.map((argv) => argv[1])).size, keyReads.length);
       assert.equal(await resolveExecutableInView('herdr', snapshot, {
         platform: 'win32', isExecutable: async (file) => file === 'C:\\machine-old\\herdr.exe',
       }), 'C:\\machine-old\\herdr.exe');
@@ -169,6 +171,34 @@ describe('Herdr fresh Windows environment', () => {
       assert.equal(snapshot.path(), 'D:\\fresh');
       assert.equal(snapshot.pathSource(), 'registry');
       assert.equal(snapshot.merged().PATH, 'D:\\fresh');
+    });
+  }
+
+  for (const userState of ['unavailable', 'missing', 'empty'] as const) {
+    it('resolves extensions with a user PATHEXT read that is ' + userState, async () => {
+      const calls: string[][] = [];
+      const query = createWindowsRegistryQuery({ run: async (argv) => {
+        calls.push(argv);
+        if (argv[1] === REGISTRY_KEYS.user) {
+          if (userState === 'unavailable') return { code: 1, stdout: '' };
+          return { code: 0, stdout: userState === 'empty' ? '    PATHEXT    REG_SZ\r\n' : '' };
+        }
+        return { code: 0, stdout: argv[1] === REGISTRY_KEYS.machine
+          ? '    Path    REG_SZ    C:\\tools\r\n    PATHEXT    REG_SZ    .EXE;.CMD\r\n'
+          : '' };
+      } });
+      const snapshot = await createWindowsEnvironmentSnapshot({
+        inherited: { PATH: 'C:\\tools', PATHEXT: '.CMD;.EXE' }, query,
+      });
+      const expected = userState === 'unavailable' ? '.CMD;.EXE' : userState === 'missing' ? '.EXE;.CMD' : '';
+      assert.equal(snapshot.pathext(), expected);
+      assert.equal(snapshot.merged().PATHEXT, expected);
+      assert.equal(await resolveExecutableInView('herdr', snapshot, {
+        platform: 'win32', isExecutable: async (file) => ['C:\\tools\\herdr.cmd', 'C:\\tools\\herdr.exe'].includes(file),
+      }), userState === 'unavailable' ? 'C:\\tools\\herdr.cmd' : 'C:\\tools\\herdr.exe');
+      assert.ok(calls.every((argv) => argv.length === 2 && argv[0] === 'query'));
+      assert.equal(new Set(calls.map((argv) => argv[1])).size, calls.length);
+      assert.ok(calls.length <= 4, 'each registry key is read at most once per snapshot');
     });
   }
 
@@ -274,6 +304,28 @@ describe('Herdr fresh Windows environment', () => {
     const second = await createWindowsEnvironmentSnapshot({ inherited: {}, query });
     assert.equal(first.path(), 'C:\\first');
     assert.equal(second.path(), 'C:\\second');
+  });
+
+  it('shares whole-key reads within a snapshot and refreshes them for the next snapshot', async () => {
+    let current = 'C:\\first';
+    const calls: string[][] = [];
+    const query = createWindowsRegistryQuery({ run: async (argv) => {
+      calls.push(argv);
+      return { code: 0, stdout: argv[1] === REGISTRY_KEYS.user
+        ? '    Path    REG_EXPAND_SZ    %TOOLS_ROOT%\\bin\r\n    TOOLS_ROOT    REG_SZ    ' + current + '\r\n'
+        : '' };
+    } });
+    const first = await createWindowsEnvironmentSnapshot({ inherited: {}, query });
+    assert.equal(calls.length, 4);
+    assert.equal(new Set(calls.map((argv) => argv[1])).size, 4);
+    current = 'C:\\second';
+    const second = await createWindowsEnvironmentSnapshot({ inherited: {}, query });
+    assert.equal(first.path(), 'C:\\first\\bin');
+    assert.equal(first.get('TOOLS_ROOT'), 'C:\\first');
+    assert.equal(second.path(), 'C:\\second\\bin');
+    assert.equal(second.get('TOOLS_ROOT'), 'C:\\second');
+    assert.equal(calls.length, 8);
+    assert.equal(calls.filter((argv) => argv[1] === REGISTRY_KEYS.user).length, 2);
   });
 
   it('bounds cycles and preserves unknown expansion references', async () => {
