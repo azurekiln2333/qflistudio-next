@@ -575,6 +575,7 @@ applicationId 与 `apps.json` 一致。不用 OHOS 的 `verify-app` 验收 APK�
 | A44 | 编译 ABI 与语义 NUL | Core、Next、语言仓 hosted 测试 | lease ABI 与驱动编译 ABI 不同则接受前拒绝；语义 entry/argv 中转义 NUL 先 accepted 再 bad_request |
 | A45 | Opaque ASCII token parity | Core, Next and owner hosted tests | Apply section 9 vectors to decoded engine, Archive.id and artifact.id; require exact fullmatch, identity lookup and unchanged SQL membership/path/schema rules |
 | A46 | Lease packageName syntax and stages | Core, Next and owner hosted tests | Apply section 10 vectors. Require decoded fullmatch and 3..223 UTF-8 bytes. Assert request syntax, catalog/identity checks, event correlation and semantic failures separately |
+| A47 | JSON product applicability and retained surfaces | JSON owner hosted selector, package, parity and installed-runtime tests | Apply section 11 vectors. Bind actual API/process/installed ABI to legacy/shared selection, preserve normal split/AAB outputs and same-ABI shared bytes, forbid fallback, and retain each surface's behavior; inherited Core surface replacement requires a separate explicit owner design and implementation receipt |
 
 测试不得依赖本机执行，全部在 workflow 内跑。
 
@@ -752,3 +753,90 @@ denotes n concatenated copies when authoring fixtures.
 Keep the stages separate in fixtures. Do not install boundary-name APKs to test
 the portable grammar. Amendment 5 adds no field, event, error code, schema
 shape, protocol version, HTTP proof, acquisition path or ZIP adapter rule.
+
+## 11. Amendment 6 execution and acceptance vectors
+
+The normative JSON product rules are in `design.md` §2, §4.2 and §7. Exact
+proposal commit `a5d582cb9934c854889e1ece2864e917d238c017` contains proposal
+blob `aab7a9bd7db406686f4e5562be9a090ced1ac81f`. Review evidence and the
+additional inherited-surface source distinction are recorded in
+`research/amendment6-review-receipt.md`. This section defines follow-up work
+and A47 requirements; it supplies no implemented selector, package integration,
+runtime success or universal parity result. A1–A46 remain unchanged.
+
+Execution order:
+
+1. Root publishes the reviewed amendment. The containing publication commit is
+   the immutable A6 receipt sent to JSON and the affected owners. Do not invent
+   its own SHA in the draft. A5 remains the predecessor and retains authority
+   outside the explicit A6 JSON product exception.
+2. JSON records a per-surface inventory of existing admission, complete output,
+   diagnostics, formatting/apply behavior, cancellation and stale-result rules.
+   Separate Workbench/product Tools text limits, Run/check file-byte limits,
+   and inherited Core editor Format/common JSON-card behavior. At accepted Core
+   `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, the latter two services have
+   no explicit Workbench 2 Mi UTF-16 input or 4 Mi UTF-16 output caps. JSON
+   leaves `codeFormatter` unset; its Tools grid supplies no `commonToolOverrides`.
+   Retain those inherited surfaces. Before replacing either, record a separate explicit
+   owner design resolving its admission/execution and preserving its existing
+   behavior, then obtain reviewed implementation and hosted evidence. No new
+   cap, fallback or common-card/entry-point removal is authorized.
+3. JSON implements the product-local selector before action startup. Match
+   platform API and actual process ABI/bitness to the installed product
+   ABI/payload. Use one decision across Run/preview, terminal check/format,
+   document manual validate/format and product Tools format. Keep inherited Core
+   replacements subject to step 2. Device `Build.SUPPORTED_ABIS`, missing
+   identity, payload failure and document size cannot select legacy. Shared
+   errors remain shared results, with one execution and zero local retries.
+4. JSON resolves the worker's narrower 2 MiB UTF-8 admission through a separate
+   reviewed implementation before parity claims. Preserve the existing 2 Mi
+   UTF-16 text, 2 MiB file-byte and 4 Mi UTF-16 output boundaries only where
+   already enforced. Account for inherited surfaces separately. A common-domain
+   parity pass cannot authorize a reduced accepted domain, partial output,
+   changed apply behavior or a new worker envelope under this amendment.
+5. JSON integrates approved shared staging into ordinary ARM64/x86_64 product
+   outputs and retains the ARMv7 split, all three AAB ABIs and minSdk 24. Review
+   selected-ABI comparator/fixture work against each normal split and
+   device-targeted installed APK set from the real AAB. Bind the full worker,
+   runtime/dependency members, common assets and installed native directory to
+   the matching extension ABI and pinned stage with exact sizes/hashes. Keep
+   the extension's complete universal two-ABI inventory and cardinality.
+6. JSON runs A47 on GitHub-hosted runners. Source-level selector/comparator
+   fixtures may precede device coverage but are not runtime proof. Runtime
+   receipts identify actual API, process ABI/bitness, installed package/output
+   set, native directory, selected route and page size. Do not infer ARM64 or
+   ARMv7 execution from x86_64 execution or compilation. Existing extension
+   Next-UID/API 29/actual 16 KiB runtime gates remain independent.
+7. Root records actual implementation PR/source SHAs, producer/comparator/fixture
+   revisions, per-surface owner decisions, package/member hashes, run IDs and
+   job conclusions before accepting integrated support or parity. The accepted
+   Core pin remains unchanged; this documentation supplies no runtime pin,
+   provenance, harness, signing or release acceptance.
+
+A47 vectors cover the selected product route and the retained surface inventory:
+
+| Product environment, surface or operation | Required result |
+| --- | --- |
+| API 24 and API 28, each already supported compatible product ABI | Select `legacy-product` before execution; retain manual validate/format, Run/preview, terminal and product Tools behavior |
+| API 29+, actual 32-bit ARMv7 product process on a compatible ARM64 device | Select `legacy-product`; device ARM64 support cannot select shared |
+| API 29+, actual ARM64 or x86_64 product process | Select `shared-product`; match installed ABI/payload and require same-ABI worker/runtime bytes |
+| Unknown process identity or mismatch with installed product ABI/payload | Explicit failure before execution; no legacy choice from missing identity |
+| Shared-supported product with missing, corrupt, incompatible or unaccepted payload | Package/integration failure; no app-local retry or shared-support claim |
+| Shared startup error, invalid input, timeout, cancellation or runtime failure | Preserve the shared outcome; one action execution and zero legacy retries |
+| Route comparison across Run/preview, terminal check/format, document manual validate/format and product Tools format | Same pre-execution applicability decision; incremental editing stays app-local and inherited Core replacements remain owner-gated |
+| Ordinary ARMv7, ARM64 and x86_64 APKs plus the real three-ABI AAB | Retain every output, minSdk and entry point; ARMv7 follows explicit legacy applicability and supported 64-bit outputs contain verified shared payload |
+| Selected-ABI normal split and device-targeted installed AAB APK set | Exact full worker/runtime/dependency sizes/hashes equal matching extension ABI and stage; include common assets, actual installed ABI/native directory and route |
+| Only a universal comparison APK, AAB filename or `base/lib` listing | Insufficient normal-product or installed-route evidence |
+| Workbench/product Tools text boundary, Run/check file-byte boundary and bounded product formatted output | Preserve each actual enforcing surface's 2 Mi UTF-16, 2 MiB bytes or 4 Mi UTF-16 boundary; never generalize units or caps |
+| Inherited Core editor Format and common JSON card | Retain existing behavior and entry points; no explicit Workbench input/output caps may be silently added, no common card may be removed, and replacement/parity claims require the separate explicit owner design and reviewed hosted implementation receipt |
+| Multibyte input accepted by a prior text surface but above 2 MiB UTF-8 | Preserve that surface's admission; current adapter refusal remains a parity gap, never a new accepted limit or size-based legacy route |
+| Corpus over only a declared common admission domain | Compare outcomes, then separately prove retained surface boundaries/refusals; common-domain success alone cannot establish product parity |
+| Duplicates, numbers, Unicode/surrogates, pointers, exact diagnostics/UTF-16 positions, depth/nodes and formatting | Compare against each surface's actual existing implementation; do not equate inherited Core services with Workbench semantics |
+| Complete formatted output, user-approved apply, cancellation and stale edits | No partial output or automatic source mutation; preserve the surface's apply contract, owned cancellation and stale-result rejection |
+| Source selector/comparator fixtures or successful compilation without target runtime records | Source evidence only; no inferred ARM64/ARMv7 execution or integrated-runtime success |
+| Extension availability and cross-app execution | Universal two-ABI/API 29+ package and existing Next-UID/actual-16-KiB gates remain; no legacy cross-app profile |
+
+Amendment 6 changes JSON Android product applicability and adds the retained
+surface/package acceptance gates only. It adds no public field, event, error,
+capability, schema or transport change and approves no Core upgrade, runtime
+acquisition, link inputs, HTTP proof, ZIP adapter, provenance or release rule.
