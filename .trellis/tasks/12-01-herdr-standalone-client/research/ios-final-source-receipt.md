@@ -96,21 +96,53 @@ This addendum supersedes the obsolete queued snapshot above. The immutable PR
 source mapping is PR head `21c78c29000edf019639d2b70ae4be9168cfb05b`, synthetic
 PR merge `120b6a037e189a18f99bb3bbf01d66ec17d0ed4f`, and actual main merge
 `ea1a2c2705e271e400f217f40418b8364d906721`; GitHub's commit API reports the
-same tree `f64925207ebe7c83a11960f7332464076f32c268`. The current documentation
-main is `b3c53351fd01cc3dd6996aa910e9bbbaa302098d`, a later docs-only descendant.
+same tree `f64925207ebe7c83a11960f7332464076f32c268`. At the December 4, 2026
+documentation snapshot, `main` was
+`b3c53351fd01cc3dd6996aa910e9bbbaa302098d`, a later docs-only descendant.
+That snapshot is not a claim about the current branch tip or the source
+validated by these merge-SHA runs.
 
-The exact hosted receipts are all terminal and green:
+Each workflow receipt below is terminal with conclusion `success`:
 
-| Workflow | Run / attempt | Result | Exact jobs
+| Workflow | Run / attempt | Result | Exact jobs |
 | --- | --- | --- | --- |
-| PR App installers | `47291489460` / 1 | success | iOS `144900884385` success
-| PR UI regressions | `47291489505` / 1 | success | focused UI jobs success
-| PR host checks | `47291489464` / 2 | success | host job `144937968489` success
-| Main App installers | `47309803202` / 1 | success | 18 required jobs success;
-publish `145012545805` skipped; iOS `144962131377` success at
-`2026-12-04T11:22:30Z`; run completed at `11:22:31Z`
-| Main UI | `47309803135` / 1 | success | all required jobs success
-| Main host | `47309803027` / 1 | success | all required jobs success
+| PR App installers | `47291489460` / 1 | success | iOS `144900884385` success |
+| PR UI regressions | `47291489505` / 1 | success | focused UI jobs success |
+| PR host checks | `47291489464` / 2 | success | host job `144937968489` success |
+| Main App installers | `47309803202` / 1 | success | 19 completed jobs: 18 success, conditional publish `145012545805` skipped; exact list below |
+| Main UI | `47309803135` / 1 | success | all required jobs success |
+| Main host | `47309803027` / 1 | success | all required jobs success |
+
+The main installer attempt API records event `push`, exact source
+`ea1a2c2705e271e400f217f40418b8364d906721`, status `completed`, conclusion
+`success`, and final update `2026-12-04T11:22:31Z`. The attempt-scoped jobs
+endpoint `GET /repos/azurekiln2333/qflistudio-next/actions/runs/47309803202/attempts/1/jobs?per_page=100`
+returns `total_count: 19`. Every job has status `completed`; 18 conclude
+`success` and the conditional publication concludes `skipped`. The workflow's
+`publish-release.if` at that exact source accepts only the named release/preview
+tags, so publication is skipped for this main-branch push.
+
+| Exact job name | Job ID | Conclusion | Completed at (UTC, December 4, 2026) |
+| --- | --- | --- | --- |
+| Require GitHub-hosted execution | `144961943629` | success | `09:47:34Z` |
+| Verify Node companion on ubuntu-24.04 | `144962009404` | success | `09:49:31Z` |
+| Verify app with OHOS Flutter | `144962009407` | success | `09:50:02Z` |
+| Verify core with OHOS Flutter | `144962009412` | success | `09:55:50Z` |
+| Verify Node companion on windows-2022 | `144962009428` | success | `09:49:48Z` |
+| Verify pinned Java foreground receiver | `144962009430` | success | `09:47:53Z` |
+| Resolve the Flutter stable version | `144962009524` | success | `09:47:47Z` |
+| Studio Git iOS integration test | `144962131377` | success | `11:22:30Z` |
+| Verify and package Windows assistant | `144962131428` | success | `09:52:55Z` |
+| macOS x86_64 DMG | `144962131482` | success | `10:38:12Z` |
+| macOS arm64 DMG | `144962131497` | success | `10:33:09Z` |
+| iOS unsigned IPA | `144962131506` | success | `10:44:24Z` |
+| Windows arm64 installer | `144962131508` | success | `09:56:01Z` |
+| Android release APKs | `144962131540` | success | `09:54:15Z` |
+| Linux x64 packages | `144962131549` | success | `09:50:52Z` |
+| Windows x64 installer | `144962131586` | success | `09:53:02Z` |
+| Linux arm64 packages | `144962131636` | success | `09:50:14Z` |
+| OHOS unsigned HAP and APP | `144962131732` | success | `09:55:46Z` |
+| Publish verified release or preview | `145012545805` | skipped | `11:22:30Z` |
 
 The main iOS job checked out the actual merge source, used Core
 `06d9800e6f42a56c0103599e39118ef10ca881d5` and plugin
