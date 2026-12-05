@@ -100,6 +100,7 @@ env:
   # throttle clears, so every Gradle-backed step runs through the shared
   # retrier. Set GRADLE_RETRY_ATTEMPTS to 1 to disable the retry here.
   GRADLE_RETRY_ATTEMPTS: "3"
+  GRADLE_RETRY_DELAY: "45"
 
 jobs:
   cloud-guard:
@@ -247,7 +248,8 @@ jobs:
         run: |
           set -euo pipefail
           export RUNNER_TEMP
-          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/gradle_retry.sh" "${GRADLE_RETRY_ATTEMPTS:-3}" -- \
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "complete package test suite" \
             bash -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"'
 
       - name: Report failed tests
@@ -482,7 +484,8 @@ jobs:
         run: |
           set -euo pipefail
           export RUNNER_TEMP
-          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/gradle_retry.sh" "${GRADLE_RETRY_ATTEMPTS:-3}" -- \
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "assistant test suite" \
             bash -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"'
 
       - name: Build Windows assistant release
@@ -1982,7 +1985,8 @@ jobs:
           # The retrier classifies each attempt from its own log, so the draft
           # POM and plugin-portal failures that arrive after a 429 are retried
           # in the same way as the status code itself.
-          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/gradle_retry.sh" "${GRADLE_RETRY_ATTEMPTS:-3}" -- \
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "split release APKs" \
             flutter build apk --release --android-skip-build-dependency-validation --split-per-abi \
             --target-platform android-arm,android-arm64,android-x64 \
             --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
