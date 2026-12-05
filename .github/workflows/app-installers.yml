@@ -250,7 +250,7 @@ jobs:
           export RUNNER_TEMP
           bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
             "complete package test suite" \
-            bash -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"'
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"'
 
       - name: Report failed tests
         if: ${{ failure() && steps.dependencies.outcome == 'success' }}
@@ -486,7 +486,7 @@ jobs:
           export RUNNER_TEMP
           bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
             "assistant test suite" \
-            bash -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"'
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"'
 
       - name: Build Windows assistant release
         working-directory: qflistudio/companion/windows_assistant
