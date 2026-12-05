@@ -164,7 +164,10 @@ jobs:
           GRADLE_RETRY_DELAY: ${{ env.GRADLE_DOWNLOAD_RETRY_DELAY }}
         run: |
           set -euo pipefail
-          bash ../../tool/ci/run_gradle_with_retry.sh \
+          # Absolute path: the checkout lives under qflistudio, and the helper is
+          # at repo root tool/ci, so a relative path from qflistudio/android is
+          # easy to get wrong.
+          bash "${{ github.workspace }}/qflistudio/tool/ci/run_gradle_with_retry.sh" \
             "toolchain unit tests" \
             ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
             --tests 'com.azurekiln.qflistudio.toolchain.*'
@@ -217,7 +220,7 @@ jobs:
           GRADLE_RETRY_DELAY: ${{ env.GRADLE_DOWNLOAD_RETRY_DELAY }}
         run: |
           set -euo pipefail
-          bash ../../tool/ci/run_gradle_with_retry.sh \
+          bash "${{ github.workspace }}/qflistudio/tool/ci/run_gradle_with_retry.sh" \
             "assemble debug APK" \
             ./gradlew :app:assembleDebug --no-daemon --stacktrace \
             -Ptarget-platform=android-arm,android-arm64,android-x64
