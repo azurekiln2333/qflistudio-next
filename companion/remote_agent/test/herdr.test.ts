@@ -1,11 +1,12 @@
-// Herdr bridge tests. The runner is always injected, so these never spawn a
-// real Herdr process and never touch real workspaces.
+// Herdr bridge tests. Runners or the native spawn boundary are injected, so
+// these never spawn a real Herdr process or touch real workspaces.
 //
 // The list fixtures are copied verbatim from a live `herdr 0.9.3` session (see
 // .trellis/tasks/10-12-herdr-mobile/research/herdr-cli-0.9.3.md) so a change in
 // field names breaks these tests.
 
 import assert from 'node:assert/strict';
+import type { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,6 +19,7 @@ import {
   HERDR_AGENT_KINDS,
   HERDR_KEYS,
   describeHerdrFailure,
+  nativeHerdrRunner,
   parseAgentStatus,
   parseHerdrStatus,
   requireAgentTarget,
@@ -27,11 +29,16 @@ import {
   requirePaneId,
   requireReadSource,
   requireTabId,
+  resolveHerdrBinary,
+  resolveHerdrLaunch,
+  type HerdrBinaryResolveOptions,
   type HerdrBridgeOptions,
+  type HerdrLaunch,
   type HerdrResult,
   type HerdrRunOptions,
   type HerdrRunner,
 } from '../src/agent/herdr.ts';
+import { createEnvironmentView } from '../src/agent/herdr-environment.ts';
 import { HerdrSocketError } from '../src/agent/herdr-socket.ts';
 import { AgentCore } from '../src/agent/core.ts';
 import type { AgentMessage, ClientMessage } from '../src/shared/protocol.ts';
@@ -131,6 +138,11 @@ function err(code: string, message: string): HerdrResult {
   return { code: 1, stdout: JSON.stringify({ id: 'cli:test', error: { code, message } }), stderr: '', timedOut: false };
 }
 
+function testEnvironmentView(environment: Record<string, string> = {}) {
+  const snapshot = { ...environment };
+  return createEnvironmentView((name) => snapshot[name], { inherited: snapshot });
+}
+
 /** A bridge whose runner replays the given handler; every call is recorded. */
 function bridgeWith(handler: (argv: string[]) => HerdrResult, options: BridgeTestOptions = {}) {
   const calls: Call[] = [];
@@ -143,6 +155,7 @@ function bridgeWith(handler: (argv: string[]) => HerdrResult, options: BridgeTes
     ...options,
     binary: process.execPath,
     runner,
+    environmentView: options.environmentView ?? (async () => testEnvironmentView()),
     logger: silentLogger(),
     socketCall: async (socketPath, method, params, timeoutMs, platform) => {
       socketCalls.push({ path: socketPath, method, params, timeoutMs });
@@ -167,6 +180,316 @@ function readyBridge(handler: (argv: string[]) => HerdrResult, options: BridgeTe
   }, options);
 }
 
+function runtimeLaunchFixture(platform: 'win32' | 'linux') {
+  const targetPath = platform === 'win32' ? path.win32 : path.posix;
+  const root = platform === 'win32' ? 'C:\\herdr-launch-test' : '/herdr-launch-test';
+  const directoryA = targetPath.join(root, 'a');
+  const directoryB = targetPath.join(root, 'b');
+  const name = platform === 'win32' ? 'herdr.exe' : 'herdr';
+  const binaryA = targetPath.join(directoryA, name);
+  const binaryB = targetPath.join(directoryB, name);
+  const explicit = targetPath.join(root, 'manual', name);
+  const files = new Set([binaryA, binaryB, explicit]);
+  const environment: Record<string, string> = { PATH: directoryA, PATHEXT: '.EXE', HERDR_TEST_MARKER: 'A' };
+  const launches: HerdrLaunch[] = [];
+  const calls: Array<HerdrLaunch & HerdrRunOptions> = [];
+  const runnerFactory = (launch: HerdrLaunch): HerdrRunner => {
+    launches.push(launch);
+    return async (options) => {
+      calls.push({ ...options, argv: [...options.argv], binary: launch.binary, environment: { ...launch.environment } });
+      if (options.argv[0] === '--version') return raw('herdr 0.9.3\n');
+      if (options.argv[0] === 'status') return raw(STATUS_TEXT);
+      return ok(WORKSPACE_LIST);
+    };
+  };
+  const resolveOptions: HerdrBinaryResolveOptions = {
+    platform,
+    isExecutable: async (file) => files.has(file),
+    commonDirectories: [],
+    listVersionedInstalls: async () => [],
+    home: () => root,
+  };
+  const environmentView = async () => testEnvironmentView(environment);
+  const options: HerdrBridgeOptions = { resolveOptions, environmentView, runnerFactory, logger: silentLogger() };
+  return { options, resolveOptions, environmentView, runnerFactory, environment, files, launches, calls, directoryA, directoryB, binaryA, binaryB, explicit };
+}
+
+// ---------------------------------------------------------------------------
+// Fresh launch snapshots
+// ---------------------------------------------------------------------------
+
+describe('herdr fresh launch resolution', () => {
+  for (const platform of ['win32', 'linux'] as const) {
+    it(`uses PATH B while binary A still exists and refreshes the environment even when B stays selected (${platform})`, async () => {
+      const fixture = runtimeLaunchFixture(platform);
+      const bridge = new HerdrBridge(fixture.options);
+      const firstEnvironment = { ...fixture.environment };
+      assert.equal((await bridge.availability()).available, true);
+      fixture.environment.PATH = fixture.directoryB;
+      fixture.environment.HERDR_TEST_MARKER = 'B';
+      const secondEnvironment = { ...fixture.environment };
+      assert.equal((await bridge.workspaces()).length, WORKSPACE_LIST.workspaces.length);
+      fixture.environment.HERDR_TEST_MARKER = 'B-refreshed';
+      const thirdEnvironment = { ...fixture.environment };
+      await bridge.workspaces();
+      assert.equal(fixture.files.has(fixture.binaryA), true, 'A must remain installed throughout the PATH change');
+      assert.deepEqual(fixture.launches, [
+        { binary: fixture.binaryA, environment: firstEnvironment },
+        { binary: fixture.binaryB, environment: secondEnvironment },
+        { binary: fixture.binaryB, environment: thirdEnvironment },
+      ]);
+      assert.deepEqual(fixture.calls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+        { binary: fixture.binaryA, environment: firstEnvironment, argv: ['--version'] },
+        { binary: fixture.binaryA, environment: firstEnvironment, argv: ['status'] },
+        { binary: fixture.binaryB, environment: secondEnvironment, argv: ['workspace', 'list'] },
+        { binary: fixture.binaryB, environment: thirdEnvironment, argv: ['workspace', 'list'] },
+      ]);
+    });
+
+    it(`recovers discovery from missing to installed without recreating the bridge (${platform})`, async () => {
+      const fixture = runtimeLaunchFixture(platform);
+      fixture.files.clear();
+      const bridge = new HerdrBridge(fixture.options);
+      const missing = await bridge.availability();
+      assert.equal(missing.available, false);
+      assert.equal(missing.installed, false);
+      assert.equal(missing.canControl, false);
+      assert.deepEqual(fixture.launches, [], 'missing discovery must not construct a runner');
+      fixture.files.add(fixture.binaryB);
+      fixture.environment.PATH = fixture.directoryB;
+      fixture.environment.HERDR_TEST_MARKER = 'installed';
+      assert.equal((await bridge.workspaces()).length, WORKSPACE_LIST.workspaces.length);
+      const installed = await bridge.availability(true);
+      assert.equal(installed.available, true);
+      assert.equal(installed.installed, true);
+      assert.equal(installed.canControl, true);
+      assert.equal(installed.reason, undefined);
+      assert.deepEqual(fixture.calls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['workspace', 'list'] },
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['--version'] },
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['status'] },
+      ]);
+    });
+
+    it(`keeps an explicit binary ahead of PATH and the environment override while refreshing its launch environment (${platform})`, async () => {
+      const fixture = runtimeLaunchFixture(platform);
+      fixture.environment.CLOUDTERMINAL_HERDR_PATH = fixture.binaryA;
+      const firstEnvironment = { ...fixture.environment };
+      const bridge = new HerdrBridge({ ...fixture.options, binary: fixture.explicit });
+      assert.equal((await bridge.availability()).available, true);
+      fixture.environment.PATH = fixture.directoryB;
+      fixture.environment.CLOUDTERMINAL_HERDR_PATH = fixture.binaryB;
+      fixture.environment.HERDR_TEST_MARKER = 'changed';
+      await bridge.workspaces();
+      fixture.files.delete(fixture.explicit);
+      await assert.rejects(() => bridge.workspaces(), (error: unknown) => {
+        assert.ok(error instanceof HerdrError);
+        assert.equal(error.code, 'herdr_unavailable');
+        return true;
+      });
+      assert.deepEqual(fixture.calls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+        { binary: fixture.explicit, environment: firstEnvironment, argv: ['--version'] },
+        { binary: fixture.explicit, environment: firstEnvironment, argv: ['status'] },
+        { binary: fixture.explicit, environment: { ...fixture.environment }, argv: ['workspace', 'list'] },
+      ]);
+    });
+  }
+
+  it('keeps a probe and a concurrent command bound to their own binary/environment snapshots', { timeout: 5_000 }, async () => {
+    const fixture = runtimeLaunchFixture('win32');
+    const probeEnvironment = { ...fixture.environment };
+    const commandEnvironment = { ...fixture.environment, PATH: fixture.directoryB, HERDR_TEST_MARKER: 'B' };
+    let viewCalls = 0;
+    let notifyVersionStarted = () => {};
+    let releaseVersion = () => {};
+    const versionStarted = new Promise<void>((resolve) => { notifyVersionStarted = resolve; });
+    const versionReleased = new Promise<void>((resolve) => { releaseVersion = resolve; });
+    const bridge = new HerdrBridge({
+      ...fixture.options,
+      environmentView: async () => testEnvironmentView(viewCalls++ === 0 ? probeEnvironment : commandEnvironment),
+      runnerFactory: (launch) => {
+        const runner = fixture.runnerFactory(launch);
+        return async (options) => {
+          if (options.argv[0] === '--version') {
+            notifyVersionStarted();
+            await versionReleased;
+          }
+          return runner(options);
+        };
+      },
+    });
+    const pendingProbe = bridge.availability();
+    await versionStarted;
+    try {
+      assert.equal((await bridge.workspaces()).length, WORKSPACE_LIST.workspaces.length);
+    } finally {
+      releaseVersion();
+    }
+    assert.equal((await pendingProbe).available, true);
+    assert.equal(viewCalls, 2, 'version and status must share one probe snapshot');
+    const probeCalls = fixture.calls.filter((call) => call.argv[0] !== 'workspace');
+    assert.deepEqual(probeCalls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+      { binary: fixture.binaryA, environment: probeEnvironment, argv: ['--version'] },
+      { binary: fixture.binaryA, environment: probeEnvironment, argv: ['status'] },
+    ]);
+    const commandCalls = fixture.calls.filter((call) => call.argv[0] === 'workspace');
+    assert.deepEqual(commandCalls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+      { binary: fixture.binaryB, environment: commandEnvironment, argv: ['workspace', 'list'] },
+    ]);
+  });
+
+  it('invalidates a ready cache before a failed forced probe interleaved with a command', { timeout: 5_000 }, async () => {
+    const fixture = runtimeLaunchFixture('win32');
+    let failing = false;
+    let blocked = false;
+    let statusCalls = 0;
+    let notifyStatusStarted = () => {};
+    let releaseStatus = () => {};
+    const statusStarted = new Promise<void>((resolve) => { notifyStatusStarted = resolve; });
+    const statusReleased = new Promise<void>((resolve) => { releaseStatus = resolve; });
+    const bridge = new HerdrBridge({
+      ...fixture.options,
+      runnerFactory: (launch) => {
+        const runner = fixture.runnerFactory(launch);
+        return async (options) => {
+          const result = await runner(options);
+          if (options.argv[0] !== 'status') return result;
+          statusCalls += 1;
+          if (!failing) return result;
+          if (!blocked) {
+            blocked = true;
+            notifyStatusStarted();
+            await statusReleased;
+          }
+          return { code: 1, stdout: '', stderr: 'Herdr server stopped', timedOut: false };
+        };
+      },
+    });
+    const ready = await bridge.availability();
+    assert.equal(ready.available, true);
+    assert.equal(ready.canControl, true);
+    assert.ok(ready.socket);
+    failing = true;
+    const forced = bridge.availability(true);
+    await statusStarted;
+    const duringRefresh = bridge.availability();
+    const socketDuringRefresh = bridge.socketPath();
+    try {
+      await bridge.workspaces();
+    } finally {
+      releaseStatus();
+    }
+    assert.equal((await forced).available, false);
+    assert.equal((await duringRefresh).canControl, false);
+    assert.equal(await socketDuringRefresh, undefined);
+    const next = await bridge.availability();
+    assert.equal(next.available, false);
+    assert.equal(next.canControl, false);
+    assert.equal(next.socket, undefined);
+    assert.equal(await bridge.socketPath(), undefined);
+    assert.equal(statusCalls, 3, 'a generation-suppressed refresh must not reveal the old ready cache');
+  });
+
+  it('preserves an explicitly injected runner ahead of runnerFactory', async () => {
+    const fixture = runtimeLaunchFixture('linux');
+    const calls: HerdrRunOptions[] = [];
+    const bridge = new HerdrBridge({
+      ...fixture.options,
+      runner: async (options) => { calls.push(options); return ok(WORKSPACE_LIST); },
+    });
+    assert.equal((await bridge.workspaces()).length, WORKSPACE_LIST.workspaces.length);
+    assert.deepEqual(calls.map((call) => call.argv), [['workspace', 'list']]);
+    assert.deepEqual(fixture.launches, [], 'the legacy runner seam must take precedence');
+  });
+
+  it('passes the fresh binary and matching environment through the native runner to a shell-free spawn', async () => {
+    const fixture = runtimeLaunchFixture('win32');
+    const spawnCalls: unknown[][] = [];
+    const spawnProcess: typeof spawn = (...args: unknown[]): never => {
+      spawnCalls.push(args);
+      throw Object.assign(new Error('simulated native spawn denial'), { code: 'EACCES' });
+    };
+    const firstEnvironment = { ...fixture.environment };
+    const bridge = new HerdrBridge({
+      ...fixture.options,
+      runnerFactory: (launch) => nativeHerdrRunner(launch.binary, launch.environment, spawnProcess),
+    });
+    assert.equal((await bridge.availability()).available, false);
+    fixture.environment.PATH = fixture.directoryB;
+    fixture.environment.HERDR_TEST_MARKER = 'native-B';
+    await assert.rejects(() => bridge.workspaces(), HerdrError);
+    assert.deepEqual(spawnCalls, [
+      [fixture.binaryA, ['--version'], { shell: false, windowsHide: true, cwd: undefined, env: firstEnvironment, stdio: ['ignore', 'pipe', 'pipe'] }],
+      [fixture.binaryB, ['workspace', 'list'], { shell: false, windowsHide: true, cwd: undefined, env: { ...fixture.environment }, stdio: ['ignore', 'pipe', 'pipe'] }],
+    ]);
+  });
+
+  it('retains shell-shim paths for diagnosis but rejects their launch before constructing a runner', async () => {
+    const rejectsShim = (error: unknown) => {
+      assert.ok(error instanceof HerdrError);
+      assert.equal(error.code, 'herdr_failed');
+      assert.equal(error.herdrCode, 'unsupported_shell_shim');
+      return true;
+    };
+    for (const [suffix, explicit] of [['cmd', false], ['bat', true]] as const) {
+      const fixture = runtimeLaunchFixture('win32');
+      fixture.files.clear();
+      const shim = path.win32.join(fixture.directoryA, `herdr.${suffix}`);
+      fixture.files.add(shim);
+      fixture.environment.PATHEXT = `.${suffix.toUpperCase()}`;
+      const binary = explicit ? shim : undefined;
+      const options = { ...fixture.resolveOptions, view: fixture.environmentView };
+      assert.equal(await resolveHerdrBinary(binary, options), shim);
+      await assert.rejects(() => resolveHerdrLaunch(binary, options), rejectsShim);
+      const bridge = new HerdrBridge({ ...fixture.options, binary });
+      const availability = await bridge.availability();
+      assert.equal(availability.available, false);
+      assert.equal(availability.canControl, false);
+      assert.match(availability.reason ?? '', /\.cmd|\.bat/);
+      await assert.rejects(() => bridge.workspaces(), rejectsShim);
+      assert.deepEqual(fixture.launches, [], 'unsupported shims must never reach runnerFactory');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Explicit binary resolution
+// ---------------------------------------------------------------------------
+
+describe('herdr explicit binary resolution', () => {
+  it('preserves an existing explicit binary instead of discovering another installation', async () => {
+    assert.equal(await resolveHerdrBinary(process.execPath, { view: async () => testEnvironmentView() }), path.resolve(process.execPath));
+  });
+
+  it('normalizes an explicit path without replacing it with automatic discovery', async () => {
+    const explicit = `${path.dirname(process.execPath)}${path.sep}.${path.sep}${path.basename(process.execPath)}`;
+    assert.equal(await resolveHerdrBinary(explicit, { view: async () => testEnvironmentView() }), path.resolve(process.execPath));
+  });
+
+  it('does not fall back to automatic discovery when the explicit binary is missing', async () => {
+    // An executable is a file, so a child path cannot name another executable.
+    const missing = path.join(process.execPath, 'missing-herdr');
+    assert.equal(await resolveHerdrBinary(missing, { view: async () => testEnvironmentView() }), undefined);
+    const calls: Call[] = [];
+    const bridge = new HerdrBridge({
+      binary: missing,
+      environmentView: async () => testEnvironmentView(),
+      runner: async (options) => { calls.push(options as Call); return ok(WORKSPACE_LIST); },
+      logger: silentLogger(),
+    });
+    const availability = await bridge.availability();
+    assert.equal(availability.available, false);
+    assert.equal(availability.canControl, false);
+    assert.ok(availability.reason, 'an invalid explicit path must have a diagnostic');
+    await assert.rejects(() => bridge.workspaces(), (error: unknown) => {
+      assert.ok(error instanceof HerdrError);
+      assert.equal(error.code, 'herdr_unavailable');
+      return true;
+    });
+    assert.deepEqual(calls, [], 'an invalid override must not launch an automatically discovered binary');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Availability
 // ---------------------------------------------------------------------------
@@ -177,6 +500,7 @@ describe('herdr availability', () => {
     const bridge = new HerdrBridge({
       // A path that certainly does not exist means resolution fails.
       binary: path.join(process.cwd(), 'definitely-not-herdr.exe'),
+      environmentView: async () => testEnvironmentView(),
       runner: async (o) => { calls.push(o as Call); return raw(''); },
       logger: silentLogger(),
     });
@@ -199,6 +523,159 @@ describe('herdr availability', () => {
     assert.equal(socketPath, undefined);
     assert.match(availability.reason ?? '', /没有安装 Herdr/);
   });
+
+  for (const spawnError of ['EACCES', 'ENOEXEC']) {
+    it(`reports ${spawnError} as an unusable installation rather than available`, async () => {
+      const { bridge, calls } = bridgeWith(() => ({
+        code: -1, stdout: '', stderr: `spawn herdr ${spawnError}`, timedOut: false, spawnError,
+      }));
+      const availability = await bridge.availability();
+      assert.equal(availability.available, false);
+      assert.equal(availability.installed, true);
+      assert.equal(availability.serverRunning, false);
+      assert.equal(availability.canControl, false);
+      assert.equal(await bridge.socketPath(), undefined);
+      assert.ok(availability.reason?.includes(spawnError));
+      assert.deepEqual(calls.map((call) => call.argv), [['--version']], 'a failed version spawn must not probe status');
+    });
+  }
+
+  for (const stage of ['--version', 'status']) {
+    it(`does not accept plausible ${stage} output from a non-zero exit`, async () => {
+      const diagnostic = `${stage} failed`;
+      const { bridge, calls } = bridgeWith((argv) => {
+        const stdout = argv[0] === '--version' ? 'herdr 0.9.3\n' : STATUS_TEXT;
+        return argv[0] === stage
+          ? { code: 1, stdout, stderr: diagnostic, timedOut: false }
+          : raw(stdout);
+      });
+      const availability = await bridge.availability();
+      assert.equal(availability.available, false);
+      assert.equal(availability.installed, true);
+      assert.equal(availability.serverRunning, false);
+      assert.equal(availability.canControl, false);
+      assert.equal(await bridge.socketPath(), undefined);
+      assert.ok(availability.reason?.includes(diagnostic));
+      assert.deepEqual(calls.map((call) => call.argv), stage === '--version'
+        ? [['--version']]
+        : [['--version'], ['status']]);
+    });
+  }
+
+  it('reports a rejected runner as unavailable without leaking a ready socket', async () => {
+    const failure = new Error('probe transport failed');
+    const { bridge, calls } = bridgeWith(() => { throw failure; });
+    const availability = await bridge.availability();
+    assert.equal(availability.available, false);
+    assert.equal(availability.installed, true);
+    assert.equal(availability.serverRunning, false);
+    assert.equal(availability.canControl, false);
+    assert.equal(availability.reason, failure.message);
+    assert.equal(await bridge.socketPath(), undefined);
+    assert.deepEqual(calls.map((call) => call.argv), [['--version']]);
+  });
+
+  for (const refresh of ['forced', 'expired']) {
+    it(`recovers a missing-executable probe after ${refresh} availability refresh`, async () => {
+      let installed = false;
+      const { bridge, calls } = bridgeWith((argv) => {
+        if (!installed) {
+          return { code: -1, stdout: '', stderr: 'spawn herdr ENOENT', timedOut: false, spawnError: 'ENOENT' };
+        }
+        return argv[0] === '--version' ? raw('herdr 0.9.3\n') : raw(STATUS_TEXT);
+      }, { availabilityTtlMs: refresh === 'expired' ? 0 : 60_000 });
+      const missing = await bridge.availability();
+      assert.equal(missing.available, false);
+      assert.equal(missing.installed, false);
+      assert.equal(missing.canControl, false);
+      installed = true;
+      const recovered = await bridge.availability(refresh === 'forced');
+      assert.equal(recovered.available, true);
+      assert.equal(recovered.installed, true);
+      assert.equal(recovered.serverRunning, true);
+      assert.equal(recovered.canControl, true);
+      assert.equal(recovered.socket, 'D:\\AppData\\Roaming\\herdr\\herdr.sock');
+      assert.equal(recovered.reason, undefined);
+      assert.deepEqual(calls.map((call) => call.argv), [['--version'], ['--version'], ['status']]);
+    });
+  }
+
+  for (const [refresh, ttl] of [['forced', 60_000], ['expired', 0]] as const) {
+    it(`recovers discovery from missing to actually installed without a preceding command (${refresh} availability refresh)`, async () => {
+      const fixture = runtimeLaunchFixture('win32');
+      fixture.files.clear();
+      const bridge = new HerdrBridge({ ...fixture.options, availabilityTtlMs: ttl });
+      const missing = await bridge.availability();
+      assert.equal(missing.available, false);
+      assert.equal(missing.installed, false);
+      assert.equal(missing.canControl, false);
+      assert.deepEqual(fixture.launches, [], 'missing discovery must not construct a runner');
+      fixture.files.add(fixture.binaryB);
+      fixture.environment.PATH = fixture.directoryB;
+      fixture.environment.HERDR_TEST_MARKER = 'installed';
+      const recovered = await bridge.availability(refresh === 'forced');
+      assert.equal(recovered.available, true);
+      assert.equal(recovered.installed, true);
+      assert.equal(recovered.canControl, true);
+      assert.equal(recovered.reason, undefined);
+      assert.deepEqual(fixture.launches, [{ binary: fixture.binaryB, environment: { ...fixture.environment } }]);
+      assert.deepEqual(fixture.calls.map(({ binary, environment, argv }) => ({ binary, environment, argv })), [
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['--version'] },
+        { binary: fixture.binaryB, environment: { ...fixture.environment }, argv: ['status'] },
+      ]);
+    });
+  }
+
+  for (const [refresh, ttl] of [['forced', 60_000], ['expired', 0]] as const) {
+    it(`recovers availability after the installed binary is removed, with no command in between (${refresh} availability refresh)`, async () => {
+      const fixture = runtimeLaunchFixture('linux');
+      const bridge = new HerdrBridge({ ...fixture.options, availabilityTtlMs: ttl });
+      const ready = await bridge.availability();
+      assert.equal(ready.available, true);
+      assert.equal(ready.installed, true);
+      assert.equal(ready.canControl, true);
+      assert.ok(ready.socket);
+      fixture.files.delete(fixture.binaryA);
+      const removed = await bridge.availability(refresh === 'forced');
+      assert.equal(removed.available, false);
+      assert.equal(removed.serverRunning, false);
+      assert.equal(removed.canControl, false);
+      assert.equal(removed.socket, undefined);
+      assert.equal(await bridge.socketPath(), undefined);
+      assert.match(removed.reason ?? '', /没有安装 Herdr/);
+      assert.equal(fixture.files.has(fixture.binaryA), false, 'the removal must not be undone by the fixture');
+      assert.deepEqual(fixture.launches.map((launch) => launch.binary), [fixture.binaryA]);
+      assert.deepEqual(fixture.calls.map((call) => call.argv), [['--version'], ['status']]);
+    });
+  }
+
+  for (const stage of ['--version', 'status']) {
+    it(`clears a previously ready socket and control state when ${stage} fails on refresh`, async () => {
+      let failed = false;
+      const diagnostic = `${stage} is no longer usable`;
+      const { bridge, calls } = bridgeWith((argv) => {
+        if (failed && argv[0] === stage) {
+          return { code: 1, stdout: '', stderr: diagnostic, timedOut: false };
+        }
+        return argv[0] === '--version' ? raw('herdr 0.9.3\n') : raw(STATUS_TEXT);
+      });
+      const ready = await bridge.availability();
+      assert.equal(ready.available, true);
+      assert.ok(ready.socket);
+      failed = true;
+      const unavailable = await bridge.availability(true);
+      assert.equal(unavailable.available, false);
+      assert.equal(unavailable.installed, true);
+      assert.equal(unavailable.serverRunning, false);
+      assert.equal(unavailable.canControl, false);
+      assert.equal(unavailable.socket, undefined);
+      assert.equal(await bridge.socketPath(), undefined);
+      assert.ok(unavailable.reason?.includes(diagnostic));
+      assert.deepEqual(calls.map((call) => call.argv), stage === '--version'
+        ? [['--version'], ['status'], ['--version']]
+        : [['--version'], ['status'], ['--version'], ['status']]);
+    });
+  }
 
   for (const stage of ['--version', 'status']) {
     it(`reports ${stage} timeout without rejecting availability`, async () => {
@@ -882,6 +1359,31 @@ describe('AgentCore herdr routing', () => {
     assert.equal(info.herdr?.available, true);
     assert.equal(info.herdr?.version, '0.9.3');
   });
+
+  for (const spawnError of ['ENOENT', 'EACCES']) {
+    it(`does not advertise Herdr controls when discovery reports ${spawnError}`, async () => {
+      const { bridge, calls, socketCalls } = bridgeWith(() => ({
+        code: -1, stdout: '', stderr: `spawn herdr ${spawnError}`, timedOut: false, spawnError,
+      }));
+      const sent: Array<{ msg: AgentMessage; to?: string }> = [];
+      const core = new AgentCore({
+        queryFn: fakeQueryFn().fn,
+        roots: [process.cwd()],
+        defaultCwd: process.cwd(),
+        herdr: bridge,
+      });
+      core.setEmitter((msg, to) => sent.push({ msg, to }));
+      const info = await request(core, sent, { type: 'info' });
+      assert.ok(info.kind === 'info');
+      assert.equal(info.herdr?.available, false);
+      assert.equal(info.herdr?.installed, spawnError !== 'ENOENT');
+      assert.equal(info.herdr?.canControl, false);
+      assert.ok(!(info.capabilities ?? []).includes('herdr'));
+      assert.ok(!(info.capabilities ?? []).includes('herdr_paste'));
+      assert.deepEqual(calls.map((call) => call.argv), [['--version']]);
+      assert.deepEqual(socketCalls, []);
+    });
+  }
 
   it('routes every herdr read request to the matching message kind', async () => {
     const { core, sent } = coreWithHerdr((argv) => {
