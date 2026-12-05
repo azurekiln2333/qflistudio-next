@@ -35,7 +35,8 @@ Could not GET '.../kotlin-gradle-plugins-bom/2.2.20/kotlin-gradle-plugins-bom-2.
 Received status code 429 from server: Too Many Requests
 ```
 
-同一 job 在前一天的 PR head `47411789720` 上通过。
+同一 job 在前一天的 run `47411789720` 上通过。
+该 run 的 head SHA 是 `6dc208f4e6dbfb3e20590514e039aae6197ef7b5`。
 因此这不是代码回归，是外部限流加上流程没有重试。
 
 | 工作流 | 失败 run | 失败 job |
@@ -77,8 +78,12 @@ bash: ../../tool/ci/run_gradle_with_retry.sh: No such file or directory
 | base | `main` |
 | 当前 head SHA | `3af0688e5a3980e01ca4e6b26a3e7d15c5a94809` |
 | 状态 | OPEN |
-| 改动文件 | `.github/workflows/app-installers.yml` |
 | 已取消的旧 head | `e6ca507`，不计入完成 |
+| 相对 `#7` 的增量 | 仅 `.github/workflows/app-installers.yml`（29 增，24 删） |
+| 相对 `main` | 3 个文件（149 增，26 删）：`.github/workflows/android-toolchain-host-check.yml`、`.github/workflows/app-installers.yml`、`tool/ci/run_gradle_with_retry.sh` |
+
+`#8` 自 `e6ca507` 起已包含 `#7` 的内容，所以当前 head 相对 `#7` 只多 `app-installers.yml` 一处改动。
+相对 `main` 则是三个文件。
 
 当前 head `3af0688` 上的 run：
 
@@ -134,32 +139,44 @@ PR #8 只改 `app-installers.yml`，所以该 head 上不存在该路径，四�
 bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" <label> <command> ...
 ```
 
-绝对路径与步骤的 `working-directory` 无关，两种写法都不会再错。
+绝对路径与步骤的 `working-directory` 无关。
+精确约束：仓库根等于 `$GITHUB_WORKSPACE/qflistudio`，helper 位于该根下的 `tool/ci/`。
+绝对路径在该约束下始终命中。
+相对路径只有在 checkout `path` 与 `working-directory` 组合不变时才成立，任一项改动都会失效。
+因此只用绝对路径，不再使用相对跳转。
 
-## 两套重试实现尚未统一
+## 已定的合并方案
+
+用户已定方案，不再是待定项：
+
+- `#8` 当前 head `3af0688` 全部检查通过后，按 `#7` 到 `#8` 的顺序合并。
+- `#9` 已 closed，不合并。`gh pr view 9` 返回 `CLOSED`。
+- canonical 实现唯一：`tool/ci/run_gradle_with_retry.sh`。
+- 不保留 `tool/ci/gradle_retry.sh`，也不保留短名兼容入口。
+
+下表仅供追溯，描述关闭前的状态：
 
 | 文件 | 来源 | SHA256 |
 |---|---|---|
-| `tool/ci/run_gradle_with_retry.sh` | PR #7 | `13b6aa87cc4b1d0dcb143774075e387eb165244a79d8c0a8f86dc6ce3e57a109` |
-| `tool/ci/gradle_retry.sh` | PR #9 | `c7283978c6025c294c25e4bb7bc266550f8f91ac1eb6337d1da3e7e5ab4927f7` |
+| `tool/ci/run_gradle_with_retry.sh` | PR #7，canonical | `13b6aa87cc4b1d0dcb143774075e387eb165244a79d8c0a8f86dc6ce3e57a109` |
+| `tool/ci/gradle_retry.sh` | PR #9，已 closed，不合并 | `c7283978c6025c294c25e4bb7bc266550f8f91ac1eb6337d1da3e7e5ab4927f7` |
 
-PR #9（`feat/gradle-retry-helper`，head `f615dd8da98ae74870943c3408602c3c0e373110`）新增
+PR #9 的 head 是 `f615dd8da98ae74870943c3408602c3c0e373110`，新增
 `tool/ci/gradle_retry.sh` 和 `docs/development-gradle-retry.md`。
-该文档把 `tool/ci/run_gradle_with_retry.sh` 描述成两个工作流共用的文件，
-但这个合并尚未发生，两个文件内容不同。
+该文档把 `tool/ci/run_gradle_with_retry.sh` 描述成两个工作流共用的文件。
+`#9` 不合并，所以这段描述不会进入 `main`。
 
 PR #9 的匹配模式覆盖 `Could not find <group>:<artifact>` 和
 `There are N more failures with identical causes`。
 PR #7 的模式只覆盖状态码和传输错误。
 Gradle 在首次 429 之后打印前两种形态，因此 PR #7 的模式对 `47484700317` 那种形态不够。
-
-合并顺序需要主会话决定：
-先合 #9，则把两个调用点统一指向 `tool/ci/gradle_retry.sh`，并删除 `run_gradle_with_retry.sh`。
-先合 #7，则 #9 负责删除兼容入口。
+这是 `#9` 关闭后遗留的已知缺口，由后续任务处理，不在本次文档记录范围内修复。
 
 ## 5. 已记录的违规：本地运行中文 lint
 
-2026-12-05，负责本文件的 pane 在本机运行了两次 lint 命令：
+2026-12-05，负责本文件的 pane 在本机对同一文件运行了三次 lint 命令。
+次数由 session 文件 `$PI_SESSION_FILE` 检索「python .*ste-lint」确认。
+三次调用所在的 session 记录行号分别为 207、211、217，对应命令逐次为：
 
 ```
 python E:/MyNewProjects/QFLIProjects/qflistudio-next/scripts/ste-lint-zh.py \
