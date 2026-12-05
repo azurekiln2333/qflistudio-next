@@ -3,6 +3,13 @@
 本文件只记录 PR #7、PR #8 的状态和证据。
 本文件不代表 `11-18-app-installer-ci` 完成，只记录该任务下的一项 CI 缺陷修复。
 
+## 证据来源规则
+
+本文件只写 `gh` 读到的证据，包括 run ID、job ID、结论、日志原文和提交 SHA。
+本文件不写本地运行结果。
+仓库根 `AGENTS.md` 的 cloud-only 规则禁止在本机运行构建、测试、lint 和分析器。
+本地 lint 结果不能作为验收证据。下面第 5 节记录本次已发生的一次违规。
+
 ## 用户强制策略（2026-12-05）
 
 以下策略由用户在当前会话下达，适用于全部 agent 和全部 pane。
@@ -15,6 +22,7 @@
 - 不创建新的 Trellis 任务。
 - 不把两个 PR 的修复称为整个旧任务完成。
 - 负责 #7 / #8 的 pane 不合并 PR。合并由主会话运行。
+- 不新建除 PR #11 以外的文档 PR。不提前合并。
 
 ## 缺陷
 
@@ -67,11 +75,20 @@ bash: ../../tool/ci/run_gradle_with_retry.sh: No such file or directory
 | URL | https://github.com/azurekiln2333/qflistudio-next/pull/8 |
 | 分支 | `fix/app-installers-gradle-retry` |
 | base | `main` |
-| head SHA | `5f09c41d4dfca2a66b46fd8e08b48d945b3c7ed2` |
-| 状态 | OPEN，MERGEABLE，head 上 App installers 有失败 job |
+| 当前 head SHA | `3af0688e5a3980e01ca4e6b26a3e7d15c5a94809` |
+| 状态 | OPEN |
 | 改动文件 | `.github/workflows/app-installers.yml` |
+| 已取消的旧 head | `e6ca507`，不计入完成 |
 
-head `5f09c41` 上的 run：
+当前 head `3af0688` 上的 run：
+
+| run ID | 工作流 | 结论 |
+|---|---|---|
+| `47560783769` | Android toolchain host tests | success |
+| `47560783457` | Agent conversation UI | success |
+| `47560783455` | App installers | 记录时仍为 queued，结论未定 |
+
+上一 head `5f09c41` 上的 run：
 
 | run ID | 工作流 | 结论 |
 |---|---|---|
@@ -87,7 +104,7 @@ head `5f09c41` 上的 run：
 | `145798656449` | Verify core with OHOS Flutter | fail，exit 127 |
 | `145798715374` | Android release APKs | fail，exit 127 |
 
-日志原文，Linux 与 Windows runner 各一条：
+日志原文：
 
 ```
 Linux:   bash: /home/runner/work/qflistudio-next/qflistudio-next/qflistudio/tool/ci/run_gradle_with_retry.sh: No such file or directory
@@ -96,20 +113,20 @@ Windows: bash: D:\a\qflistudio-next\qflistudio-next/qflistudio/tool/ci/run_gradl
 
 ## 共同根因：helper 文件只存在于 #7
 
-App installers 的四个失败 job 调用
+`5f09c41` 上四个失败 job 调用
 `$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh`。
-该文件由 PR #7 新增，PR #8 没有新增这个文件。
-PR #8 只改 `app-installers.yml`，所以它的 head 上不存在该路径，四个 job 在启动脚本时 exit 127。
+该文件由 PR #7 新增，PR #8 不新增这个文件。
+PR #8 只改 `app-installers.yml`，所以该 head 上不存在该路径，四个 job 启动脚本时 exit 127。
 
-`--log-failed` 没有命中 `error|429`，因为这些 job 连 Gradle 都没运行。
-需要用 `exit code` 或 `No such file` 检索。
+`--log-failed` 用 `error|429` 检索不到这些失败，因为这些 job 连 Gradle 都没运行。
+要用 `exit code` 或 `No such file` 检索。
 
 ## 路径约定
 
 仓库根在 `$GITHUB_WORKSPACE/qflistudio`，因为 checkout 使用 `path: qflistudio`。
 `defaults.run.working-directory` 是 `qflistudio`。
 步骤若再设 `working-directory: qflistudio/android`，相对路径 `../tool/ci/` 到达仓库根，
-`../../tool/ci/` 则越过仓库根，落到 `$GITHUB_WORKSPACE`，因此 PR #7 的旧 head 失败。
+`../../tool/ci/` 越过仓库根，落到 `$GITHUB_WORKSPACE`，因此 PR #7 的旧 head 失败。
 
 结论：helper 一律用绝对路径调用。
 
@@ -139,6 +156,23 @@ Gradle 在首次 429 之后打印前两种形态，因此 PR #7 的模式对 `47
 合并顺序需要主会话决定：
 先合 #9，则把两个调用点统一指向 `tool/ci/gradle_retry.sh`，并删除 `run_gradle_with_retry.sh`。
 先合 #7，则 #9 负责删除兼容入口。
+
+## 5. 已记录的违规：本地运行中文 lint
+
+2026-12-05，负责本文件的 pane 在本机运行了两次 lint 命令：
+
+```
+python E:/MyNewProjects/QFLIProjects/qflistudio-next/scripts/ste-lint-zh.py \
+  ".trellis/tasks/11-18-app-installer-ci/research/gradle-retry-coordination.md"
+```
+
+这违反仓库根 `AGENTS.md` 的 cloud-only 规则和用户本次指令。
+该结果是本地结果，没有对应 GitHub run ID，不构成云端验证证据。
+早期报告曾据此写下「0 hard violations」，该说法已撤回，不作为本记录的验收依据。
+
+处理方式：本文件不再声明 lint 通过。
+`ste-lint-zh.py` 的检查若需要保留，只能在 GitHub Actions 运行并给出 run ID。
+本次文档 PR #11 未配置 lint 工作流，因此该文件的 lint 状态为未验证。
 
 ## 待补
 
