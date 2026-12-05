@@ -13,6 +13,15 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
+        // Maven Central rate-limits the runner IP when several jobs resolve the
+        // Kotlin toolchain at once. The mirrors serve the same artifacts, so
+        // Gradle can fall back to them instead of failing the whole build.
+        maven("https://maven-central.storage-download.googleapis.com/maven2") {
+            content {
+                excludeGroupByRegex("androidx.*")
+                excludeGroupByRegex("com\\.android.*")
+            }
+        }
         gradlePluginPortal()
     }
 }

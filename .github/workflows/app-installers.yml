@@ -1963,7 +1963,11 @@ jobs:
       - name: Build the split release APKs
         run: |
           set -euo pipefail
+          # Gradle reports a rate-limited Maven repository as a missing artifact
+          # rather than as the 429 it received. When the only unsatisfied
+          # coordinates belong to a known remote group, treat it as transient.
           retryable='Received status code (429|502|503|504)|Read timed out|Connection (reset|timed out)|Temporary failure in name resolution|UnknownHostException|ConnectException'
+          rate_limited='Could not (find|resolve) (org\.jetbrains\.kotlin|org\.gradle\.kotlin|io\.flutter|com\.android\.tools\.build|com\.google\.gms)\.'
           for attempt in 1 2 3; do
             log="$RUNNER_TEMP/flutter-build-apk-$attempt.log"
             rm -f "$log"
@@ -1977,11 +1981,17 @@ jobs:
             if [ "$status" -eq 0 ]; then
               break
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eq "$retryable" "$log"; then
+            if [ "$attempt" -eq 3 ] || { ! grep -Eq "$retryable" "$log" && ! grep -Eq "$rate_limited" "$log"; }; then
               echo "::error::Android build failed without a retryable Gradle download error"
+              grep -E "Could not (find|resolve)" "$log" | head -n 20 || true
               exit "$status"
             fi
-            delay=$((attempt * 30))
+            # A rate-limited Maven repository leaves the failed module entries
+            # cached. Drop the affected groups, otherwise every retry re-reads
+            # the poisoned entry and fails identically.
+            rm -rf "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin"
+            rm -rf "$HOME/.gradle/caches/modules-2/files-2.1/org.gradle.kotlin"
+            delay=$((attempt * 60))
             echo "::warning::Retryable Gradle download failure on attempt $attempt; retrying in ${delay}s"
             sleep "$delay"
           done
