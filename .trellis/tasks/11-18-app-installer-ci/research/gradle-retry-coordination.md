@@ -191,11 +191,41 @@ python E:/MyNewProjects/QFLIProjects/qflistudio-next/scripts/ste-lint-zh.py \
 `ste-lint-zh.py` 的检查若需要保留，只能在 GitHub Actions 运行并给出 run ID。
 本次文档 PR #11 未配置 lint 工作流，因此该文件的 lint 状态为未验证。
 
-## 待补
+## 合并结果
 
-主会话通知 #7 到 #8 合并完成后，在本文件补：
+`#7` 到 `#8` 已按顺序合并。以下 SHA 和 run ID 全部用 `gh` 读取完整值。
 
-- 合并后的 `main` SHA。
-- `main` 上各工作流的 run ID 和结论。
+| PR | merge SHA | head SHA | mergedAt |
+|---|---|---|---|
+| `#7` | `f84cb7c34430c44cdc036d93949eea2f338d4854` | `c00c410b8e170f2540794214c4cd3d5503ba46d5` | 2026-12-06T08:29:14Z |
+| `#8` | `0623b38ca344cd07c1da693b9f8b92d3679b401d` | `3af0688e5a3980e01ca4e6b26a3e7d15c5a94809` | 2026-12-06T08:30:02Z |
 
-在此之前不写合并结果，不改共享 checkout，不推送 `main`。
+`main` head 为 `0623b38ca344cd07c1da693b9f8b92d3679b401d`，与 `#8` 的 merge SHA 相同。
+
+### `main` head `0623b38` 的 run
+
+| run ID | 工作流 | 结论 | job |
+|---|---|---|---|
+| `47628193610` | App installers | success | 18 个 job success，`Publish verified release or preview` 按设计 skipped |
+| `47628193556` | Agent conversation UI | success | Local conversation regressions、Pinned iOS simulator log-start regression |
+
+`main` head 上两条工作流全绿，没有失败工作流。
+
+### 中间提交 `f84cb7c` 的 run
+
+`#7` 合并后、`#8` 合并前存在一次 `main` 提交 `f84cb7c`。该提交上的三条 run：
+
+| run ID | 工作流 | 结论 |
+|---|---|---|
+| `47628129889` | Android toolchain host tests | success |
+| `47628129831` | App installers | cancelled |
+| `47628129839` | Agent conversation UI | cancelled |
+
+后两条由工作流 `concurrency` 的 `cancel-in-progress` 取消，不是失败。
+最终验证点是后续 `main` head `0623b38`，该提交上两条全绿。
+
+### 合并前门禁
+
+`#7`：head `c00c410`，`mergeStateStatus` 为 `CLEAN`，check 结果为 22 SUCCESS 加 1 SKIPPED，无 fail，无 pending。
+
+`#8`：base 变为新 `main` 后 `mergeStateStatus` 一度为 `UNKNOWN`，轮询后转 `MERGEABLE` 与 `CLEAN`，head 与 check 结果未变，才执行合并。
