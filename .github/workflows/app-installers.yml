@@ -95,6 +95,12 @@ env:
   OHOS_BUNDLE_NAME: com.azurekiln.qflistudio
   ANDROID_NDK_VERSION: "27.0.12077973"
   ANDROID_CMAKE_VERSION: "3.22.1"
+  # Gradle answers 429 on shared runner addresses, which aborts a build before
+  # any local task runs. A repeat of the same command succeeds once the
+  # throttle clears, so every Gradle-backed step runs through the shared
+  # retrier. Set GRADLE_RETRY_ATTEMPTS to 1 to disable the retry here.
+  GRADLE_RETRY_ATTEMPTS: "3"
+  GRADLE_RETRY_DELAY: "45"
 
 jobs:
   cloud-guard:
@@ -233,10 +239,18 @@ jobs:
         # Keep compatibility infos visible; warnings and errors remain fatal.
         run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
 
+      # A suite that pulls a Gradle dependency can abort on a 429 before the
+      # Dart tests start. The JSON transcript is captured from the redirected
+      # stream, so the report step reads the same file shape as before.
       - name: Run the complete package test suite
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         working-directory: ${{ matrix.directory }}
-        run: flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"
+        run: |
+          set -euo pipefail
+          export RUNNER_TEMP
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "complete package test suite" \
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"'
 
       - name: Report failed tests
         if: ${{ failure() && steps.dependencies.outcome == 'success' }}
@@ -467,7 +481,12 @@ jobs:
       - name: Run all assistant tests, including sidecar IPC
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         working-directory: qflistudio/companion/windows_assistant
-        run: flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"
+        run: |
+          set -euo pipefail
+          export RUNNER_TEMP
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "assistant test suite" \
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"'
 
       - name: Build Windows assistant release
         working-directory: qflistudio/companion/windows_assistant
@@ -1963,28 +1982,14 @@ jobs:
       - name: Build the split release APKs
         run: |
           set -euo pipefail
-          retryable='Received status code (429|502|503|504)|Read timed out|Connection (reset|timed out)|Temporary failure in name resolution|UnknownHostException|ConnectException'
-          for attempt in 1 2 3; do
-            log="$RUNNER_TEMP/flutter-build-apk-$attempt.log"
-            rm -f "$log"
-            set +e
-            bash tool/ci/run_logged.sh "flutter build apk attempt $attempt" \
-              flutter build apk --release --android-skip-build-dependency-validation --split-per-abi \
-              --target-platform android-arm,android-arm64,android-x64 \
-              --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID" 2>&1 | tee "$log"
-            status=${PIPESTATUS[0]}
-            set -e
-            if [ "$status" -eq 0 ]; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eq "$retryable" "$log"; then
-              echo "::error::Android build failed without a retryable Gradle download error"
-              exit "$status"
-            fi
-            delay=$((attempt * 30))
-            echo "::warning::Retryable Gradle download failure on attempt $attempt; retrying in ${delay}s"
-            sleep "$delay"
-          done
+          # The retrier classifies each attempt from its own log, so the draft
+          # POM and plugin-portal failures that arrive after a 429 are retried
+          # in the same way as the status code itself.
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "split release APKs" \
+            flutter build apk --release --android-skip-build-dependency-validation --split-per-abi \
+            --target-platform android-arm,android-arm64,android-x64 \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
           ls -l "$APK_DIR"
 
       - name: Inspect each APK's ABI, signature and package ID
