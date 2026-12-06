@@ -35,6 +35,11 @@ on:
       - ".github/actions/app-setup/**"
       - ".github/workflows/android-toolchain-host-check.yml"
   workflow_dispatch:
+    inputs:
+      gradle-retry-attempts:
+        description: "Total Gradle attempts; 1 disables the 429 retry"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -53,6 +58,10 @@ env:
   CORE_REF: "8e031313ffc8d531c5a6b4d131f721f35da04c86"
   ANDROID_NDK_VERSION: "27.0.12077973"
   ANDROID_CMAKE_VERSION: "3.22.1"
+  # Gradle dependency downloads fail transiently when Maven Central answers 429.
+  # Keep the retry budget and delay here; set retry-attempts to 1 to disable.
+  GRADLE_DOWNLOAD_RETRY_ATTEMPTS: "3"
+  GRADLE_DOWNLOAD_RETRY_DELAY: "45"
 
 jobs:
   cloud-guard:
@@ -148,9 +157,19 @@ jobs:
       - name: Compile and run toolchain package unit tests
         id: junit
         working-directory: qflistudio/android
+        env:
+          # workflow_dispatch may override the attempt budget; other events use
+          # the workflow-level constant.
+          GRADLE_RETRY_ATTEMPTS: ${{ inputs.gradle-retry-attempts || env.GRADLE_DOWNLOAD_RETRY_ATTEMPTS }}
+          GRADLE_RETRY_DELAY: ${{ env.GRADLE_DOWNLOAD_RETRY_DELAY }}
         run: |
           set -euo pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
+          # Absolute path: the checkout lives under qflistudio, and the helper is
+          # at repo root tool/ci, so a relative path from qflistudio/android is
+          # easy to get wrong.
+          bash "${{ github.workspace }}/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "toolchain unit tests" \
+            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
             --tests 'com.azurekiln.qflistudio.toolchain.*'
 
       - name: Require executed JUnit tests for the toolchain package
@@ -196,9 +215,14 @@ jobs:
 
       - name: Assemble debug APK with the Next-owned descriptor library
         working-directory: qflistudio/android
+        env:
+          GRADLE_RETRY_ATTEMPTS: ${{ inputs.gradle-retry-attempts || env.GRADLE_DOWNLOAD_RETRY_ATTEMPTS }}
+          GRADLE_RETRY_DELAY: ${{ env.GRADLE_DOWNLOAD_RETRY_DELAY }}
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace \
+          bash "${{ github.workspace }}/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "assemble debug APK" \
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace \
             -Ptarget-platform=android-arm,android-arm64,android-x64
 
       - name: Require packaged descriptor libraries for both supported ABIs
