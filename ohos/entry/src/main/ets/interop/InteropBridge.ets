@@ -9,40 +9,27 @@
 import { common } from '@kit.AbilityKit';
 import { FlutterEngine } from '@ohos/flutter_ohos';
 import {
-  acceptBridgeEvent,
-  isAllowedReceiver,
+  acceptBridgeCallback,
   hostEngine,
 } from './StudioInterop';
 
-/** Copies the untrusted Want parameter record into a Map. */
-function toMap(source: Record<string, Object>): Map<string, Object> {
-  const out = new Map<string, Object>();
-  for (const key of Object.keys(source)) {
-    out.set(key, source[key]);
-  }
-  return out;
-}
-
 /**
- * Forwards one event if the caller bundle and session are both allowed.
+ * Forwards one callback Want if its system-injected receiver identity and the
+ * session it binds are both valid.
  *
  * [engine] and [context] are unused on purpose: the sink lives in
  * StudioInterop, which the host ability configured. Passing them keeps the call
  * site honest about what it has, and gives a future refactor a local place to
  * require an engine without introducing a second allowlist.
  */
-export function forwardBridgeEvent(
-  callerBundle: string,
-  parameters: Record<string, Object>,
+export function forwardBridgeCallback(
+  want: Object,
   engine: FlutterEngine | null,
   context: Object,
 ): boolean {
   void engine;
   void context;
-  if (!isAllowedReceiver(callerBundle)) {
-    return false;
-  }
-  return acceptBridgeEvent(callerBundle, toMap(parameters));
+  return acceptBridgeCallback(want as Object);
 }
 
 /** The engine the host ability created, or null before Dart is running. */
