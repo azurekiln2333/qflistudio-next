@@ -70,6 +70,18 @@ jobs:
             -o "$test_root/snapshot-native-test"
           TEST_TMPDIR="$test_root" timeout 60s "$test_root/snapshot-native-test"
 
+      - name: Compile and execute supervisor native cases
+        run: |
+          set -euo pipefail
+          supervisor_root="$RUNNER_TEMP/supervisor-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$supervisor_root"
+          g++ -std=c++17 -Wall -Wextra -Werror -fstack-protector-strong \
+            android/app/src/main/cpp/qfli_supervisor_protocol.cpp \
+            android/app/src/main/cpp/qfli_supervisor.cpp \
+            android/app/src/test/native/qfli_supervisor_test.cpp \
+            -o "$supervisor_root/supervisor-native-test"
+          TEST_TMPDIR="$supervisor_root" timeout 90s "$supervisor_root/supervisor-native-test"
+
       - name: Install pinned Android native toolchain
         run: |
           set -euo pipefail
@@ -123,6 +135,15 @@ jobs:
               dynamic = subprocess.check_output([tools / "llvm-readelf", "-d", library], text=True)
               if "libc++_shared.so" in dynamic:
                   raise SystemExit(f"Unexpected external C++ runtime for {abi}")
+              supervisor = Path(os.environ["RUNNER_TEMP"]) / "snapshot-android" / abi / "libqfli_supervisor.so"
+              if not supervisor.exists():
+                  raise SystemExit(f"Missing supervisor executable for {abi}")
+              supervisor_header = subprocess.check_output([tools / "llvm-readelf", "-h", supervisor], text=True)
+              if "EXEC" not in supervisor_header and "DYN" not in supervisor_header:
+                  raise SystemExit(f"Supervisor is not an ELF program for {abi}")
+              supervisor_program = subprocess.check_output([tools / "llvm-readelf", "-lW", supervisor], text=True)
+              if "INTERP" not in supervisor_program:
+                  raise SystemExit(f"Supervisor is not a PIE executable for {abi}")
               print(f"snapshot_abi={abi} api=29 jni_methods={len(methods)} load_alignment=16384")
           print("Native host tests and Android cross-compilation do not establish device or toolchain availability.")
           PY
