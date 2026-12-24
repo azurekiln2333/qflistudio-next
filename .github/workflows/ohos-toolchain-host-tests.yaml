@@ -1,0 +1,106 @@
+name: OHOS toolchain host tests
+
+# Unit-level gate for the OHOS side of cross-app toolchains: the generated
+# receiver catalogue, the Studio bridge routing rules and the receiver
+# authentication codec. Every check runs on a GitHub-hosted runner; nothing
+# here touches a device.
+on:
+  push:
+    branches:
+      - main
+      - feat/toolchain-ohos-routing
+    paths:
+      - "ohos/entry/src/main/ets/interop/**"
+      - "scripts/ohos-interop-host.cjs"
+      - "scripts/test-ohos-studio-interop.cjs"
+      - "scripts/test-ohos-interop-architecture.cjs"
+      - "scripts/test-ohos-toolchain-catalog.cjs"
+      - "scripts/sync-ohos-toolchain-catalog.mjs"
+      - "scripts/test-ohos-receiver-auth.cjs"
+      - ".github/workflows/ohos-toolchain-host-tests.yaml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ohos/entry/src/main/ets/interop/**"
+      - "scripts/ohos-interop-host.cjs"
+      - "scripts/test-ohos-studio-interop.cjs"
+      - "scripts/test-ohos-interop-architecture.cjs"
+      - "scripts/test-ohos-toolchain-catalog.cjs"
+      - "scripts/sync-ohos-toolchain-catalog.mjs"
+      - "scripts/test-ohos-receiver-auth.cjs"
+      - ".github/workflows/ohos-toolchain-host-tests.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ohos-toolchain-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cloud-guard:
+    name: Require GitHub-hosted execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert the cloud runner context
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -n "${GITHUB_RUN_ID:-}"
+          test -n "${GITHUB_SHA:-}"
+          test -n "${RUNNER_TEMP:-}"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
+
+  ohos-interop-host:
+    name: OHOS interop routing and receiver codec
+    needs:
+      - cloud-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out shared core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: azurekiln2333/qflistudio-core
+          path: qflistudio-core
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Install the pinned ArkTS host test transpiler
+        run: npm install --prefix "$RUNNER_TEMP/ohos-interop-tools" --no-save --ignore-scripts --package-lock=false typescript@4.9.5
+
+      - name: Check the generated catalogue against the Core product catalogue
+        working-directory: qflistudio
+        run: |
+          set -euo pipefail
+          QFLI_CORE_CATALOG="${GITHUB_WORKSPACE}/qflistudio-core/interop/catalog/toolchain-products.generated.json" \
+            node scripts/sync-ohos-toolchain-catalog.mjs --check
+
+      - name: Run the OHOS interop host tests
+        working-directory: qflistudio
+        env:
+          TYPESCRIPT_PATH: ${{ runner.temp }}/ohos-interop-tools/node_modules/typescript/lib/typescript.js
+          QFLI_CORE_CATALOG: ${{ github.workspace }}/qflistudio-core/interop/catalog/toolchain-products.generated.json
+        run: |
+          set -euo pipefail
+          node --test \
+            scripts/test-ohos-toolchain-catalog.cjs \
+            scripts/test-ohos-interop-architecture.cjs \
+            scripts/test-ohos-studio-interop.cjs \
+            scripts/test-ohos-receiver-auth.cjs \
+            | tee "$RUNNER_TEMP/ohos-interop-tests.log"
