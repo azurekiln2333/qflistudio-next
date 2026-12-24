@@ -65,5 +65,19 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Cross-app toolchain extensions: the eleven frozen catalog package IDs.
+             Android 11+ package visibility requires this list before discovery
+             can read the installed extension's native directory and metadata. -->
+        <package android:name="com.azurekiln.qfli.cpp.toolchain" />
+        <package android:name="com.azurekiln.qfli.dart.toolchain" />
+        <package android:name="com.azurekiln.qfli.go.toolchain" />
+        <package android:name="com.azurekiln.qfli.java.toolchain" />
+        <package android:name="com.azurekiln.qfli.json.toolchain" />
+        <package android:name="com.azurekiln.qfli.script.toolchain" />
+        <package android:name="com.azurekiln.qfli.note.toolchain" />
+        <package android:name="com.azurekiln.qfli.pyflow.toolchain" />
+        <package android:name="com.azurekiln.qfli.rust.toolchain" />
+        <package android:name="com.azurekiln.qfli.sql.toolchain" />
+        <package android:name="com.azurekiln.qfli.web.toolchain" />
     </queries>
 </manifest>
