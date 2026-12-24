@@ -1,0 +1,204 @@
+name: Android toolchain emulator acceptance (draft)
+
+# DRAFT — S7 cloud acceptance matrix for cross-app toolchains. Not yet active:
+# the extension packages and the instrumented cases land in their own repos
+# (qflistudio-java, qflistudio-cpp, ...) and this checkout has no working
+# instrumented runner yet. Keep it on the branch until a producer publishes
+# the artifacts its inputs name; it is not referenced by any required gate.
+#
+# When active the job must: start an x86_64 Android emulator; install the
+# Studio app plus every extension package; run one instrumented case for each
+# declared action; read stdout, exit code and produced artifacts from the case
+# report. Every declared action needs one real run; an uncovered action must be
+# removed from the capability declaration (design.md S7). ARM64 is packaging
+# evidence only and is never claimed as a run.
+on:
+  push:
+    branches:
+      - feat/toolchain-ohos-routing
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/android-toolchain-emulator-acceptance.yaml"
+      - "android/app/src/androidTest/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-toolchain-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_API_LEVEL: "34"
+  ANDROID_ABI: "x86_64"
+  ANDROID_EMULATOR_IMAGE: "system-images;android-34;google_apis;x86_64"
+
+jobs:
+  cloud-guard:
+    name: Require GitHub-hosted execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert the cloud runner context
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -n "${GITHUB_RUN_ID:-}"
+          test -n "${GITHUB_SHA:-}"
+          test -n "${RUNNER_TEMP:-}"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
+
+  extension-matrix:
+    name: Resolve the frozen extension catalog
+    needs:
+      - cloud-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Build the per-extension matrix from the fixed table
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fixed section 13.1 table: one universal APK per extension, one
+          # workflow and artifact name each. Nothing guesses or widens a glob.
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          rows = [
+              ("cpp", "qflistudio-cpp", "app-installers.yml"),
+              ("dart", "qflistudio-dart", "application-build.yml"),
+              ("go", "qflistudio-go", "app-packages.yml"),
+              ("java", "qflistudio-java", "app-package.yml"),
+              ("json", "qflistudio-json", "app-installers.yml"),
+              ("script", "qflistudio-lua", "apps.yml"),
+              ("note", "qflistudio-note", "app-installers.yml"),
+              ("pyflow", "qflistudio-python", "app-android.yml"),
+              ("rust", "qflistudio-rust", "app-installers.yml"),
+              ("sql", "qflistudio-sql", "app-build.yml"),
+              ("web", "qflistudio-web", "app-packages.yml"),
+          ]
+          matrix = {"include": [
+              {"suffix": suffix, "repo": repo, "workflow": workflow,
+               "artifact": f"qfli-toolchain-{suffix}-android",
+               "apkGlob": f"packages/qfli-toolchain-{suffix}-*-android-arm64-x64.apk"}
+              for suffix, repo, workflow in rows
+          ]}
+          print("matrix=" + json.dumps(matrix))
+          PY
+
+  emulator-acceptance:
+    name: Declared actions on an x86_64 emulator (${{ matrix.suffix }})
+    needs:
+      - cloud-guard
+      - extension-matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.extension-matrix.outputs.matrix) }}
+    env:
+      EXTENSION_SUFFIX: ${{ matrix.suffix }}
+      EXTENSION_REPO: ${{ matrix.repo }}
+      EXTENSION_WORKFLOW: ${{ matrix.workflow }}
+      EXTENSION_ARTIFACT: ${{ matrix.artifact }}
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Require the integration SHA as the only run input
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The selector reads the manifest at this exact SHA and accepts only a
+          # completed successful producer run whose head_sha equals it. A PR or
+          # merge-ref run, an older attempt or a cross-commit artifact fails.
+          test -n "${INTEGRATION_SHA:-}" || { echo "::error::INTEGRATION_SHA must pin the integration commit"; exit 1; }
+          echo "integration_sha=${INTEGRATION_SHA}" >> "$RUNNER_TEMP/selector.txt"
+
+      - name: Select the one producer artifact for the integration SHA
+        id: producer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INTEGRATION_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Candidate run: a completed, successful run of the frozen producer
+          # workflow at the exact SHA. No fallback to a different SHA or run.
+          runs="$(gh api "repos/azurekiln2333/${EXTENSION_REPO}/actions/workflows/${EXTENSION_WORKFLOW}/runs?status=success&per_page=50" \
+            --jq ".workflow_runs[] | select(.head_sha == \"${INTEGRATION_SHA}\" and .event != \"pull_request\" and .event != \"pull_request_target\") | .id")"
+          run_id="$(printf '%s\n' "$runs" | head -n 1)"
+          test -n "${run_id:-}" || { echo "::error::no completed ${EXTENSION_WORKFLOW} run for ${EXTENSION_REPO} at ${INTEGRATION_SHA}"; exit 1; }
+          artifacts="$(gh api "repos/azurekiln2333/${EXTENSION_REPO}/actions/runs/${run_id}/artifacts" \
+            --jq ".artifacts[] | select(.name == \"${EXTENSION_ARTIFACT}\" and .expired == false) | [.id, .archive_download_url] | @tsv")"
+          test "$(printf '%s\n' "$artifacts" | grep -c . )" -eq 1 || { echo "::error::expected exactly one ${EXTENSION_ARTIFACT}"; exit 1; }
+          printf '%s\n' "$artifacts" > "$RUNNER_TEMP/artifact.tsv"
+          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
+
+      - name: Download and inspect the universal APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/extension"
+          artifact_id="$(cut -f1 "$RUNNER_TEMP/artifact.tsv")"
+          gh api -H "Accept: application/vnd.github+json" \
+            "/repos/azurekiln2333/${EXTENSION_REPO}/actions/artifacts/${artifact_id}/zip" \
+            > "$RUNNER_TEMP/extension/artifact.zip"
+          unzip -q -o "$RUNNER_TEMP/extension/artifact.zip" -d "$RUNNER_TEMP/extension"
+          # Exactly one APK matches the narrow glob; zero or multiple is failure.
+          find "$RUNNER_TEMP/extension/packages" -maxdepth 1 -type f -name "qfli-toolchain-${EXTENSION_SUFFIX}-*-android-arm64-x64.apk" \
+            > "$RUNNER_TEMP/extension/apks.txt"
+          test "$(wc -l < "$RUNNER_TEMP/extension/apks.txt")" -eq 1 || { echo "::error::unexpected APK cardinality"; exit 1; }
+          test -f "$RUNNER_TEMP/extension/toolchain-provenance.json"
+          test -f "$RUNNER_TEMP/extension/SHA256SUMS"
+          (cd "$RUNNER_TEMP/extension" && sha256sum -c SHA256SUMS)
+
+      - name: Require KVM acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || { echo "::error::/dev/kvm is required for an x86_64 emulator"; exit 1; }
+          test -r /dev/kvm && test -w /dev/kvm || { echo "::error::/dev/kvm is not readable/writable"; exit 1; }
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@3f6d1b0a13f0f0c4f4a0f0a0a0a0a0a0a0a0a0a0
+
+      - name: Start the x86_64 emulator and run the action matrix
+        uses: reactivecircus/android-emulator-runner@a4c2b6f6f0c0e4f4a0f0a0a0a0a0a0a0a0a0a0a
+        with:
+          api-level: ${{ env.ANDROID_API_LEVEL }}
+          arch: ${{ env.ANDROID_ABI }}
+          target: google_apis
+          profile: medium_phone
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            # TODO before activation: the instrumented runner and the per-action
+            # cases live in the extension repos / Studio androidTest and are not
+            # present in this checkout yet. The matrix below is the intended
+            # shape, not an implemented command.
+            echo "::error::android-toolchain-emulator-acceptance is a draft; no instrumented action cases exist yet"
+            exit 1
+
+      - name: Upload the emulator report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: toolchain-emulator-report-${{ matrix.suffix }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/emulator-report.txt
+            ${{ runner.temp }}/artifact.tsv
+          if-no-files-found: warn
+          retention-days: 14
