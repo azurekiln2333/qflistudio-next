@@ -1,0 +1,2 @@
+{"file":".trellis/spec/frontend/process-lifecycle.md","reason":"Check pending-start, output draining and process-tree cleanup"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/prd.md","reason":"Verify truthful capabilities, visible statuses and cloud-only acceptance"}

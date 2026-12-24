@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { HerdrBridge, type HerdrResult, type HerdrRunner } from '../src/agent/herdr.ts';
+import { createEnvironmentView } from '../src/agent/herdr-environment.ts';
 import {
   FrameSplitter,
   HERDR_LIVE_SUBSCRIPTIONS,
@@ -58,6 +59,8 @@ function bridgeFor(handler: (argv: string[]) => HerdrResult): HerdrBridge {
   return new HerdrBridge({
     binary: process.execPath,
     runner,
+    environmentView: async () => createEnvironmentView(() => undefined),
+    resolveOptions: { isExecutable: async (file) => file === process.execPath },
     logger: { info: () => {}, warn: () => {}, error: () => {} },
   });
 }
@@ -66,6 +69,7 @@ function bridgeFor(handler: (argv: string[]) => HerdrResult): HerdrBridge {
 function pushHarness(options: { bridge?: HerdrBridge }) {
   const messages: HerdrPushMessage[] = [];
   const listeners: Array<(event: { event: string; data: Record<string, unknown> }) => void> = [];
+  const messageListeners = new Set<(message: HerdrPushMessage) => void>();
 
   const bridge = options.bridge ?? bridgeFor((argv) => {
     if (argv[0] === 'workspace') return ok({ workspaces: [] });
@@ -83,7 +87,10 @@ function pushHarness(options: { bridge?: HerdrBridge }) {
       },
     } as never,
     socketPath: async () => undefined,
-    emit: (message) => messages.push(message),
+    emit: (message) => {
+      messages.push(message);
+      for (const listener of messageListeners) listener(message);
+    },
   });
   // Registers the event listener, exactly as the agent does at startup.
   push.start();
@@ -91,6 +98,24 @@ function pushHarness(options: { bridge?: HerdrBridge }) {
   return {
     push,
     messages,
+    waitForMessage(predicate: (message: HerdrPushMessage) => boolean): Promise<HerdrPushMessage> {
+      const existing = messages.find(predicate);
+      if (existing) return Promise.resolve(existing);
+      return new Promise<HerdrPushMessage>((resolve, reject) => {
+        const onMessage = (message: HerdrPushMessage): void => {
+          if (!predicate(message)) return;
+          clearTimeout(timer);
+          messageListeners.delete(onMessage);
+          resolve(message);
+        };
+        // Keep the timeout referenced: the production structure timer is unref'd.
+        const timer = setTimeout(() => {
+          messageListeners.delete(onMessage);
+          reject(new Error('Timed out waiting for the expected Herdr structure push'));
+        }, 2_000);
+        messageListeners.add(onMessage);
+      });
+    },
     emitEvent(event: string, data: Record<string, unknown>) {
       for (const listener of listeners) listener({ event, data });
     },
@@ -223,7 +248,9 @@ describe('herdr pane delta', () => {
 describe('herdr structure pushes', () => {  it('maps a tab event to that workspace tabs', async () => {
     const harness = pushHarness({});
     harness.emitEvent('tab_created', { tab: { tab_id: 'wJ:t2', workspace_id: 'wJ' } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await harness.waitForMessage((message) =>
+      message.kind === 'herdr_structure' && message.workspaceId === 'wJ' && message.tabs !== undefined,
+    );
     const tabsPush = harness.messages.find((m) => m.kind === 'herdr_structure' && m.tabs);
     assert.ok(tabsPush, 'a tab event must push the tab listing');
   });
@@ -231,7 +258,9 @@ describe('herdr structure pushes', () => {  it('maps a tab event to that workspa
   it('maps a pane event to that workspace panes', async () => {
     const harness = pushHarness({});
     harness.emitEvent('pane_closed', { pane: { pane_id: 'wJ:p1', workspace_id: 'wJ' } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await harness.waitForMessage((message) =>
+      message.kind === 'herdr_structure' && message.workspaceId === 'wJ' && message.panes !== undefined,
+    );
     const panesPush = harness.messages.find((m) => m.kind === 'herdr_structure' && m.panes);
     assert.ok(panesPush, 'a pane event must push the pane listing');
   });

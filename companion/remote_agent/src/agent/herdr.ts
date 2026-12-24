@@ -12,12 +12,21 @@
 //      argv array with shell disabled, and ids/keys/kinds are validated first.
 
 import { spawn } from 'node:child_process';
-import { access, readdir } from 'node:fs/promises';
-import { constants, existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { type Logger, silentLogger } from '../shared/log.ts';
+import {
+  type EnvironmentReader,
+  type HerdrEnvironmentView,
+  type HerdrPathSource,
+  commonInstallDirectories,
+  createEnvironmentView,
+  createWindowsEnvironmentSnapshot,
+  createWindowsRegistryQuery,
+  isExecutableFile,
+  listVersionedInstalls,
+  resolveExecutableInView,
+} from './herdr-environment.ts';
 import { herdrSocketCall, HerdrSocketError } from './herdr-socket.ts';
 import type {
   HerdrAction,
@@ -55,15 +64,17 @@ export type HerdrRunOptions = {
 export type HerdrRunner = (options: HerdrRunOptions) => Promise<HerdrResult>;
 
 /** Real runner: argv array, no shell, capped output, hard timeout + kill. */
-export function nativeHerdrRunner(binary: string): HerdrRunner {
+export function nativeHerdrRunner(binary: string, environment?: Record<string, string>, spawnProcess: typeof spawn = spawn): HerdrRunner {
+  const launchEnvironment = environment ? { ...environment } : undefined;
   return ({ argv, timeoutMs, cwd }) =>
     new Promise<HerdrResult>((resolve) => {
       let child: ReturnType<typeof spawn>;
       try {
-        child = spawn(binary, argv, {
+        child = spawnProcess(binary, argv, {
           shell: false,
           windowsHide: true,
           cwd,
+          env: launchEnvironment,
           stdio: ['ignore', 'pipe', 'pipe'],
         });
       } catch (err) {
@@ -116,69 +127,136 @@ const MAX_STDOUT_BYTES = 2 * 1024 * 1024;
 // Binary resolution
 // ---------------------------------------------------------------------------
 
-const BINARY_NAME = process.platform === 'win32' ? 'herdr.exe' : 'herdr';
+const BINARY_NAME = 'herdr';
 
-/** Known install locations, probed once per process. */
-let cachedProbe: string | null | undefined;
+/**
+ * Environment source for every resolution and every launch.
+ *
+ * The previous version cached the probe for the life of the process, so a
+ * Herdr installed (or a PATH entry appended) after the companion started was
+ * reported as missing until the process restarted. Resolution now reads the
+ * environment again on every call; `resetHerdrBinaryCache()` stays as a
+ * compatibility seam for existing callers and tests.
+ */
 
-export async function resolveHerdrBinary(explicit?: string): Promise<string | undefined> {
-  if (explicit) {
-    const resolved = path.resolve(explicit);
-    return existsSync(resolved) ? resolved : undefined;
+/** Build a view of the live environment: Windows registry first, else inherited. */
+export async function refreshHerdrEnvironment(): Promise<HerdrEnvironmentView> {
+  const inherited = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  if (process.platform !== 'win32') {
+    return createEnvironmentView((name) => inherited[name], { inherited, caseSensitive: true });
   }
-  const env = process.env.CLOUDTERMINAL_HERDR_PATH;
-  if (env) {
-    const resolved = path.resolve(env);
-    return existsSync(resolved) ? resolved : undefined;
-  }
-  if (cachedProbe !== undefined) return cachedProbe ?? undefined;
-  cachedProbe = (await probeKnownLocations()) ?? null;
-  return cachedProbe ?? undefined;
+  return createWindowsEnvironmentSnapshot({ query: createWindowsRegistryQuery({ inherited }), inherited });
 }
 
-/** Test seam: forget the cached discovery result. */
+/** Test seam: kept for callers that expected a cached probe; nothing is cached. */
 export function resetHerdrBinaryCache(): void {
-  cachedProbe = undefined;
+  // Intentionally empty: every resolution re-reads the environment.
 }
 
-async function probeKnownLocations(): Promise<string | undefined> {
-  const candidates: string[] = [];
-  if (process.platform === 'win32') {
-    for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]) {
+export type HerdrBinaryResolution = {
+  /** Absolute path to execute, or undefined when nothing was found. */
+  binary?: string;
+  /** Which source produced `PATH` for this resolution. */
+  source: HerdrPathSource;
+  /** Which step produced `binary`. */
+  reason?: 'explicit' | 'environment' | 'discovered';
+};
+
+export type HerdrBinaryResolveOptions = {
+  /** Injected environment reader; defaults to the live Windows/Machine+User view. */
+  environment?: EnvironmentReader;
+  /** Injected view factory, used by tests to model a PATH change between calls. */
+  view?: () => Promise<HerdrEnvironmentView>;
+  explicitEnvironmentName?: string;
+  platform?: NodeJS.Platform;
+  isExecutable?: (file: string) => Promise<boolean>;
+  commonDirectories?: string[];
+  listVersionedInstalls?: (base: string, prefix: string) => Promise<string[]>;
+  home?: () => string;
+};
+
+/** One resolution owns both values; it must never borrow another call's env. */
+export type HerdrLaunch = {
+  binary: string;
+  environment: Record<string, string>;
+};
+
+/**
+ * Resolve the Herdr binary for an actual launch.
+ *
+ * Precedence: explicit binary option, then the explicit environment variable,
+ * then discovery (PATH with the host's PATHEXT order, then common install
+ * directories). An explicit value that does not exist returns undefined and
+ * never falls back — a configured path that broke must stay visible instead of
+ * silently running a different install.
+ */
+export async function resolveHerdrBinaryInfo(
+  explicit?: string,
+  options: HerdrBinaryResolveOptions = {},
+): Promise<HerdrBinaryResolution> {
+  const view = await environmentForResolution(options);
+  return resolveBinaryInView(explicit, options, view);
+}
+
+async function resolveBinaryInView(
+  explicit: string | undefined,
+  options: HerdrBinaryResolveOptions,
+  view: HerdrEnvironmentView,
+): Promise<HerdrBinaryResolution> {
+  const platform = options.platform ?? process.platform;
+  const targetPath = platform === 'win32' ? path.win32 : path.posix;
+  const check = options.isExecutable ?? ((file) => isExecutableFile(file, platform));
+  if (explicit) {
+    const resolved = targetPath.resolve(explicit);
+    return { binary: await check(resolved) ? resolved : undefined, source: view.pathSource(), reason: 'explicit' };
+  }
+  const env = view.get(options.explicitEnvironmentName ?? 'CLOUDTERMINAL_HERDR_PATH');
+  if (env) {
+    const resolved = targetPath.resolve(env);
+    return { binary: await check(resolved) ? resolved : undefined, source: view.pathSource(), reason: 'environment' };
+  }
+  const binary = await discoverHerdrBinary(view, options);
+  return { binary, source: view.pathSource(), reason: binary ? 'discovered' : undefined };
+}
+
+/** Backwards-compatible wrapper: the binary path, or undefined. */
+export async function resolveHerdrBinary(explicit?: string, options: HerdrBinaryResolveOptions = {}): Promise<string | undefined> {
+  return (await resolveHerdrBinaryInfo(explicit, options)).binary;
+}
+
+/**
+ * Resolve for a real spawn. The returned command is absolute so the OS never
+ * re-resolves a bare name through a stale inherited PATH.
+ */
+export async function resolveHerdrLaunch(explicit?: string, options: HerdrBinaryResolveOptions = {}): Promise<HerdrLaunch | undefined> {
+  const view = await environmentForResolution(options);
+  // Materialize before any asynchronous filesystem probes. The view memoizes
+  // discovery fields, so its executable and child environment stay paired.
+  const environment = view.merged();
+  const result = await resolveBinaryInView(explicit, options, view);
+  if (!result.binary) return undefined;
+  if ((options.platform ?? process.platform) === 'win32' && /\.(?:cmd|bat)$/i.test(result.binary)) {
+    throw new HerdrError('herdr_failed', 'Herdr 的 .cmd/.bat 启动器不受支持，请选择 herdr.exe。', 'unsupported_shell_shim');
+  }
+  return { binary: result.binary, environment };
+}
+
+async function environmentForResolution(options: HerdrBinaryResolveOptions): Promise<HerdrEnvironmentView> {
+  if (options.view) return options.view();
+  if (options.environment) return createEnvironmentView(options.environment);
+  return refreshHerdrEnvironment();
+}
+
+async function discoverHerdrBinary(view: HerdrEnvironmentView, options: HerdrBinaryResolveOptions): Promise<string | undefined> {
+  const platform = options.platform ?? process.platform;
+  const directories = options.commonDirectories ?? commonInstallDirectories(BINARY_NAME, view, { platform, home: options.home });
+  if (platform === 'win32' && options.commonDirectories === undefined) {
+    for (const base of [view.get('ProgramFiles'), view.get('ProgramFiles(x86)'), view.get('LOCALAPPDATA')]) {
       if (!base) continue;
-      try {
-        for (const entry of await readdir(base, { withFileTypes: true })) {
-          if (entry.isDirectory() && entry.name.startsWith('herdr-')) {
-            candidates.push(path.join(base, entry.name, BINARY_NAME));
-          }
-        }
-      } catch {
-        // Directory missing or unreadable is not an error; keep probing.
-      }
+      directories.push(...await (options.listVersionedInstalls ?? listVersionedInstalls)(base, 'herdr-'));
     }
-  } else {
-    candidates.push(
-      '/usr/local/bin/herdr',
-      '/usr/bin/herdr',
-      '/opt/homebrew/bin/herdr',
-      path.join(homedir(), '.local', 'bin', 'herdr'),
-      path.join(homedir(), '.cargo', 'bin', 'herdr'),
-    );
   }
-  for (const candidate of candidates) {
-    if (await isExecutable(candidate)) return candidate;
-  }
-  // Fall back to a PATH lookup by name; spawn resolves it at call time.
-  return BINARY_NAME;
-}
-
-async function isExecutable(file: string): Promise<boolean> {
-  try {
-    await access(file, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
+  return resolveExecutableInView(BINARY_NAME, view, { platform, commonDirectories: directories, isExecutable: options.isExecutable });
 }
 
 // ---------------------------------------------------------------------------
@@ -493,9 +571,18 @@ export function describeHerdrFailure(code: string | undefined, message: string):
 // ---------------------------------------------------------------------------
 
 export type HerdrBridgeOptions = {
-  /** Explicit binary path (CLI flag / saved config). */
+  /** Explicit binary path (CLI flag / saved config). Never falls back. */
   binary?: string;
   runner?: HerdrRunner;
+  /**
+   * Environment view factory, re-invoked for every actual launch and every
+   * availability probe. Tests inject it to model a PATH change at runtime.
+   */
+  environmentView?: () => Promise<HerdrEnvironmentView>;
+  /** File/environment seams for deterministic discovery without host probes. */
+  resolveOptions?: HerdrBinaryResolveOptions;
+  /** Bind a runner to this invocation's binary and environment together. */
+  runnerFactory?: (launch: HerdrLaunch) => HerdrRunner;
   /** Short-lived raw input request, injected by tests. Never an event socket. */
   socketCall?: typeof herdrSocketCall;
   logger?: Logger;
@@ -509,17 +596,13 @@ type Json = Record<string, unknown>;
 export class HerdrBridge {
   private readonly opts: HerdrBridgeOptions;
   private readonly log: Logger;
-  private binary: string | undefined;
-  private runner: HerdrRunner | undefined;
-  private resolved = false;
   private availabilityCache: { at: number; value: HerdrAvailability } | undefined;
   private availabilityProbe: Promise<HerdrAvailability> | undefined;
+  private resolutionGeneration = 0;
 
   constructor(opts: HerdrBridgeOptions = {}) {
     this.opts = opts;
     this.log = opts.logger ?? silentLogger;
-    this.binary = opts.binary;
-    this.runner = opts.runner;
   }
 
   // -- availability --------------------------------------------------------
@@ -528,17 +611,22 @@ export class HerdrBridge {
     const ttl = this.opts.availabilityTtlMs ?? 10_000;
     const cached = this.availabilityCache;
     if (!force && cached && Date.now() - cached.at < ttl) return cached.value;
+    // A refresh supersedes the old display state even when a concurrent
+    // command later prevents this probe from publishing its result.
+    this.availabilityCache = undefined;
     // A burst of terminal keys shares discovery instead of spawning two CLI
     // processes for every event before the first probe completes.
     if (this.availabilityProbe) return this.availabilityProbe;
-    const pending = this.probe().catch((error: unknown): HerdrAvailability => ({
+    const probe = this.probe();
+    const generation = this.resolutionGeneration;
+    const pending = probe.catch((error: unknown): HerdrAvailability => ({
       available: false,
       installed: !(error instanceof HerdrError && error.code === 'herdr_unavailable'),
       serverRunning: false,
       canControl: false,
       reason: error instanceof Error ? error.message : 'Herdr 状态检查失败',
     })).then((value) => {
-      this.availabilityCache = { at: Date.now(), value };
+      if (generation === this.resolutionGeneration) this.availabilityCache = { at: Date.now(), value };
       return value;
     });
     this.availabilityProbe = pending;
@@ -550,19 +638,24 @@ export class HerdrBridge {
   }
 
   private async probe(): Promise<HerdrAvailability> {
-    const binary = await this.ensureBinary();
+    const launch = await this.prepareLaunch();
+    const binary = launch?.binary;
     if (!binary) {
       return {
         available: false,
         installed: false,
         serverRunning: false,
         canControl: false,
-        reason: '这台电脑没有安装 Herdr。安装后重启 agent 即可用手机管理 Herdr 工作区。',
+        reason: '这台电脑没有安装 Herdr。安装后重试即可用手机管理 Herdr 工作区。',
       };
     }
     // Discovery must describe an optional missing/broken installation. The
     // mutation path's invoke() deliberately throws on these same failures.
-    const version = await this.runnerFor({ argv: ['--version'], timeoutMs: 10_000 });
+    const probeRunner = launch?.runner;
+    if (!probeRunner) {
+      return { available: false, installed: true, serverRunning: false, canControl: false, reason: `找到了 Herdr 但无法运行：${binary}` };
+    }
+    const version = await probeRunner({ argv: ['--version'], timeoutMs: 10_000 });
     if (version.code !== 0 || version.timedOut) {
       const missing = version.spawnError === 'ENOENT';
       return {
@@ -576,7 +669,7 @@ export class HerdrBridge {
     const versionMatch = /^herdr\s+(\S+)\s*$/im.exec(version.stdout);
     const parsed = versionMatch ? versionMatch[1]! : undefined;
 
-    const status = await this.runnerFor({ argv: ['status'], timeoutMs: 10_000 });
+    const status = await probeRunner({ argv: ['status'], timeoutMs: 10_000 });
     if (status.code !== 0 || status.timedOut) {
       return {
         available: false,
@@ -622,20 +715,24 @@ export class HerdrBridge {
     };
   }
 
-  private async ensureBinary(): Promise<string | undefined> {
-    if (!this.resolved) {
-      this.binary = await resolveHerdrBinary(this.opts.binary);
-      this.resolved = true;
-      this.log.info('herdr binary resolved', { found: Boolean(this.binary), path: this.binary });
-    }
-    return this.binary;
-  }
-
-  private get runnerFor(): HerdrRunner {
-    if (this.runner) return this.runner;
-    const binary = this.binary;
-    if (!binary) throw new HerdrError('herdr_unavailable', 'Herdr 未安装');
-    return (this.runner = nativeHerdrRunner(binary));
+  /**
+   * Resolve the binary for the next command.
+   *
+   * Re-read the live environment and bind it to a runner for this call only.
+   * Availability retains its own display-cache TTL, never a launch binding.
+   */
+  private async prepareLaunch(): Promise<(HerdrLaunch & { runner: HerdrRunner }) | undefined> {
+    this.resolutionGeneration += 1;
+    const launch = await resolveHerdrLaunch(this.opts.binary, {
+      ...this.opts.resolveOptions,
+      view: this.opts.environmentView ?? this.opts.resolveOptions?.view,
+    });
+    this.log.info('herdr binary resolved', { found: Boolean(launch), path: launch?.binary });
+    if (!launch) return undefined;
+    // Keep the runner local: a slower concurrent resolution cannot replace
+    // the binary/environment pair chosen for this call.
+    const runner = this.opts.runner ?? this.opts.runnerFactory?.(launch) ?? nativeHerdrRunner(launch.binary, launch.environment);
+    return { ...launch, runner };
   }
 
   // -- low level -----------------------------------------------------------
@@ -682,12 +779,16 @@ export class HerdrBridge {
   }
 
   private async invoke(argv: string[], timeoutMs?: number): Promise<HerdrResult> {
-    const binary = await this.ensureBinary();
-    if (!binary) {
+    // Every actual launch re-resolves, so a cached path is never a launch
+    // binding. An explicit binary still wins and never falls back.
+    const launch = await this.prepareLaunch();
+    if (!launch) {
       throw new HerdrError('herdr_unavailable', '这台电脑没有安装 Herdr。');
     }
     const timeout = timeoutMs ?? this.opts.commandTimeoutMs ?? 30_000;
-    const result = await this.runnerFor({ argv, timeoutMs: timeout });
+    const runner = launch.runner;
+    if (!runner) throw new HerdrError('herdr_unavailable', 'Herdr 未安装');
+    const result = await runner({ argv, timeoutMs: timeout });
     if (result.timedOut) {
       throw new HerdrError('herdr_failed', describeHerdrFailure('timeout', `herdr ${argv.join(' ')}`), 'timeout');
     }
