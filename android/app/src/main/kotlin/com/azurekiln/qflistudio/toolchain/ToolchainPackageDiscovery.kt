@@ -194,8 +194,9 @@ internal object ToolchainCatalogResource {
             if (!languages.add(language)) return emptySet()
             if (!
                 extensionId.length in 3..223 &&
-                extensionId.startsWith("com.azurekiln.qfli.") &&
-                extensionId.endsWith(".toolchain") &&
+                extensionId.startsWith(EXT_PREFIX) &&
+                extensionId.endsWith(EXT_SUFFIX) &&
+                extensionId.removePrefix(EXT_PREFIX).removeSuffix(EXT_SUFFIX) == language &&
                 PACKAGE_NAME.matches(extensionId)
             ) {
                 return emptySet()
@@ -209,6 +210,8 @@ internal object ToolchainCatalogResource {
         (this[key] as? ToolchainStrictJsonValue.StringValue)?.value
 
     private val ROW_KEYS = setOf("id", "primaryLanguage", "androidExtensionId", "ohosBundleName")
+    const val EXT_PREFIX = "com.azurekiln.qfli."
+    const val EXT_SUFFIX = ".toolchain"
     private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
 }
 

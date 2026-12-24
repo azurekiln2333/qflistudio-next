@@ -69,6 +69,7 @@ class ToolchainCatalogResourceTest {
             "org.example.p0.toolchain",
             "com.azurekiln.qfli.p0.other",
             "com.azurekiln.qfli.p 0.toolchain",
+            "com.azurekiln.qfli.other.toolchain",
         )
         for (badId in badIds) {
             val broken = valid.dropLast(1) + valid.first()
