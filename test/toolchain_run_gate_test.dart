@@ -172,5 +172,12 @@ void main() {
       expect(ToolchainProducts.all.map((p) => p.androidExtensionId).toSet(),
           ids.toSet());
     });
+
+    test('Release link is a well-formed HTTPS URL', () {
+      final uri = Uri.parse(kToolchainReleasesUrl);
+      expect(uri.scheme, 'https');
+      expect(uri.host, 'github.com');
+      expect(uri.path, endsWith('/releases'));
+    });
   });
 }
