@@ -113,7 +113,9 @@ function createHost(options = {}) {
   }
 
   function load(file) {
-    const resolved = path.resolve(interopDir, file);
+    // A Core receiver module is passed as an absolute path; the lookup below
+    // resolves relative names against the Studio interop directory only.
+    const resolved = path.isAbsolute(file) ? file : path.resolve(interopDir, file);
     if (cache.has(resolved)) return cache.get(resolved).exports;
     const module = { exports: {} };
     // Register before evaluating so import cycles see the same object.
@@ -129,7 +131,8 @@ function createHost(options = {}) {
         if (Object.prototype.hasOwnProperty.call(hooks, name)) return hooks[name];
         const target = resolveModule(resolved, name);
         if (!path.isAbsolute(target)) return require(target);
-        return load(path.relative(interopDir, target));
+        if (target.startsWith(path.dirname(interopDir))) return load(path.relative(interopDir, target));
+        return load(target);
       },
       console: logger,
       Map, Set, Promise, Array, Object, JSON, Number, Math, Date, RegExp, Error, Uint8Array, String,
