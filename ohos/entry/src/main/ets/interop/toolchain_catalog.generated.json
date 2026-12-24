@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "generatedFrom": "qflistudio-core/interop/catalog/toolchain-products.generated.json",
+  "targets": [
+    {
+      "id": "cpp",
+      "bundleName": "com.azurekiln.qfli.cpp",
+      "expectedReceiverBundle": "com.azurekiln.qfli.cpp",
+      "language": "cpp",
+      "languages": [
+        "cpp"
+      ],
+      "extension": ".cpp",
+      "product": "qflistudio-cpp"
+    },
+    {
+      "id": "dart",
+      "bundleName": "com.azurekiln.qfli.dart",
+      "expectedReceiverBundle": "com.azurekiln.qfli.dart",
+      "language": "dart",
+      "languages": [
+        "dart"
+      ],
+      "extension": ".dart",
+      "product": "qflistudio-dart"
+    },
+    {
+      "id": "go",
+      "bundleName": "com.azurekiln.qfli.go",
+      "expectedReceiverBundle": "com.azurekiln.qfli.go",
+      "language": "go",
+      "languages": [
+        "go"
+      ],
+      "extension": ".go",
+      "product": "qflistudio-go"
+    },
+    {
+      "id": "java",
+      "bundleName": "com.azurekiln.qfli.java",
+      "expectedReceiverBundle": "com.azurekiln.qfli.java",
+      "language": "java",
+      "languages": [
+        "java"
+      ],
+      "extension": ".java",
+      "product": "qflistudio-java"
+    },
+    {
+      "id": "json",
+      "bundleName": "com.azurekiln.qfli.json",
+      "expectedReceiverBundle": "com.azurekiln.qfli.json",
+      "language": "json",
+      "languages": [
+        "json"
+      ],
+      "extension": ".json",
+      "product": "qflistudio-json"
+    },
+    {
+      "id": "lua",
+      "bundleName": "com.azurekiln.qfli.script",
+      "expectedReceiverBundle": "com.azurekiln.qfli.script",
+      "language": "lua",
+      "languages": [
+        "lua"
+      ],
+      "extension": ".lua",
+      "product": "qflistudio-lua"
+    },
+    {
+      "id": "note",
+      "bundleName": "com.azurekiln.qfli.note",
+      "expectedReceiverBundle": "com.azurekiln.qfli.note",
+      "language": "note",
+      "languages": [
+        "note",
+        "markdown"
+      ],
+      "extension": ".md",
+      "product": "qflistudio-note"
+    },
+    {
+      "id": "python",
+      "bundleName": "com.azurekiln.qfli.pyflow",
+      "expectedReceiverBundle": "com.azurekiln.qfli.pyflow",
+      "language": "python",
+      "languages": [
+        "python"
+      ],
+      "extension": ".py",
+      "product": "qflistudio-python"
+    },
+    {
+      "id": "rust",
+      "bundleName": "com.azurekiln.qfli.rust",
+      "expectedReceiverBundle": "com.azurekiln.qfli.rust",
+      "language": "rust",
+      "languages": [
+        "rust"
+      ],
+      "extension": ".rs",
+      "product": "qflistudio-rust"
+    },
+    {
+      "id": "sql",
+      "bundleName": "com.azurekiln.qfli.sql",
+      "expectedReceiverBundle": "com.azurekiln.qfli.sql",
+      "language": "sql",
+      "languages": [
+        "sql"
+      ],
+      "extension": ".sql",
+      "product": "qflistudio-sql"
+    },
+    {
+      "id": "web",
+      "bundleName": "com.azurekiln.qfli.web",
+      "expectedReceiverBundle": "com.azurekiln.qfli.web",
+      "language": "web",
+      "languages": [
+        "web"
+      ],
+      "extension": ".html",
+      "product": "qflistudio-web"
+    }
+  ]
+}
