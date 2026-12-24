@@ -112,9 +112,9 @@ void main() {
             builder: (context) => Center(
               child: ElevatedButton(
                 onPressed: () {
-                  showToolchainInstallPrompt(
+                  showToolchainRunInstallPrompt(
                     context: context,
-                    product: product,
+                    language: product.primaryLanguage,
                     openReleases: (url) async {
                       opened.add(url);
                       return true;

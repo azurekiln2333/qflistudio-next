@@ -29,6 +29,7 @@ import 'package:qfli_studio_core/store/settings_store.dart';
 
 import 'content/studio_content_repository.dart';
 import 'studio_tools_tab.dart';
+import 'toolchain_run_gate.dart';
 
 final StudioProfile qfliStudioProfile = StudioProfile(
   id: StudioProductCatalog.qfliStudioKey,

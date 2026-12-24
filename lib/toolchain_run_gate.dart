@@ -166,9 +166,28 @@ String toolchainInstallMessage(ToolchainProduct product) =>
 /// reports failure so the dialog can show the address instead of pretending.
 typedef ToolchainReleasesOpener = Future<bool> Function(String url);
 
+/// Main-app run entry guard for PRD 1.2.
+///
+/// The project language's toolchain extension is not installed, so Run shows
+/// the install prompt with the Releases link and starts no process. Returns true
+/// when the link was opened.
+Future<bool> showToolchainRunInstallPrompt({
+  required BuildContext context,
+  required String language,
+  ToolchainReleasesOpener? openReleases,
+}) {
+  final product = toolchainProductForLanguage(language);
+  if (product == null) return Future<bool>.value(false);
+  return showToolchainPromptDialog(
+    context: context,
+    product: product,
+    openReleases: openReleases,
+  );
+}
+
 /// Shows the install prompt with a Releases link. Resolves to true when the
 /// link was opened, false when the user closed the dialog or opening failed.
-Future<bool> showToolchainInstallPrompt({
+Future<bool> showToolchainPromptDialog({
   required BuildContext context,
   required ToolchainProduct product,
   String releasesUrl = kToolchainReleasesUrl,
