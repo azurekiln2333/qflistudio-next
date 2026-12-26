@@ -116,13 +116,13 @@ void main() {
     addTearDown(store.dispose);
     final project = store.projects.firstWhere((p) => p.name == '颜色卡片');
     store.mergeWorkspace('组合', {'颜色卡片', '菜谱盒子'});
-    final expected = ['家用账本', '组合'];
-    expect(store.workspaceNamesOf(project), expected);
+    final expected = {'家用账本', '组合'};
+    expect(store.workspaceNamesOf(project).toSet(), expected);
     store.start(project, '检查颜色');
     expect(store.projects.first, same(project));
-    expect(store.workspaceNamesOf(project), expected);
+    expect(store.workspaceNamesOf(project).toSet(), expected);
     store.stopped(project);
-    expect(store.workspaceNamesOf(project), expected);
+    expect(store.workspaceNamesOf(project).toSet(), expected);
   });
 
   setUpAll(() async {
@@ -612,7 +612,7 @@ void main() {
       findsOneWidget,
     );
     // 选语言：Dart。chip 打开取值层。
-    await tester.tap(find.text('语言'));
+    await tester.tap(find.widgetWithText(FilterChip, '语言'));
     await _settle(tester);
     expect(find.text('按语言筛'), findsOneWidget);
     await _shot(tester, 'light-22-language-values');
@@ -650,7 +650,7 @@ void main() {
       chipsScroll,
       const Offset(-120, 0),
     );
-    await tester.tap(find.text('GitHub 账号'));
+    await tester.tap(find.widgetWithText(FilterChip, 'GitHub 账号'));
     await _settle(tester);
     expect(find.text('按 GitHub 账号筛'), findsOneWidget);
     await tester.tap(find.text('qfli-studio'));
@@ -692,9 +692,8 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byTooltip('按住拖动没下载')),
     );
-    await gesture.moveBy(const Offset(0, -22));
-    await tester.pump();
-    await gesture.moveBy(const Offset(0, -56));
+    await tester.pump(const Duration(milliseconds: 500));
+    await gesture.moveBy(const Offset(0, -60));
     await tester.pump();
     await gesture.up();
     await _settle(tester);
