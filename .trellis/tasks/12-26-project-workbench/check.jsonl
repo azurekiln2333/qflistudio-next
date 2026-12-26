@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/12-26-project-workbench/prd.md","reason":"Cross-phase acceptance"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Security acceptance per phase"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Frontend quality gates"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Server quality gates"}

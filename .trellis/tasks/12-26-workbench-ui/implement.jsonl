@@ -1,0 +1,10 @@
+{"file":".trellis/tasks/12-26-workbench-ui/prd.md","reason":"Scope and acceptance of this phase"}
+{"file":".trellis/tasks/12-26-workbench-ui/design.md","reason":"Colour, type, spacing, single radius, glass values and fallbacks"}
+{"file":".trellis/tasks/12-26-workbench-ui/screens.md","reason":"Screens, states and where existing features go"}
+{"file":".trellis/tasks/12-26-workbench-ui/components.md","reason":"Component states mapped to core widgets"}
+{"file":".trellis/tasks/12-26-workbench-ui/implement.md","reason":"Current step and build order"}
+{"file":".trellis/tasks/12-26-project-workbench/design.md","reason":"Shared design"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Rules that gate this phase"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/frontend/large-screen-workbench.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/tasks/12-26-project-workbench/research/screens-and-states.md","reason":"Research for this phase"}

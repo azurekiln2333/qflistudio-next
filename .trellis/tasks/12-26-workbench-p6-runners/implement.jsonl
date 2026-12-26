@@ -1,0 +1,7 @@
+{"file":".trellis/tasks/12-26-workbench-p6-runners/prd.md","reason":"Scope and acceptance of this phase"}
+{"file":".trellis/tasks/12-26-project-workbench/design.md","reason":"Shared design"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Rules that gate this phase"}
+{"file":".trellis/spec/backend/terminal-isolation.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/backend/ai-terminal-pool.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/frontend/interop.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/tasks/12-26-project-workbench/research/connection-and-localmcp.md","reason":"Research for this phase"}

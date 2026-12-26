@@ -1,0 +1,9 @@
+{"file":".trellis/tasks/12-26-workbench-p1-loop/prd.md","reason":"Scope and acceptance of this phase"}
+{"file":".trellis/tasks/12-26-project-workbench/design.md","reason":"Shared design"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Rules that gate this phase"}
+{"file":".trellis/spec/frontend/project-storage.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/frontend/cloud-project-cache.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/frontend/authentication.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/tasks/12-26-project-workbench/research/loop-walkthrough.md","reason":"Research for this phase"}
+{"file":".trellis/tasks/12-26-project-workbench/research/status-hosts-and-backup.md","reason":"Research for this phase"}
