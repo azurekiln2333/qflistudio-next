@@ -1,0 +1,9 @@
+# 平台目录由 CI 用 flutter create 现场生成，不进仓库。
+/android/
+/ios/
+/ohos/
+/build/
+/.dart_tool/
+/.metadata
+/pubspec.lock
+/shots/

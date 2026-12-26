@@ -1,0 +1,188 @@
+name: UI preview
+
+# Builds the standalone phone home preview in previews/phone_home. It has its own
+# package id, so it installs beside the real app. It publishes nothing and uses
+# no production signing key.
+
+on:
+  push:
+    branches:
+      - "claude/**"
+    paths:
+      - "previews/**"
+      - ".github/workflows/ui-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: previews/phone_home
+
+env:
+  FLUTTER_VERSION: "3.50.0"
+  PREVIEW_ORG: com.azurekiln.qflistudio
+  PREVIEW_ID: com.azurekiln.qflistudio.uipreview
+
+jobs:
+  check:
+    name: Analyze, test and take screenshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.flutter.outputs.commit }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve the Flutter commit
+        id: flutter
+        working-directory: ${{ github.workspace }}
+        run: bash tool/ci/resolve_flutter.sh "$FLUTTER_VERSION" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install Flutter
+        working-directory: ${{ github.workspace }}
+        run: |
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
+            "${{ steps.flutter.outputs.version }}" "${{ steps.flutter.outputs.commit }}"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Install a Chinese font for the screenshots
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+
+      - name: Analyze
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+
+      - name: Test and take screenshots
+        env:
+          QFLI_SHOTS_DIR: ${{ github.workspace }}/previews/phone_home/shots
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-home-screenshots
+          path: previews/phone_home/shots/
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android APK
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        working-directory: ${{ github.workspace }}
+        run: |
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
+            "$FLUTTER_VERSION" "${{ needs.check.outputs.commit }}"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      # A debug key, kept between runs so a newer preview installs over an older one.
+      - name: Restore the preview debug key
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.android/debug.keystore
+          key: ui-preview-debug-key-v1
+
+      - name: Create the preview debug key when there is none
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype PKCS12 \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build
+        run: |
+          java_home="${JAVA_HOME_17_X64:-}"
+          if [ -n "$java_home" ]; then export JAVA_HOME="$java_home"; fi
+          bash "$GITHUB_WORKSPACE/previews/phone_home/tool/make_platforms.sh" android
+          flutter build apk --release --target-platform android-arm64
+
+      - name: Check the package id and signature
+        run: |
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$tools/apksigner" verify --print-certs "$apk" | head -n 1
+          id="$("$tools/aapt2" dump packagename "$apk")"
+          if [ "$id" != "$PREVIEW_ID" ]; then
+            echo "::error::Package id is '$id', expected $PREVIEW_ID"
+            exit 1
+          fi
+          cp "$apk" qfli-ui-preview.apk
+          ls -l qfli-ui-preview.apk
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qfli-ui-preview-android
+          path: previews/phone_home/qfli-ui-preview.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS unsigned IPA
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        working-directory: ${{ github.workspace }}
+        run: |
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
+            "$FLUTTER_VERSION" "${{ needs.check.outputs.commit }}"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          bash "$GITHUB_WORKSPACE/previews/phone_home/tool/make_platforms.sh" ios
+          flutter build ios --release --no-codesign
+
+      - name: Package the IPA
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          if [ "$id" != "$PREVIEW_ID" ]; then
+            echo "::error::Bundle id is '$id', expected $PREVIEW_ID"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa/Payload/Runner.app"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry qfli-ui-preview.ipa Payload)
+          mv "$RUNNER_TEMP/ipa/qfli-ui-preview.ipa" .
+          ls -l qfli-ui-preview.ipa
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qfli-ui-preview-ios
+          path: previews/phone_home/qfli-ui-preview.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
