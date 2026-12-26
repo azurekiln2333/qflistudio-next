@@ -11,6 +11,12 @@ on:
     paths:
       - "previews/**"
       - ".github/workflows/ui-preview.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "previews/**"
+      - ".github/workflows/ui-preview.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,10 +31,17 @@ defaults:
     shell: bash
     working-directory: previews/phone_home
 
+# The preview package is Flutter-only and reads no shared core. Its OHOS job
+# reuses the app-installers toolchain pins so both validate the same SDK.
 env:
   FLUTTER_VERSION: "3.50.0"
   PREVIEW_ORG: com.azurekiln.qflistudio
   PREVIEW_ID: com.azurekiln.qflistudio.uipreview
+  OHOS_TOOLS_VERSION: "26.0.0.821"
+  OHOS_API_LEVEL: "26"
+  OHOS_FLUTTER_VERSION: "3.41.10-ohos-1.0.1"
+  OHOS_FLUTTER_COMMIT: "adaf911c35c9136a7d18fc424d714c9ec7724e60"
+  OHOS_NODE_VERSION: "24.14.1"
 
 jobs:
   check:
@@ -135,6 +148,201 @@ jobs:
         with:
           name: qfli-ui-preview-android
           path: previews/phone_home/qfli-ui-preview.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  harmonyos:
+    name: HarmonyOS unsigned HAP
+    # The OHOS job in app-installers.yml uses the same runner for this fork.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same prerequisite as app-installers.yml: the Flutter OHOS tool resolves
+      # a HarmonyOS SDK during flutter pub get, so the tools go in first.
+      - name: Install the command-line tools prerequisite
+        working-directory: ${{ github.workspace }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libgl1-mesa-dev
+
+      - name: Cache HarmonyOS command-line tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ohos-sdk
+          key: ohos-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.OHOS_TOOLS_VERSION }}
+
+      - name: Install the HarmonyOS command-line tools
+        id: ohos-tools
+        uses: ./.github/actions/setup-ohos
+        with:
+          version: ${{ env.OHOS_TOOLS_VERSION }}
+
+      # Same verification block as app-installers.yml, without the core checkout.
+      - name: Verify the tools layout and the API level
+        working-directory: ${{ github.workspace }}
+        env:
+          TOOLS_SDK_VERSION: ${{ steps.ohos-tools.outputs.sdk-version }}
+          TOOLS_API_VERSION: ${{ steps.ohos-tools.outputs.api-version }}
+        run: |
+          if [ "$TOOLS_API_VERSION" != "$OHOS_API_LEVEL" ]; then
+            echo "::error::setup-ohos reported API level '$TOOLS_API_VERSION', expected $OHOS_API_LEVEL"
+            exit 1
+          fi
+          if [ -z "${HOS_SDK_HOME:-}" ] || [ ! -d "$HOS_SDK_HOME" ]; then
+            echo "::error::setup-ohos exported no usable HOS_SDK_HOME ('${HOS_SDK_HOME:-}')"
+            exit 1
+          fi
+          echo "HOS_SDK_HOME=$HOS_SDK_HOME"
+
+          if [ -z "${QFLI_FLUTTER_ROOT:-}" ]; then
+            echo "QFLI_FLUTTER_ROOT=$RUNNER_TEMP/flutter" >> "$GITHUB_ENV"
+          fi
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+          sdk_pkg="$HOS_SDK_HOME/default/sdk-pkg.json"
+          if [ ! -f "$sdk_pkg" ]; then
+            echo "::error::Missing $sdk_pkg. The Flutter OHOS tool would find no HarmonyOS SDK."
+            exit 1
+          fi
+          python3 - "$sdk_pkg" "$OHOS_API_LEVEL" <<'PY'
+          import json
+          import sys
+
+          data = json.load(open(sys.argv[1], encoding='utf-8-sig')).get('data', {})
+          api = data.get('apiVersion')
+          if not isinstance(api, str) or api != sys.argv[2]:
+              print(f'::error::sdk-pkg.json data.apiVersion is {api!r}, expected the string {sys.argv[2]!r}', file=sys.stderr)
+              raise SystemExit(1)
+          print(f'PASS sdk-pkg.json apiVersion is {api}, version {data.get("version", "unknown")}')
+          PY
+
+          failed=0
+          if [ ! -d "$HOS_SDK_HOME/default/openharmony/toolchains" ]; then
+            echo "::error::Missing $HOS_SDK_HOME/default/openharmony/toolchains"
+            failed=1
+          fi
+          for tool in ohpm hvigorw; do
+            if location="$(command -v "$tool")"; then
+              echo "$tool -> $location"
+            else
+              echo "::error::$tool is not on PATH after setup-ohos"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+
+          if [ -z "${DEVECO_SDK_HOME:-}" ]; then
+            echo "DEVECO_SDK_HOME=$HOS_SDK_HOME" >> "$GITHUB_ENV"
+          fi
+
+      # setup_flutter.sh lives in tool/ci at the repository root, like the other
+      # jobs of this workflow. The preview has no shared core, so app-setup does
+      # not apply; install the pinned OHOS fork directly.
+      - name: Install the OHOS Flutter fork
+        working-directory: ${{ github.workspace }}
+        run: |
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
+            "$OHOS_FLUTTER_VERSION" "$OHOS_FLUTTER_COMMIT" --ohos
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Select Node for hvigor
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.OHOS_NODE_VERSION }}
+
+      - name: Pin NODE_HOME for hvigor
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ -z "${NODE_HOME:-}" ]; then
+            node_bin="$(command -v node)"
+            NODE_HOME="$(dirname "$(dirname "$node_bin")")"
+          fi
+          if [ ! -x "$NODE_HOME/bin/node" ]; then
+            echo "::error::NODE_HOME '$NODE_HOME' holds no bin/node"
+            exit 1
+          fi
+          echo "NODE_HOME=$NODE_HOME" >> "$GITHUB_ENV"
+          echo "node -> $(command -v node) $(node --version)"
+
+      - name: Generate the OHOS platform and resolve packages
+        run: |
+          flutter config --no-analytics
+          flutter config --enable-ohos
+          bash "$GITHUB_WORKSPACE/previews/phone_home/tool/make_platforms.sh" ohos
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          config = Path('ohos/AppScope/app.json5').read_text(encoding='utf-8')
+          names = re.findall(r"""["']?\bbundleName\b["']?\s*:\s*["']([^"']+)["']""", config)
+          if names != [os.environ['PREVIEW_ID']]:
+              raise SystemExit(f'Unexpected preview bundle name: {names}')
+          PY
+
+      - name: Build the unsigned release HAP
+        run: |
+          touch "$RUNNER_TEMP/ohos-build-start"
+          flutter build hap --release --target-platform ohos-arm64 --no-codesign
+
+      - name: Inspect the HAP entries, the bundle name and the libraries
+        run: |
+          hap=ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+          python3 - "$hap" "$PREVIEW_ID" <<'PY'
+          import json
+          import os
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          hap, expected_bundle = sys.argv[1], sys.argv[2]
+          started = Path(os.environ['RUNNER_TEMP'], 'ohos-build-start').stat().st_mtime_ns
+
+          def fail(message):
+              print(f'::error::{message}')
+              raise SystemExit(1)
+
+          if not Path(hap).is_file() or Path(hap).stat().st_size == 0:
+              fail(f'missing or empty HAP: {hap}')
+          if Path(hap).stat().st_mtime_ns < started:
+              fail(f'stale HAP: {hap}')
+          if not zipfile.is_zipfile(hap):
+              fail(f'{hap} is not a ZIP archive')
+          with zipfile.ZipFile(hap) as archive:
+              damaged = archive.testzip()
+              if damaged:
+                  fail(f'HAP entry fails its CRC check: {damaged}')
+              names = set(archive.namelist())
+              libraries = [f'libs/arm64-v8a/{name}' for name in ('libflutter.so', 'libapp.so')]
+              missing = [n for n in ['module.json'] + libraries if n not in names or archive.getinfo(n).file_size == 0]
+              if missing:
+                  fail(f'HAP lacks a non-empty {", ".join(missing)}')
+              for name in libraries:
+                  with archive.open(name) as library:
+                      header = library.read(20)
+                  machine = int.from_bytes(header[18:20], 'little')
+                  if header[:4] != b'\x7fELF' or header[4] != 2 or machine != 183:
+                      fail(f'{name} is not a 64-bit AArch64 ELF library')
+              module = json.loads(archive.read('module.json'))
+              bundle = module.get('app', {}).get('bundleName')
+              if bundle != expected_bundle:
+                  fail(f'HAP bundle name is {bundle!r}, expected {expected_bundle!r}')
+          print(f'PASS {hap}: bundle {bundle}, arm64-v8a Flutter libraries present')
+          PY
+
+      - name: Upload the HAP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qfli-ui-preview-harmonyos
+          path: previews/phone_home/ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
           archive: false
           if-no-files-found: error
           retention-days: 30
