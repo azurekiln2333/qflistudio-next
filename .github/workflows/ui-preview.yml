@@ -35,8 +35,6 @@ jobs:
     name: Analyze, test and take screenshots
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      commit: ${{ steps.flutter.outputs.commit }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,7 +59,8 @@ jobs:
       - name: Analyze
         run: |
           flutter pub get
-          flutter analyze --no-pub
+          # The SDK marks material.dart as deprecated; warnings and errors stay fatal.
+          flutter analyze --no-pub --no-fatal-infos
 
       - name: Test and take screenshots
         env:
@@ -79,7 +78,6 @@ jobs:
 
   android:
     name: Android APK
-    needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -91,8 +89,8 @@ jobs:
       - name: Install Flutter
         working-directory: ${{ github.workspace }}
         run: |
-          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
-            "$FLUTTER_VERSION" "${{ needs.check.outputs.commit }}"
+          commit="$(bash tool/ci/resolve_flutter.sh "$FLUTTER_VERSION" | sed -n 's/^commit=//p')"
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" "$FLUTTER_VERSION" "$commit"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       # A debug key, kept between runs so a newer preview installs over an older one.
@@ -123,7 +121,7 @@ jobs:
         run: |
           tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           apk=build/app/outputs/flutter-apk/app-release.apk
-          "$tools/apksigner" verify --print-certs "$apk" | head -n 1
+          "$tools/apksigner" verify --print-certs "$apk"
           id="$("$tools/aapt2" dump packagename "$apk")"
           if [ "$id" != "$PREVIEW_ID" ]; then
             echo "::error::Package id is '$id', expected $PREVIEW_ID"
@@ -143,7 +141,6 @@ jobs:
 
   ios:
     name: iOS unsigned IPA
-    needs: check
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -155,8 +152,8 @@ jobs:
       - name: Install Flutter
         working-directory: ${{ github.workspace }}
         run: |
-          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" \
-            "$FLUTTER_VERSION" "${{ needs.check.outputs.commit }}"
+          commit="$(bash tool/ci/resolve_flutter.sh "$FLUTTER_VERSION" | sed -n 's/^commit=//p')"
+          bash tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter" "$FLUTTER_VERSION" "$commit"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Build

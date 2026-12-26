@@ -108,7 +108,8 @@ void main() {
             .descendant(of: _page, matching: find.byType(Scrollable))
             .first,
       );
-      await tester.drag(_page, const Offset(0, -160));
+      // 找到以后会贴着顶，往回拉一点，别让顶栏盖住。
+      await tester.drag(_page, const Offset(0, 300));
       await _settle(tester);
       await _shot(tester, '${mode.name}-3-list');
       await tester.tap(find.byTooltip('菜谱盒子的详情'));

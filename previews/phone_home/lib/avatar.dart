@@ -127,7 +127,7 @@ class LoopRingPainter extends CustomPainter {
   final QfliTokens tokens;
   final Job? job;
   final int? step;
-  final StepState? state;
+  final LoopState? state;
   final double? progress;
   final Animation<double> pulse;
 
@@ -162,13 +162,13 @@ class LoopRingPainter extends CustomPainter {
           : i > step!
           ? tokens.track
           : switch (state!) {
-              StepState.wait => tokens.waitFill,
-              StepState.failed => tokens.errorFill,
-              StepState.run => tokens.brand.withValues(
+              LoopState.wait => tokens.waitFill,
+              LoopState.failed => tokens.errorFill,
+              LoopState.run => tokens.brand.withValues(
                 alpha: 1 - .75 * Curves.easeInOut.transform(pulse.value),
               ),
             };
-      if (i == step && state == StepState.run) {
+      if (i == step && state == LoopState.run) {
         canvas.drawArc(
           rect,
           _top + (4.5 + i * 72) * math.pi / 180,

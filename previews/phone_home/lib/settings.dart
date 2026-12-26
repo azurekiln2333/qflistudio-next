@@ -66,7 +66,7 @@ class SettingsView extends StatelessWidget {
         item(
           '圆角',
           _Choice<double>(
-            values: const {4: '4', 6: '6', 8: '8', 10: '10'},
+            values: {4: '4', 6: '6', 8: '8', 10: '10'},
             selected: settings.radius,
             onChanged: (v) => settings.update(() => settings.radius = v),
           ),

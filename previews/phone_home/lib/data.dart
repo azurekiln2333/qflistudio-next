@@ -9,7 +9,7 @@ import 'symbols.dart';
 enum LocalState { ready, push, pushing, downloading, missing, onlyHere, elsewhere }
 
 /// 闭环一圈五段：需求、改代码、构建、试用、合并。
-enum StepState { run, wait, failed }
+enum LoopState { run, wait, failed }
 
 enum WaitKind { tryOut, choose, log }
 
@@ -26,7 +26,7 @@ class Job {
   }) : started = DateTime.now().subtract(elapsed);
 
   final int step;
-  final StepState state;
+  final LoopState state;
   final String title;
   final String live;
   final Sym where;
@@ -68,8 +68,8 @@ class Project {
   Job? job;
   bool favorite;
 
-  bool get waiting => job != null && job!.state != StepState.run;
-  bool get running => job != null && job!.state == StepState.run;
+  bool get waiting => job != null && job!.state != LoopState.run;
+  bool get running => job != null && job!.state == LoopState.run;
   bool get unbacked => backup == '没备份';
   bool get fork => backup.startsWith('复刻自');
 
@@ -135,7 +135,7 @@ class PreviewStore extends ChangeNotifier {
   void stopped(Project p) => _done(p, '停在存好的地方');
 
   void start(Project p, String title, {String live = '正在看要改哪里', int step = 1}) {
-    p.job = Job(step: step, state: StepState.run, title: title, live: live);
+    p.job = Job(step: step, state: LoopState.run, title: title, live: live);
     projects
       ..remove(p)
       ..insert(0, p);
@@ -251,23 +251,23 @@ List<Project> _samples() {
   const only = LocalState.onlyHere;
   return [
     w('记账小本', 3, '61 MB', '刚刚', '构建通过，改了 3 个文件',
-        Job(step: 3, state: StepState.wait, title: '首页加上「本月还能花」', kind: WaitKind.tryOut),
+        Job(step: 3, state: LoopState.wait, title: '首页加上「本月还能花」', kind: WaitKind.tryOut),
         favorite: true),
     w('番茄钟', 0, '22 MB', '20 分钟前', '同一个测试连着 3 次没过',
-        Job(step: 2, state: StepState.failed, title: '锁屏后计时不准', kind: WaitKind.log),
+        Job(step: 2, state: LoopState.failed, title: '锁屏后计时不准', kind: WaitKind.log),
         localText: '落后 3 个提交', branch: 'develop'),
     w('天气墙', 5, '38 MB', '8 分钟前', '两种都做好了，选一个接着做',
-        Job(step: 1, state: StepState.wait, title: '加一套深色外观', kind: WaitKind.choose),
+        Job(step: 1, state: LoopState.wait, title: '加一套深色外观', kind: WaitKind.choose),
         favorite: true),
     w('旅行清单', 4, '19 MB', '刚刚', 'GitHub 正在构建',
-        Job(step: 2, state: StepState.run, title: '行李可以按天分组', live: 'GitHub 正在构建',
+        Job(step: 2, state: LoopState.run, title: '行李可以按天分组', live: 'GitHub 正在构建',
             elapsed: const Duration(seconds: 100)),
         favorite: true),
     w('小博客', 6, '12 MB', '刚刚', '正在改 Post.astro',
-        Job(step: 1, state: StepState.run, title: '文章页加目录', live: '正在改 Post.astro',
+        Job(step: 1, state: LoopState.run, title: '文章页加目录', live: '正在改 Post.astro',
             where: Sym.dns, whereName: '我的 VPS', elapsed: const Duration(seconds: 32))),
     w('背单词', 2, '3 MB', '刚刚', '4 个 agent 在改',
-        Job(step: 1, state: StepState.run, title: '错词自动进复习', live: '4 个 agent 在改',
+        Job(step: 1, state: LoopState.run, title: '错词自动进复习', live: '4 个 agent 在改',
             where: Sym.computer, whereName: '家里的电脑', elapsed: const Duration(seconds: 365))),
     q('菜谱盒子', 1, LocalState.push, '2 个提交没推送', 'main', '74 MB', '昨天', '差一点', 'v1.3 构建通过', value: 2, favorite: true),
     q('颜色卡片', 7, LocalState.downloading, '下载中 62%', 'main', '26 MB', '昨天', '已备份', '正在拉最近的历史', value: 62),
