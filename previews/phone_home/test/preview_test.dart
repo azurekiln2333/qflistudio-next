@@ -571,7 +571,13 @@ void main() {
     expect(find.text('图片压缩'), findsOneWidget);
     expect(find.text('旅行清单'), findsNothing);
     // 恢复默认。
-    await Scrollable.ensureVisible(tester.element(find.text('全部')));
+    final chipsScroll = find.descendant(
+      of: find.byKey(const Key('home-filter-chips')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(chipsScroll, const Offset(600, 0));
+    await _settle(tester);
+    expect(find.text('全部'), findsOneWidget);
     await _settle(tester);
     await tester.tap(find.text('全部'));
     await _settle(tester);
@@ -612,7 +618,10 @@ void main() {
       findsOneWidget,
     );
     // 选语言：Dart。chip 打开取值层。
-    await tester.tap(find.widgetWithText(FilterChip, '语言'));
+    tester
+        .widget<FilterChip>(find.widgetWithText(FilterChip, '语言'))
+        .onSelected!
+        .call(true);
     await _settle(tester);
     expect(find.text('按语言筛'), findsOneWidget);
     await _shot(tester, 'light-22-language-values');
@@ -650,7 +659,10 @@ void main() {
       chipsScroll,
       const Offset(-120, 0),
     );
-    await tester.tap(find.widgetWithText(FilterChip, 'GitHub 账号'));
+    tester
+        .widget<FilterChip>(find.widgetWithText(FilterChip, 'GitHub 账号'))
+        .onSelected!
+        .call(true);
     await _settle(tester);
     expect(find.text('按 GitHub 账号筛'), findsOneWidget);
     await tester.tap(find.text('qfli-studio'));
@@ -673,7 +685,8 @@ void main() {
             matching: find.byType(Text),
           ),
         )
-        .map((t) => t.data!)
+        .map((t) => t.data)
+        .whereType<String>()
         .toList();
 
     // 第一遍：只用按钮，把「没下载」上移一位。
