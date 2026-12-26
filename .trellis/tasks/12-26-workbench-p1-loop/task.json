@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-26-project-workbench",
   "relatedFiles": [],
-  "notes": "底层代码在 core #13、#14、#15 和 server #3，全绿未合并，不要重写。所有者已叫停写代码。",
+  "notes": "底层代码：core #13、#14、#15 已合并，server #3 全绿未合并，不要重写。所有者已叫停写代码。",
   "meta": {}
 }

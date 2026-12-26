@@ -14,15 +14,15 @@
 
 ## 第一期的顺序
 
-`[~]` 表示代码写好、检查全绿、等所有者点头合并。别重写，先读 `prd.md` 的「第一期底层已经写好」。
+`[x]` 表示已合并。`[~]` 表示代码写好、检查全绿、等所有者点头合并。别重写，先读 `prd.md` 的「第一期底层已经写好」。
 
-- [~] core `lib/github`：保存续期令牌并自动续期。core #13。
-- [~] core `lib/git`：推送用已登录的账号。core #13。
-- [~] core `lib/host`：`GitHost` 接口和 GitHub 适配器。登录和列仓库的行为不变。core #14。
+- [x] core `lib/github`：保存续期令牌并自动续期。core #13。
+- [x] core `lib/git`：推送用已登录的账号。core #13。
+- [x] core `lib/host`：`GitHost` 接口和 GitHub 适配器。登录和列仓库的行为不变。core #14。
 - [~] server：项目清单表和接口。server #3。合并前先备份数据库。
 - [ ] server：工作区表和卡片归属表。server #3 里没有这两张。新表只加，不改旧表。
-- [~] core：账号项目清单的模型、合并和同步。core #15。首页还没用上它。
-- [ ] next：四个 PR 合并后，更新 `CORE_REF`。
+- [x] core：账号项目清单的模型、合并和同步。core #15。首页还没用上它。
+- [ ] next：更新 `CORE_REF`。core 三个 PR 已合并，等所有者点头。
 - [ ] next：网页和 Flutter 安卓的构建模板。
 - [ ] core `lib/workbench`：卡片、步骤、构建状态、合并。
 - [ ] core：首页和卡片页，照 `12-26-workbench-ui` 的定稿。

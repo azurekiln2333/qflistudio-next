@@ -12,18 +12,19 @@
 
 ## 底层已经写好，别重写
 
-2026-12-26 写完，所有者叫停了写代码。四个 PR 都没合并。所有者说开工之前，不写代码，不跑构建。
+2026-12-26 写完，所有者叫停了写代码。当天所有者点头，core 的三个 PR 已合并进 core `main`（`31aefb8`），12 项检查全绿，[run 51950844326](https://github.com/azurekiln2333/qflistudio-core/actions/runs/51950844326)。server #3 没合并。所有者说开工之前，不写代码，不跑构建。
 
-| PR | 内容 | 检查 |
+| PR | 内容 | 状态 |
 | --- | --- | --- |
-| [core #13](https://github.com/azurekiln2333/qflistudio-core/pull/13) | GitHub 登录续期，用已登录的账号推送 | `af67c37` 全绿 |
-| [core #14](https://github.com/azurekiln2333/qflistudio-core/pull/14) | `lib/host` 接口和 GitHub 适配器 | `828f6cb` 全绿 |
-| [core #15](https://github.com/azurekiln2333/qflistudio-core/pull/15) | 账号项目清单：模型、合并、本机状态、同步 | `6b15efa` 全绿，[run 51942538030](https://github.com/azurekiln2333/qflistudio-core/actions/runs/51942538030)。之后的 `ed48cad` 只加交接记录，没有自己的检查 |
-| [server #3](https://github.com/azurekiln2333/azurekiln-qfli-server/pull/3) | 项目清单表和接口 | `ba1e84c` 全绿 |
+| [core #13](https://github.com/azurekiln2333/qflistudio-core/pull/13) | GitHub 登录续期，用已登录的账号推送 | 已合并，`66a1ae7` |
+| [core #14](https://github.com/azurekiln2333/qflistudio-core/pull/14) | `lib/host` 接口和 GitHub 适配器 | 已合并，`ba73e90` |
+| [core #15](https://github.com/azurekiln2333/qflistudio-core/pull/15) | 账号项目清单：模型、合并、本机状态、同步 | 已合并，`31aefb8` |
+| [server #3](https://github.com/azurekiln2333/azurekiln-qfli-server/pull/3) | 项目清单表和接口 | 没合并，`ba1e84c` 全绿 |
 
 - server #3 只有项目清单。工作区表和卡片归属表还没做，要另开 PR 补。
-- 交接记录：core 分支 `feat/account-projects` 的 [`.trellis/tasks/12-26-phase1-foundation/implement.md`](https://github.com/azurekiln2333/qflistudio-core/blob/feat/account-projects/.trellis/tasks/12-26-phase1-foundation/implement.md)。先读它再动手。
-- 合并顺序：core #13、#14、#15，再合 server #3。每个都要所有者点头。合 server #3 前先备份数据库。
+- 交接记录：core `main` 的 [`.trellis/tasks/12-26-phase1-foundation/implement.md`](https://github.com/azurekiln2333/qflistudio-core/blob/main/.trellis/tasks/12-26-phase1-foundation/implement.md)。先读它再动手。它写在合并之前，合并状态以上面的表为准。
+- 合 server #3 前先备份数据库，再等所有者点头。
+- next 还锁着旧的 `CORE_REF`，现在的 App 不受影响。换新版要所有者点头。
 
 ## 要求
 
