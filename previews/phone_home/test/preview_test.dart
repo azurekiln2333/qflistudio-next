@@ -709,11 +709,14 @@ void main() {
     await tester.tap(find.text('恢复默认'));
     await _settle(tester);
     // 第二遍：同一个移动，用拖动完成（向上拖一行）。
-    await tester.drag(
-      find.byTooltip('按住拖动没下载'),
-      const Offset(0, -120),
-      duration: const Duration(milliseconds: 800),
-    );
+    final dragHandle = find.byTooltip('按住拖动没下载');
+    final gesture = await tester.startGesture(tester.getCenter(dragHandle));
+    await tester.pump(const Duration(milliseconds: 500));
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump(const Duration(milliseconds: 250));
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.up();
     await _settle(tester);
     final byDrag = sheetLabels();
     // 两条路得出同一个顺序。
