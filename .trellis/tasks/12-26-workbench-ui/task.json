@@ -3,7 +3,7 @@
   "name": "workbench-ui",
   "title": "UI 重构：电脑和手机两套界面",
   "description": "电脑一套（Linux、macOS、Windows），手机一套（iOS、Android、HarmonyOS）。两套共用颜色、图标、状态和文字。",
-  "status": "in_progress",
+  "status": "planning",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-26-project-workbench",
   "relatedFiles": [],
-  "notes": "薄荷纯色，无渐变，统一圆角 8。正在做能装的手机首页预览版，所有者真机看过再补全各界面。第一期的界面代码等这个任务。",
+  "notes": "薄荷纯色，无渐变，统一圆角 8。文字方案已齐，所有者要求只出方案。能装的手机首页预览只有半成品，在分支上，没打出过包，见 implement.md。第一期的界面代码等这个任务。",
   "meta": {}
 }
