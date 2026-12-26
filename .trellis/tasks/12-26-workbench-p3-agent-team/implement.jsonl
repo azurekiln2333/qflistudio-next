@@ -1,0 +1,6 @@
+{"file":".trellis/tasks/12-26-workbench-p3-agent-team/prd.md","reason":"Scope and acceptance of this phase"}
+{"file":".trellis/tasks/12-26-project-workbench/design.md","reason":"Shared design"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Rules that gate this phase"}
+{"file":".trellis/spec/frontend/process-lifecycle.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/spec/frontend/remote-companion.md","reason":"Existing convention this phase touches"}
+{"file":".trellis/tasks/12-26-project-workbench/research/agents-and-deploy.md","reason":"Research for this phase"}

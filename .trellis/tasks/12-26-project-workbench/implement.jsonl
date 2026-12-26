@@ -1,0 +1,6 @@
+{"file":".trellis/tasks/12-26-project-workbench/prd.md","reason":"Owner decisions, defaults, phases and acceptance"}
+{"file":".trellis/tasks/12-26-project-workbench/design.md","reason":"Shared design across phases"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Release gates for each phase"}
+{"file":".trellis/spec/frontend/index.md","reason":"Frontend conventions and quality gates"}
+{"file":".trellis/spec/backend/index.md","reason":"Server conventions"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Contracts across app, server and companion"}
