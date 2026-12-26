@@ -844,7 +844,7 @@ class FilterOrderSheet extends StatelessWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
-                onReorderItem: store.reorderFilter,
+                onReorder: store.reorderFilter,
                 children: [
                   for (final (i, filter) in order.indexed)
                     Container(

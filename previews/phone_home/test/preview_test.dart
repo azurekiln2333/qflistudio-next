@@ -713,7 +713,7 @@ void main() {
     final reorderable = tester.widget<ReorderableListView>(
       find.byKey(const Key('filter-order-list')),
     );
-    reorderable.onReorderItem!.call(4, 3);
+    reorderable.onReorder.call(4, 3);
     await tester.pump();
     await _settle(tester);
     final byDrag = sheetLabels();
