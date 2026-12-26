@@ -209,7 +209,7 @@ class PreviewStore extends ChangeNotifier {
   /// 拖动落点换序。
   void reorderFilter(int from, int to) {
     final filter = filterOrder.removeAt(from);
-    filterOrder.insert(to > from ? to - 1 : to, filter);
+    filterOrder.insert(to, filter);
     notifyListeners();
   }
 
