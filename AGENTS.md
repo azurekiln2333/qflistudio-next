@@ -141,3 +141,32 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 每份文件单独提交：`docs(readme): rewrite README for users`、`docs(readme): add Simplified Chinese README`、`docs(readme): add Traditional Chinese README`、`docs: move developer notes to docs/development.md`。
 - 仓库有中文 lint 工作流时，改为检查 `docs/README.zh-CN.md` 和 `docs/README.zh-TW.md`，不再检查 `README.md`。lint 只在 GitHub Actions 跑。改了工作流走 PR。
 
+
+## 合规底线（用户 2026-12-27 要求写入）
+
+这些规则适用于全部 QFLI 仓库。要放宽其中任何一条，先停下问用户。
+口径来自 `docs/compliance/2026-11-整改任务书.md` 第 1 节。
+
+- AI 回复始终显示「内容由AI生成」。不删除、不隐藏、不做成可关闭的选项。
+- AI 写的文件始终带「本文件由 AI 生成」标识。没有注释语法的类型用 `.ai-generated` 说明文件。新增任何写文件的途径，都走 core 的 `lib/services/ai_file_header.dart`。
+- 服务端返回的 `aiGenerated: true` 不能去掉。
+- AI、在线终端、云项目、SQL 沙箱和社区，只给已登录并且验证过手机号的账号用。不加绕过的开关、测试账号和白名单。新增联网服务时，同时加进 server 的实名门槛。
+- 官方 AI 只经本公司服务器转发到 DeepSeek 官方接口。客户端里不放任何服务端密钥。鸿蒙正式版不显示自定义 AI 接口。
+- 界面如实写模型名和备案号。不使用 DeepSeek 的图标，不写「官方合作」这类话。
+- 不新增没有披露的第三方服务、SDK、统计和境外接口。需要新增时，先由用户更新隐私政策。
+- 登录日志、操作日志和举报记录留存 365 天，以 server 的 `src/audit-retention.js` 为准。不缩短，不提前清理。
+- 审核记录里只放假名，不放用户原始 ID。
+- 日志不写密钥、令牌、提问内容、AI 回复和用户代码。
+- 审核服务不可用或没有配置时，拒绝发布。任何情况下都不改成放行。
+- 额度、权限和限流只由服务端判断。客户端只显示结果。
+- 不关闭 TLS 证书校验。
+- 保留注销账号、撤回同意、用户协议、隐私政策和举报的入口。
+
+## 对外文字（用户 2026-12-26 要求）
+
+- 提交、分支名、PR、issue、评论、任务文件和 CI 输出都是公开的。
+- 只写这次改了什么、用户能看到什么变化。
+- 不写产品的经营计划、内部服务的名字和地址、没公开的功能和日期。
+- 任务来自内部文件时，只写技术上的改动，不引用、不链接、不转述那份文件。
+- 不写没修好的安全问题。直接告诉用户。
+- 拿不准能不能写，先不写，问用户。
