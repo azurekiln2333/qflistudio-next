@@ -1,26 +1,27 @@
 # 怎么做
 
-## 现在到哪了（2026-12-26 19:45，北京时间）
+## 现在到哪了（2026-12-26 21:15，北京时间）
 
-用户说「你能不能只出方案上推github」。所以这里只到文字方案，界面代码和打包都停了，由接手的 agent 做。**手机首页的样子用户还没点头，** 他要在真机上看过再定。
+安卓预览包打出来了，等用户装上看。**手机首页的样子用户还没点头。** 除了这个预览，用户只要方案，正式界面代码没开始。
 
 ## 先做：能装的手机首页预览
 
-只有首页、工作区清单和项目详情，用编的数据，不连网，不读写文件。现在的首页一行不改，不合并。
+只有首页和项目详情，用编的数据，不连网，不读写文件。现在的首页一行不改，不合并。
 
-**已有的半成品：** 分支 `claude/project-thread-fwu7ks`，目录 `previews/phone_home/`，工作流 `.github/workflows/ui-preview.yml`。它是独立小应用，包名 `com.azurekiln.qflistudio.uipreview`，能和正式 App 并排装。提交 `67b9e66`，run `51942612503` 停在静态检查，还没打出过包，测试也没跑到。剩下的事：
+在分支 `claude/project-thread-fwu7ks`，目录 `previews/phone_home/`，工作流 `.github/workflows/ui-preview.yml`。它是独立小应用，包名 `com.azurekiln.qflistudio.uipreview`，能和正式 App 并排装。提交 `17e8a02`，run `51951482478`：静态检查、测试、安卓包、iPhone 包全过。截图在这次 run 的 `phone-home-screenshots`，还没人看过。
 
-1. `lib/data.dart` 的 `StepState` 和 Flutter 自带的重名，改名。
-2. `lib/settings.dart` 里用小数当键的常量 `Map`，去掉 `const`。
-3. `flutter analyze` 加 `--no-fatal-infos`，Flutter 3.50 会对 `material.dart` 报弃用提示，主工作流也是这么跑的。
-4. `lib/home.dart` 的常显搜索栏换成标题顶栏，加「项目、工作区」切换和工作区清单。
+和现在的方案不一样的地方，用户看过样子以后再改：
+
+1. 顶上还是常显的搜索栏，要换成标题顶栏（`lib/home.dart`）。
+2. 没有「项目、工作区」切换和工作区清单。
+3. 动效是早先的，没按 `design.md` 新的「动效」表。长按项目还是打开详情，不是多选。
 
 | 文件 | 管什么 |
 | --- | --- |
 | `lib/tokens.dart` | 全部颜色、圆角、字体，`QfliTokens`（`ThemeExtension`）和主题。圆角只有 `defaultRadius` |
 | `lib/glass.dart` | `QfliGlass`，玻璃和纯色回退唯一的实现 |
 | `lib/avatar.dart` | 头像和五段环 |
-| `lib/data.dart` | 示例数据：24 个编的项目，和网页样张一样。补 3 个工作区：一个有事等你，一个有成员没下载，一个安静 |
+| `lib/data.dart` | 示例数据：24 个编的项目，和网页样张一样。还要补 3 个工作区：一个有事等你，一个有成员没下载，一个安静 |
 | `lib/home.dart`、`cards.dart`、`sheets.dart` | 首页、卡片和行、弹层 |
 | `lib/settings.dart` | 预览用的开关：深浅色、玻璃或纯色、圆角 4 到 10、最慢一帧的毫秒数 |
 | `test/preview_test.dart` | 截图、筛选、撤销合并、字体 200%、对比度、不许有渐变和第二个圆角 |
@@ -31,8 +32,8 @@
 
 | 系统 | 出什么 | 怎么装 |
 | --- | --- | --- |
-| 安卓 | arm64 的 APK，测试签名 | 从 run 页面下载，直接装。签名钥匙留在缓存里，下一版能盖着装 |
-| iPhone | 没签名的 IPA | 要用自己的 Apple ID 或证书重签才能装 |
+| 安卓 | arm64 的 APK，18 MB，测试签名 | 登录 GitHub，从 run 页面最下面的 Artifacts 下载，直接装。包留 30 天。签名钥匙留在缓存里，下一版能盖着装 |
+| iPhone | 没签名的 IPA，8 MB | 要用自己的 Apple ID 或证书重签才能装 |
 | 鸿蒙 | 工作流里还没有这一项 | 照 `app-installers.yml` 的 `ohos` 任务加。出来的 HAP 没签名，也要自己签 |
 
 ## 正式做的步骤
