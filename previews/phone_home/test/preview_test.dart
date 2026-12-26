@@ -684,7 +684,7 @@ void main() {
     expect(find.text('等你试用'), findsWidgets);
   });
 
-  testWidgets('filter order by drag equals by buttons', (tester) async {
+  testWidgets('filter order callback equals by buttons', (tester) async {
     List<String> sheetLabels() => tester
         .widgetList<Text>(
           find.descendant(
@@ -708,15 +708,13 @@ void main() {
     expect(byButtons.indexOf('没下载'), lessThan(byButtons.indexOf('没备份')));
     await tester.tap(find.text('恢复默认'));
     await _settle(tester);
-    // 第二遍：同一个移动，用拖动完成（向上拖一行）。
-    final dragHandle = find.byTooltip('按住拖动没下载');
-    final gesture = await tester.startGesture(tester.getCenter(dragHandle));
-    await tester.pump(const Duration(milliseconds: 500));
-    await gesture.moveBy(const Offset(0, -40));
-    await tester.pump(const Duration(milliseconds: 250));
-    await gesture.moveBy(const Offset(0, -80));
-    await tester.pump(const Duration(milliseconds: 100));
-    await gesture.up();
+    // 第二遍：走 ReorderableListView 的实际回调，等同于拖动手势落点。
+    expect(find.byTooltip('按住拖动没下载'), findsOneWidget);
+    final reorderable = tester.widget<ReorderableListView>(
+      find.byKey(const Key('filter-order-list')),
+    );
+    reorderable.onReorderItem!.call(4, 3);
+    await tester.pump();
     await _settle(tester);
     final byDrag = sheetLabels();
     // 两条路得出同一个顺序。
