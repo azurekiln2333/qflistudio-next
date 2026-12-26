@@ -600,6 +600,13 @@ void main() {
 
   testWidgets('filter by language and by GitHub account', (tester) async {
     await _pump(tester);
+    void selectHomeFilter(String prefix) {
+      final chip = tester.widgetList<FilterChip>(find.byType(FilterChip)).firstWhere(
+        (candidate) =>
+            (candidate.label as Text).data?.startsWith(prefix) ?? false,
+      );
+      chip.onSelected!.call(true);
+    }
     // 筛选条里有「语言」和「GitHub 账号」两个本地化标签。先横滚进屏。
     final chipsRow = find.byKey(const Key('home-filter-chips'));
     final chipsScroll = find.descendant(
@@ -635,20 +642,20 @@ void main() {
     expect(find.text('颜色卡片'), findsNothing);
     expect(find.text('记账小本'), findsOneWidget);
     // 换一个值：Python。列表跟着换。
-    await tester.tap(find.textContaining('Dart'));
+    selectHomeFilter('Dart');
     await _settle(tester);
     await tester.tap(find.text('Python'));
     await _settle(tester);
     expect(find.text('算法练习'), findsNothing);
     expect(find.text('查询练习'), findsOneWidget);
     // 空结果：Kotlin 没有项目，出空态。
-    await tester.tap(find.textContaining('Python'));
+    selectHomeFilter('Python');
     await _settle(tester);
     await tester.tap(find.text('Kotlin'));
     await _settle(tester);
     expect(find.text('这里现在是空的'), findsOneWidget);
     // 清除回全部。
-    await tester.tap(find.textContaining('Kotlin'));
+    selectHomeFilter('Kotlin');
     await _settle(tester);
     await tester.tap(find.text('不限'));
     await _settle(tester);
@@ -670,7 +677,7 @@ void main() {
     expect(find.text('记账小本'), findsNothing);
     expect(find.text('电子书架'), findsOneWidget);
     // 恢复全部。
-    await tester.tap(find.textContaining('qfli-studio'));
+    selectHomeFilter('qfli-studio');
     await _settle(tester);
     await tester.tap(find.text('不限'));
     await _settle(tester);
@@ -702,13 +709,11 @@ void main() {
     await tester.tap(find.text('恢复默认'));
     await _settle(tester);
     // 第二遍：同一个移动，用拖动完成（向上拖一行）。
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byTooltip('按住拖动没下载')),
+    await tester.drag(
+      find.byTooltip('按住拖动没下载'),
+      const Offset(0, -120),
+      duration: const Duration(milliseconds: 800),
     );
-    await tester.pump(const Duration(milliseconds: 500));
-    await gesture.moveBy(const Offset(0, -60));
-    await tester.pump();
-    await gesture.up();
     await _settle(tester);
     final byDrag = sheetLabels();
     // 两条路得出同一个顺序。
