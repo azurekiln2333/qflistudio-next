@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>QFLI 首页样张</title>
+<meta name="claude:search" content="QFLI 编程工作台的首页样张，手机和电脑、浅色和深色都有，薄荷绿纯色，没有渐变。手机是 MD3 的底部导航、搜索栏、筛选条和底部弹层，加上玻璃，可以切换玻璃和纯色对比。A visual design check for a coding workbench home screen in flat mint Material 3 style. 项目都是编的示例。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="hd">
+  <h1>QFLI 首页样张</h1>
+  <p>薄荷，全部纯色。手机更像 MD3，玻璃只在顶栏、底栏和弹层。项目都是编的，往下滑能看玻璃。</p>
+</header>
+<div class="pick" role="group" aria-label="玻璃或纯色">
+  <button id="g1" data-gl="1" aria-pressed="true">玻璃</button>
+  <button id="g0" data-gl="0" aria-pressed="false">纯色</button>
+</div>
+<main id="out"></main>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
