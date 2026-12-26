@@ -70,6 +70,8 @@ class PreviewShell extends StatefulWidget {
 
 class _PreviewShellState extends State<PreviewShell> {
   final _scrolled = ValueNotifier(false);
+  final _searchOpen = ValueNotifier(false);
+  final _selecting = ValueNotifier(false);
   int _tab = 0;
   bool _covered = false;
 
@@ -89,6 +91,8 @@ class _PreviewShellState extends State<PreviewShell> {
   @override
   void dispose() {
     _scrolled.dispose();
+    _searchOpen.dispose();
+    _selecting.dispose();
     super.dispose();
   }
 
@@ -119,12 +123,14 @@ class _PreviewShellState extends State<PreviewShell> {
                   HomeView(
                     store: widget.store,
                     scrolled: _scrolled,
+                    searchOpen: _searchOpen,
+                    selecting: _selecting,
                     covered: _covered,
                     onSheet: _sheet,
                   ),
                   const _Later('工具'),
                   const _Later('教程'),
-                  SettingsView(settings: widget.settings),
+                  SettingsView(settings: widget.settings, store: widget.store),
                 ],
               ),
               if (widget.settings.meter)
@@ -138,16 +144,26 @@ class _PreviewShellState extends State<PreviewShell> {
           ),
           floatingActionButton: _tab != 0
               ? null
-              : ValueListenableBuilder(
-                  valueListenable: _scrolled,
-                  builder: (context, up, _) => FloatingActionButton.extended(
-                    isExtended: !up,
-                    tooltip: '说件事',
-                    onPressed: () =>
-                        _sheet((_) => SaySheet(store: widget.store)),
-                    icon: const SymIcon(Sym.addComment, size: 24),
-                    label: const Text('说件事'),
+              : ListenableBuilder(
+                  listenable: Listenable.merge(
+                    [_scrolled, _searchOpen, _selecting, widget.store],
                   ),
+                  builder: (context, _) {
+                    // 搜索打开或多选时主按钮整个收起。
+                    if (_searchOpen.value || _selecting.value) {
+                      return const SizedBox.shrink();
+                    }
+                    // 说件事交给 AI 做，要网，离线禁用。
+                    return FloatingActionButton.extended(
+                      isExtended: !_scrolled.value,
+                      tooltip: '说件事',
+                      onPressed: widget.store.offline
+                          ? null
+                          : () => _sheet((_) => SaySheet(store: widget.store)),
+                      icon: const SymIcon(Sym.addComment, size: 24),
+                      label: const Text('说件事'),
+                    );
+                  },
                 ),
           bottomNavigationBar: QfliGlass(
             grouped: true,

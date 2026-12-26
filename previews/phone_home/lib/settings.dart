@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'data.dart';
+import 'glass.dart';
+import 'sheets.dart';
 import 'tokens.dart';
 
 /// 预览版自己的开关，正式应用里不会有圆角这一项。
 class PreviewSettings extends ChangeNotifier {
   ThemeMode mode = ThemeMode.system;
-  bool glass = true;
+  bool glass = QfliGlass.defaultEnabled;
   double radius = QfliTokens.defaultRadius;
   bool meter = false;
 
@@ -17,9 +20,10 @@ class PreviewSettings extends ChangeNotifier {
 }
 
 class SettingsView extends StatelessWidget {
-  const SettingsView({required this.settings, super.key});
+  const SettingsView({required this.settings, required this.store, super.key});
 
   final PreviewSettings settings;
+  final PreviewStore store;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +81,32 @@ class SettingsView extends StatelessWidget {
             values: const {false: '不看', true: '显示最慢一帧'},
             selected: settings.meter,
             onChanged: (v) => settings.update(() => settings.meter = v),
+          ),
+        ),
+        // 演示首页顶行的各种提示状态。预览专用，正式应用没有这一项。
+        ListenableBuilder(
+          listenable: store,
+          builder: (context, _) => item(
+            '演示首页提示',
+            FilledButton.tonal(
+              onPressed: () => showQfliSheet<void>(
+                context,
+                (_) => FilterValueSheet(
+                  title: '演示首页提示',
+                  values: [
+                    for (final n in HomeNotice.values) n.label,
+                  ],
+                  selected: store.notice?.label,
+                  onPick: (label) {
+                    store.showNotice(switch (label) {
+                      null => null,
+                      final s => HomeNotice.values.firstWhere((n) => n.label == s),
+                    });
+                  },
+                ),
+              ),
+              child: Text(store.notice?.label ?? '无'),
+            ),
           ),
         ),
       ],

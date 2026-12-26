@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,14 @@ import 'tokens.dart';
 ///
 /// 系统开了高对比度，或者设置里选了纯色，就换成实色。
 class QfliGlass extends StatelessWidget {
+  static bool isEnabledByDefaultOn(String operatingSystem) {
+    final name = operatingSystem.toLowerCase();
+    return name != 'ohos' && name != 'harmonyos';
+  }
+
+  static bool get defaultEnabled =>
+      isEnabledByDefaultOn(Platform.operatingSystem);
+
   const QfliGlass({
     required this.child,
     required this.tint,

@@ -120,14 +120,17 @@ class _WaitingCardState extends State<WaitingCard> {
                       child: const Text('试用'),
                     ),
                     FilledButton.tonal(
-                      onPressed: _merge,
+                      // 合并要网，离线禁用。
+                      onPressed: widget.store.offline ? null : _merge,
                       child: const Text('合并'),
                     ),
                   ],
                   _ => [
                     FilledButton.tonal(
-                      onPressed: () =>
-                          widget.store.start(p, job.title, live: '正在改测试'),
+                      // 让它改测试是 AI 活，要网，离线禁用。
+                      onPressed: widget.store.offline
+                          ? null
+                          : () => widget.store.start(p, job.title, live: '正在改测试'),
                       child: const Text('让它改测试'),
                     ),
                     FilledButton.tonal(
@@ -222,12 +225,20 @@ class ProjectRow extends StatelessWidget {
     required this.project,
     required this.store,
     required this.onDetails,
+    this.selecting = false,
+    this.selected = false,
+    this.onToggle,
     super.key,
   });
 
   final Project project;
   final PreviewStore store;
   final VoidCallback onDetails;
+
+  /// 多选模式：点行是勾选，头像换成勾。
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +257,8 @@ class ProjectRow extends StatelessWidget {
           ),
           textStyle: WidgetStatePropertyAll(qfliText(14, 600)),
         ),
-        onPressed: () => store.push(p),
+        // 推送要网，离线禁用。
+        onPressed: store.offline ? null : () => store.push(p),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -258,7 +270,8 @@ class ProjectRow extends StatelessWidget {
       ),
       LocalState.missing => IconButton(
         tooltip: '下载',
-        onPressed: () => store.download(p),
+        // 下载要网，离线禁用。
+        onPressed: store.offline ? null : () => store.download(p),
         icon: SymIcon(Sym.download, size: 22, color: t.ink),
       ),
       _ => null,
@@ -285,22 +298,39 @@ class ProjectRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: qfliText(14, 400, height: 1.4, color: t.mute, tabular: true),
           ),
-        if (large && action != null)
+        if (large && !selecting && action != null)
           Padding(padding: const EdgeInsets.only(top: 6), child: action),
       ],
     );
     return Material(
       color: t.card,
       child: InkWell(
-        onTap: () => toast(context, '这一版还没画项目页，点右边三个点看详情'),
-        onLongPress: onDetails,
+        onTap: selecting ? onToggle : () => toast(context, '这一版还没画项目页，点右边三个点看详情'),
+        onLongPress: selecting ? null : onToggle,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 72),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
             child: Row(
               children: [
-                ProjectAvatar(p),
+                // 多选时头像换成勾：选中上色打勾，没选是灰块。
+                if (selecting)
+                  SizedBox.square(
+                    dimension: 44,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selected ? t.tonal : t.sunk,
+                        borderRadius: t.corners,
+                      ),
+                      child: selected
+                          ? Center(
+                              child: SymIcon(Sym.check, size: 22, color: t.onTonal),
+                            )
+                          : null,
+                    ),
+                  )
+                else
+                  ProjectAvatar(p),
                 const SizedBox(width: 14),
                 Expanded(child: text),
                 if (running)
@@ -311,6 +341,8 @@ class ProjectRow extends StatelessWidget {
                       child: SymIcon(job.where, size: 20, color: t.mute),
                     ),
                   )
+                else if (selecting)
+                  const SizedBox(width: 12)
                 else ...[
                   if (!large) ?action,
                   IconButton(
@@ -319,6 +351,94 @@ class ProjectRow extends StatelessWidget {
                     icon: SymIcon(Sym.moreHoriz, size: 22, color: t.mute),
                   ),
                 ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 一行工作区：名字、成员、有事时的状态行。
+class WorkspaceRow extends StatelessWidget {
+  const WorkspaceRow({
+    required this.workspace,
+    required this.onDetails,
+    super.key,
+  });
+
+  final Workspace workspace;
+  final VoidCallback onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = QfliTokens.of(context);
+    final w = workspace;
+    final waiting = w.waitingCount;
+    final running = w.runningCount;
+    final missing = w.missingCount;
+    final status = <Widget>[];
+    if (waiting > 0) {
+      status.add(Text('$waiting 件等你', style: qfliText(14, 600, color: t.wait)));
+    }
+    if (running > 0) {
+      status.add(Text('$running 件在跑', style: qfliText(14, 600, color: t.running)));
+    }
+    if (missing > 0) {
+      status.add(Text('$missing 个没下载', style: qfliText(14, 400, color: t.mute)));
+    }
+    return Material(
+      color: t.card,
+      child: InkWell(
+        onTap: onDetails,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 42,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: t.tonal,
+                      borderRadius: t.corners,
+                    ),
+                    child: Center(
+                      child: SymIcon(Sym.groupWork, size: 24, color: t.onTonal),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        w.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: qfliText(16, 550, height: 1.45, color: t.ink),
+                      ),
+                      Text(
+                        '${w.members.length} 个项目 · ${w.memberNames}…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: qfliText(14, 400, height: 1.4, color: t.mute),
+                      ),
+                      if (status.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Wrap(spacing: 10, runSpacing: 2, children: status),
+                      ],
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: '${w.name}的详情',
+                  onPressed: onDetails,
+                  icon: SymIcon(Sym.moreHoriz, size: 22, color: t.mute),
+                ),
               ],
             ),
           ),

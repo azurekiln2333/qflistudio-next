@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'motion.dart';
 import 'tokens.dart';
 
 /// 浅底、浅字、深底、深字。同一个项目在哪台设备上都是同一格。
@@ -32,12 +33,12 @@ class _ProjectAvatarState extends State<ProjectAvatar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 800),
+    duration: QfliMotion.halfPulse,
   );
 
   void _sync() {
-    final run =
-        widget.project.running && !MediaQuery.disableAnimationsOf(context);
+    // 减弱动态效果时不闪，正在做的那段画 running 实色。
+    final run = widget.project.running && !QfliMotion.reduced(context);
     if (run && !_pulse.isAnimating) {
       _pulse.repeat(reverse: true);
     } else if (!run && _pulse.isAnimating) {
@@ -104,6 +105,7 @@ class _ProjectAvatarState extends State<ProjectAvatar>
                     job: p.job,
                     progress: p.job == null ? p.value / 100 : null,
                     pulse: _pulse,
+                    reduced: QfliMotion.reduced(context),
                   ),
                   child: box,
                 ),
@@ -120,6 +122,7 @@ class LoopRingPainter extends CustomPainter {
     required this.job,
     required this.progress,
     required this.pulse,
+    required this.reduced,
   }) : step = job?.step,
        state = job?.state,
        super(repaint: pulse);
@@ -130,6 +133,9 @@ class LoopRingPainter extends CustomPainter {
   final LoopState? state;
   final double? progress;
   final Animation<double> pulse;
+
+  /// 系统开了减弱动态效果：正在做的那段用 running 实色，不闪。
+  final bool reduced;
 
   static const double _sweep = 2 * math.pi * .135;
   static const double _top = -math.pi / 2;
@@ -164,9 +170,12 @@ class LoopRingPainter extends CustomPainter {
           : switch (state!) {
               LoopState.wait => tokens.waitFill,
               LoopState.failed => tokens.errorFill,
-              LoopState.run => tokens.brand.withValues(
-                alpha: 1 - .75 * Curves.easeInOut.transform(pulse.value),
-              ),
+              // 减弱时实色 running，不闪。
+              LoopState.run => reduced
+                  ? tokens.running
+                  : tokens.brand.withValues(
+                      alpha: 1 - .75 * Curves.easeInOut.transform(pulse.value),
+                    ),
             };
       if (i == step && state == LoopState.run) {
         canvas.drawArc(
@@ -192,5 +201,6 @@ class LoopRingPainter extends CustomPainter {
       old.step != step ||
       old.state != state ||
       old.progress != progress ||
+      old.reduced != reduced ||
       old.tokens != tokens;
 }
