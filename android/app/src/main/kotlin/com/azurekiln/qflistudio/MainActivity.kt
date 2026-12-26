@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
         bridge.flushPending()
 
         registerFormFactorChannel(flutterEngine)
+        registerAccessibilityChannel(flutterEngine)
     }
 
     /**
@@ -106,6 +107,17 @@ class MainActivity : FlutterActivity() {
         shareInbox?.dispose()
         shareInbox = null
         super.onDestroy()
+    }
+
+    /** 「无障碍能力」通道：玻璃的降低透明度与 SDK 级别读取。 */
+    private fun registerAccessibilityChannel(flutterEngine: FlutterEngine) {
+        val accessibility = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            QfliAccessibilityBridge.CHANNEL,
+        )
+        accessibility.setMethodCallHandler(
+            QfliAccessibilityBridge(applicationContext.contentResolver),
+        )
     }
 
     private companion object {

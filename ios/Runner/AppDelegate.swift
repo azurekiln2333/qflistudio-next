@@ -28,6 +28,8 @@ import UIKit
       guard call.method == "getFormFactor" else { reply(FlutterMethodNotImplemented); return }
       reply(UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone")
     }
+    // 无障碍能力：玻璃的「降低透明度」读取；getSdkInt 仅 Android，iOS 回 notImplemented。
+    AccessibilityBridge().install(on: engineBridge.applicationRegistrar.messenger())
     let channel = FlutterMethodChannel(
       name: "qflistudio/platform", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     platformChannel = channel
