@@ -1,0 +1,6 @@
+{"file":".trellis/tasks/12-26-workbench-ui-redesign/prd.md","reason":"Requirements, user decisions and acceptance"}
+{"file":".trellis/tasks/12-26-workbench-ui-redesign/design.md","reason":"Colour, type, spacing, glass values and fallbacks"}
+{"file":".trellis/tasks/12-26-workbench-ui-redesign/screens.md","reason":"Screens, states and where existing features go"}
+{"file":".trellis/tasks/12-26-workbench-ui-redesign/components.md","reason":"Component states mapped to core widgets"}
+{"file":".trellis/spec/frontend/large-screen-workbench.md","reason":"Existing workbench contracts that remain in force"}
+{"file":".trellis/tasks/11-12-agents-workbench/research/F-rework-audit.md","reason":"Why the earlier redesign was rolled back"}
