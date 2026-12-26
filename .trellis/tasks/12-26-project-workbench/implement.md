@@ -5,26 +5,50 @@
 ## 顺序
 
 1. `12-26-workbench-p1-loop` 和 `12-26-workbench-ui` 一起走。底层先做，界面等样张定稿。
-2. `12-26-workbench-p2-devices`。先量内存、先测网络，再做加密和设备名单，最后做遥控和换机器。
-3. `12-26-workbench-p3-agent-team` 和 `12-26-workbench-p4-deploy` 互不依赖，可以分给两个 agent。
-4. `12-26-workbench-p5-multi-host`。
-5. `12-26-workbench-p6-runners`。
+2. `12-26-workbench-ohos-storage`。第一期的一圈走通后马上做。
+3. `12-26-workbench-p2-devices`。先量内存、先测网络，再做加密和设备名单，最后做遥控和换机器。
+   `12-26-workbench-build-templates` 和它同时做，互不挡路。
+4. `12-26-workbench-p3-agent-team` 和 `12-26-workbench-p4-deploy` 互不依赖，可以分给两个 agent。
+5. `12-26-workbench-p5-multi-host`。
+6. `12-26-workbench-p6-runners`。
 
 ## 第一期的顺序
 
-- [ ] core `lib/github`：保存续期令牌并自动续期。
-- [ ] core `lib/git`：推送用已登录的账号。
-- [ ] core `lib/host`：`GitHost` 接口和 GitHub 适配器。登录和列仓库的行为不变。
-- [ ] server：项目清单表、卡片归属表和接口。新表只加，不改旧表。上线前先备份数据库。
-- [ ] core：账号项目清单，合并云项目和本地项目。
+`[~]` 表示代码写好、检查全绿、等所有者点头合并。别重写，先读 `prd.md` 的「第一期底层已经写好」。
+
+- [~] core `lib/github`：保存续期令牌并自动续期。core #13。
+- [~] core `lib/git`：推送用已登录的账号。core #13。
+- [~] core `lib/host`：`GitHost` 接口和 GitHub 适配器。登录和列仓库的行为不变。core #14。
+- [~] server：项目清单表和接口。server #3。合并前先备份数据库。
+- [ ] server：工作区表和卡片归属表。server #3 里没有这两张。新表只加，不改旧表。
+- [~] core：账号项目清单的模型、合并和同步。core #15。首页还没用上它。
+- [ ] next：四个 PR 合并后，更新 `CORE_REF`。
 - [ ] next：网页和 Flutter 安卓的构建模板。
 - [ ] core `lib/workbench`：卡片、步骤、构建状态、合并。
 - [ ] core：首页和卡片页，照 `12-26-workbench-ui` 的定稿。
 
 ## 所有者要做的事
 
-- [ ] 在 GitHub 的应用设置里，把 QFLI 的 GitHub App 权限开到 Contents、Pull requests、Actions、Workflows 读写。已经装过的账号要再同意一次。
-- [ ] 每个 PR 全绿后点头合并。
+只有所有者能做这些。谁轮到那一期，先问所有者准备好没有。密钥和账号不写进仓库。
+
+| 什么时候要 | 要准备什么 | 没有它，什么做不了 |
+| --- | --- | --- |
+| 试第一期之前 | GitHub App 权限开到 Contents、Pull requests、Actions、Workflows 读写。装过的账号要再同意一次 | AI 推不了代码、开不了合并请求、加不了构建文件 |
+| 合 server #3 之前 | 手动备份一次数据库 | server #3 不能合 |
+| 第一期发布之前 | 定数据库备份放哪：另一台自己的机器，或一个对象存储桶。再把解密钥匙单独存好 | 每天的自动备份做不了，第一期过不了安全规则 |
+| 第一期 | 每个 PR 全绿后点头合并。试一遍首页和整圈 | 后面的期不能开始 |
+| 补鸿蒙存储时 | 一台鸿蒙手机，和现有的鸿蒙签名材料 | 测不了登录能不能留住 |
+| 第二期动手前 | 一个 DNS 放在 Cloudflare 的域名，和一个只能管隧道的 API 令牌 | Cloudflare Tunnel 这条路用不了。同一网络和自己的中继照常 |
+| 第二期动手前 | 移动、联通、电信的手机卡各试 10 分钟 | 定不了隧道和中继谁排前面 |
+| 第二期动手前 | 一台 2 核 2 GB 的 VPS，用来量内存 | 不知道小 VPS 能不能跑 AI |
+| 第二期做通知时 | 付费的苹果开发者账号 | iPhone 收不到后台通知，也出不了正式安装包 |
+| 第二期做通知时 | 在 AppGallery Connect 给应用开推送，申请「服务与通讯」类消息 | 鸿蒙后台通知没有，或被当成营销消息限量 |
+| 第二期做通知时 | 一个 Firebase 项目 | 有 Google 服务的安卓收不到后台通知 |
+| 应用上架后 | 小米、OPPO、vivo、荣耀、华为各家的推送申请 | 国内安卓只能在应用开着时收到 |
+| 第四期动手前 | Komodo 里建一个专用用户，只给要上线的项目「执行」和「看日志」权限 | 上线和回滚做不了。不要用管理员密钥代替 |
+| 第四期动手前 | 一个单独的部署仓库，和一个坏了也不要紧的服务 | 没地方试上线和回滚 |
+| 第五期动手前 | Gitee 和 CNB 的账号。CNB 的一键授权要先送审 | 只能用粘贴令牌的方式，或只备份到其中一家 |
+| 第六期动手前 | 问 GitHub：能不能从应用里替用户开 Codespaces。另备一台不放数据库的机器 | Codespaces 和 QFLI 服务器这两种不能开放 |
 
 ## 每期都要查
 

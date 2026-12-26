@@ -8,7 +8,22 @@
 
 ## 先后关系
 
-只支持 GitHub。底层部分已开工：GitHub 登录续期和推送、托管平台接口、账号项目清单。界面等 12-26-workbench-ui 定稿。
+只支持 GitHub。界面等 12-26-workbench-ui 定稿。鸿蒙等 12-26-workbench-ohos-storage 做完再加入。
+
+## 底层已经写好，别重写
+
+2026-12-26 写完，所有者叫停了写代码。四个 PR 都没合并。所有者说开工之前，不写代码，不跑构建。
+
+| PR | 内容 | 检查 |
+| --- | --- | --- |
+| [core #13](https://github.com/azurekiln2333/qflistudio-core/pull/13) | GitHub 登录续期，用已登录的账号推送 | `af67c37` 全绿 |
+| [core #14](https://github.com/azurekiln2333/qflistudio-core/pull/14) | `lib/host` 接口和 GitHub 适配器 | `828f6cb` 全绿 |
+| [core #15](https://github.com/azurekiln2333/qflistudio-core/pull/15) | 账号项目清单：模型、合并、本机状态、同步 | `6b15efa` 全绿，[run 51942538030](https://github.com/azurekiln2333/qflistudio-core/actions/runs/51942538030)。之后的 `ed48cad` 只加交接记录，没有自己的检查 |
+| [server #3](https://github.com/azurekiln2333/azurekiln-qfli-server/pull/3) | 项目清单表和接口 | `ba1e84c` 全绿 |
+
+- server #3 只有项目清单。工作区表和卡片归属表还没做，要另开 PR 补。
+- 交接记录：core 分支 `feat/account-projects` 的 [`.trellis/tasks/12-26-phase1-foundation/implement.md`](https://github.com/azurekiln2333/qflistudio-core/blob/feat/account-projects/.trellis/tasks/12-26-phase1-foundation/implement.md)。先读它再动手。
+- 合并顺序：core #13、#14、#15，再合 server #3。每个都要所有者点头。合 server #3 前先备份数据库。
 
 ## 要求
 
@@ -30,6 +45,7 @@
 - 上线
 - 一个项目同时跑几件事
 - 一张卡改几个仓库
+- 鸿蒙，和网页、Flutter 安卓以外的构建模板
 - GitHub 以外的平台
 - iPhone 安装包
 

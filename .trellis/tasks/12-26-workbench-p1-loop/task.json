@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-26-project-workbench",
   "relatedFiles": [],
-  "notes": "只支持 GitHub。底层部分已开工：GitHub 登录续期和推送、托管平台接口、账号项目清单。界面等 12-26-workbench-ui 定稿。",
+  "notes": "底层代码在 core #13、#14、#15 和 server #3，全绿未合并，不要重写。所有者已叫停写代码。",
   "meta": {}
 }

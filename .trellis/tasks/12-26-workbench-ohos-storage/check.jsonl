@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/12-26-workbench-ohos-storage/prd.md","reason":"Scope and acceptance"}
+{"file":".trellis/tasks/12-26-project-workbench/security.md","reason":"Rules that gate this work"}
+{"file":".trellis/spec/frontend/ohos-runtime-guide.md","reason":"HarmonyOS runtime conventions"}
+{"file":".trellis/spec/frontend/authentication.md","reason":"Credential handling"}
