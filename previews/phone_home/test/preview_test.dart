@@ -222,6 +222,18 @@ void main() {
     expect(find.text('家用账本'), findsNothing);
   });
 
+  testWidgets('create from the workspace tab selects projects', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('工作区'));
+    await _settle(tester);
+    await tester.tap(find.text('新建工作区'));
+    await _settle(tester);
+    expect(find.text('已选 0 个'), findsOneWidget);
+    await tester.tap(find.text('记账小本'));
+    await _settle(tester);
+    expect(find.text('已选 1 个'), findsOneWidget);
+  });
+
   testWidgets('workspace rows show status and open details', (tester) async {
     await _pump(tester);
     await tester.tap(find.text('工作区'));
