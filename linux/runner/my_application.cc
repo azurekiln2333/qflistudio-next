@@ -28,6 +28,17 @@ static void platform_method_call(FlMethodChannel* channel, FlMethodCall* call,
   if (g_strcmp0(method, "shareFile") == 0) {
     g_autoptr(FlValue) supported = fl_value_new_bool(FALSE);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(supported));
+  } else if (g_strcmp0(method, "windowButtonLayout") == 0) {
+    // Report the desktop's gtk-decoration-layout so the Dart title bar can
+    // place minimize / maximize / close on the correct side. The setting
+    // looks like "menu:minimize,maximize,close" (left of the colon is the
+    // left side). Default: buttons on the right.
+    g_autoptr(GtkSettings) settings = gtk_settings_get_default();
+    g_autofree gchar* layout = nullptr;
+    g_object_get(settings, "gtk-decoration-layout", &layout, nullptr);
+    const gchar* value = layout != nullptr ? layout : "menu:minimize,maximize,close";
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_string(value)));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
