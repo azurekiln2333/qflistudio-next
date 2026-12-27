@@ -30,19 +30,23 @@ separate from cloud compilation and widget tests.
   MaterialApp.home, with the retained editor host inside its center. Root
   dialogs therefore cover the whole workbench. Phone keeps its existing host.
 - Window width only changes sidebar presentation. Narrow tablet/desktop windows
-  remain workbenches. The 80dp NavigationRail and one sidebar slot never become a phone
-  project-list route. WorkbenchTheme is scoped below the app's common theme.
-- Explorer (Projects | Files pages) and Agents switch one retained sidebar. Each file explorer is
-  created on first visit and keyed by its editor owner. Hidden bodies exclude
-  input, focus and semantics and disable tickers.
+  remain workbenches. The fixed 208dp left rail and one center content region
+  never become a phone project-list route. WorkbenchTheme is scoped below the
+  app's common theme.
+- The left rail holds 项目 / 会话 / 工具 / 教程, then the favourite projects,
+  then 设置 and 我的 at the bottom. The center region swaps its content per
+  activity; the rail does not move. A hidden body excludes input, focus and
+  semantics and disables tickers.
 - Utility pages hide, rather than close, the active retained session. Profile
   is reached from the bottom avatar; returning restores its exact session key.
-- GitHub is a ProjectScope in the existing Home TabController/TabBarView. Known
-  expired connections keep a reconnect entry. Explicit disconnect hides the
-  tab without deleting its saved position or local projects.
-- GitHub connection controls live in Profile. The inline list searches,
-  refreshes, paginates, clones and opens local mappings in place. Hidden Profile
-  cancels only the device authorization flow it owns.
+- The phone home drops the old 历史 / 全部 / 收藏 / 云项目 / Agents / GitHub
+  tab row. It shows a filter bar above one project list ordered 等你 / 在跑 /
+  其他, plus a 项目 / 工作区 toggle. The phone top bar keeps the title plus a
+  search button.
+- GitHub connection controls live in Profile. GitHub repositories merge into
+  the project list and the add-project flow; GitHub is not a first-level home
+  tab. Known expired connections keep a reconnect entry. Explicit disconnect
+  keeps the saved position and local projects.
 - `github_project_links.json` stores version=1 and links from `github.com:<id>`
   to local project IDs. It never stores tokens, URLs containing credentials or
   paths. Registry relocation therefore does not invalidate project identity.
@@ -118,64 +122,73 @@ stable key. Inserting an unkeyed Positioned scrim ahead of an unkeyed sidebar
 reuses the wrong slot and disposes the file tree during resize. Keep the
 existing desktop/tablet file-tree identity assertions across both breakpoints.
 
-## 8. Workbench UI cleanup (task 11-25-workbench-ui-cleanup)
+## 8. Workbench new layout (task 12-26-workbench-ui)
 
-Supersedes earlier rules where they conflict.
+Supersedes earlier layout rules where they conflict. The old 80dp NavigationRail
+with an MD3 capsule indicator, the 300dp shared sidebar holding the project
+list, the `ExplorerPage { projects, files }` sidebar switch, the 220–480dp
+draggable sidebar, and GitHub-as-a-home-tab are all retired. Behaviour
+contracts (one retained editor, retained sessions, folder-drop intake, retained
+identity, GitHub auth, form factor, zoom) are unchanged.
 
 #### 1. Scope / Trigger
-Apply to desktop/tablet shell navigation, embedded editor chrome, project/session entry, MD3 density, retained center overlays, tool pages, UI zoom and screenshot fixtures. Phone navigation, presentation and form-factor resolution are unchanged. Replace obsolete references to a 52dp rail or independent Projects/Files activities.
+Apply to desktop/tablet shell layout, the left rail, the always-visible top
+centred input, the self-drawn title bar, the center project table, the right
+side stack, retained center overlays and width tiers. Phone navigation,
+presentation and form-factor resolution are unchanged.
 
 #### 2. Signatures
-- `WorkbenchActivity.values`: `explorer, agents, tools, tutorial, settings, profile`. Legacy static `projects/files` aliases do not create destinations and must not be used to select an Explorer page.
-- `ExplorerPage { projects, files }`; `LargeScreenController.explorerPage`, `showProjects()`, `showFiles()`, `toggleSidebar()`.
+- `WorkbenchActivity.values`: `projects, agents, tools, tutorial, settings, profile`. The rail shows 项目 / 会话 / 工具 / 教程 in the top group, the favourite projects under a section header, and 设置 / 我的 at the bottom. Activity values are not renamed; presentation maps them onto the rail.
+- `LargeScreenController.showProjects()`, `showFiles()`, `toggleSidebar()` keep their behaviour: opening a project swaps the center content and never constructs a second editor. The centre project table is the default visible centre when no project is open.
 - `showCenterOverlay(WidgetBuilder)` / `closeCenterOverlay()` retain the existing editor host behind a standalone conversation.
-- `sidebarWidth`, `setSidebarWidth(double)`, `resetSidebarWidth()`; bounds 220–480dp, default/reset 300dp. Non-finite values are ignored.
 - Owner-bound `bindProjectActions` / `unbindProjectActions` forward creation, folder, clone and recent-project commands to the existing retained Home owner. Unbind only the matching owner.
 - `LargeScreenWorkbench(..., formFactor: AppFormFactor?)`, `LargeScreenScope(..., formFactor: AppFormFactor?)`, `LargeScreenScope.isDesktop(context)` propagate the resolved family for presentation. Native platform remains the default for bare module fixtures. Native harness capability/auto-registration decisions still use the actual platform, not injected visual density.
 - `WorkbenchTheme.from(base, formFactor: ...)`, `WorkbenchProjectsPanel`, `WorkbenchProjectRow`, `WorkbenchFocusOutline` own workbench-only visuals.
 - `shortcutLabel(...)` supplies platform labels. Native `MenuItemButton.shortcut` carries keyboard metadata.
 
 #### 3. Contracts
-- One visible entry per action. Menu items and keyboard shortcuts do not count as duplicates. One retained editor host remains authoritative.
-- Project clicks must open/resume the exact retained session key, clear center overlays and call `showFiles()`, including same-project and promoted-workspace cases. Back to Projects changes presentation only. `showWorkspace()` alone is not a project-open transition.
-- Editor `_toggleExplorer` must call `shell.showFiles()`, not the legacy Files alias. Popup/status notifications do not clear a conversation or change Explorer page.
-- Both Explorer pages use a retained 200ms horizontal transition. Hidden bodies exclude focus/input/semantics and disable tickers. Key center/scrim/sidebar slots and owner-keyed file panels to preserve State during resizing.
-- The default visible Explorer owns project actions/list. Show only an instructional center prompt beside it. Start/Recent welcome appears when Explorer is hidden or another activity owns the sidebar; do not duplicate project commands/list in both surfaces.
-- Native 80dp NavigationRail has labeled 24dp destinations with an MD3 capsule indicator, Settings and avatar at the bottom. Short windows scroll without dropping controls.
-- Desktop: compact/shrinkWrap; project header/search/row 40/36/32dp, editor title/status 40/24dp, menus 32dp. Tablet controls use 48dp targets. Explicit design exceptions remain 36dp tabs and 40dp tablet file rows; do not infer density from width.
-- Sidebar drag target is 6dp desktop / 48dp touch. Agent drag target is 8dp desktop / 48dp touch. Both keep a 1dp scheme-role line and resize cursor. Agent preference is 320–720dp, reset 400dp, inclusive of handle; effective width yields 240dp to source. Start dragging from displayed, not hidden preferred, width. Collapse occupies zero width and retains content without input/semantics/tickers.
-- Colors use ColorScheme roles. State overlays are hover 8%, pressed/focus 10%, plus a focus ring on custom controls. Avoid applying compact density twice to explicitly sized menu rows.
-- Workbench editor omits phone AppBar, quick bar, default symbols, file/session switch and collapsed Agent rail. Symbols react live to `largeScreenSymbolBar`. Editing/Git/cloud/online-terminal/content/close actions and Agent New Session/Stop All stay reachable through More. Stop All enablement updates while the menu is open. Status diagnostics are read-only beside the single Problems action.
-- Shell shortcuts: platform Ctrl/Cmd+B, Shift+E, Shift+A, comma. Project commands: Shift+N / O / Shift+G reuse existing Home services. Editor terminal/panel/Agent/tab/new-file/F5 commands use the PRD table; W/J/L remain terminal-owned during prompt focus. Remove child L only when an Agent action exists; save delegates to page persistence.
+- One retained editor host remains authoritative. Menu items and keyboard shortcuts do not count as duplicate entries. Project clicks must open/resume the exact retained session key and clear center overlays, including same-project and promoted-workspace cases. `showWorkspace()` alone is not a project-open transition.
+- Shell layout is one grid: a fixed 208dp left rail, a 52dp self-drawn title bar across the top of the main region, the centre content, and a 292dp right side stack. Width only changes presentation; it never becomes a phone route.
+- The left rail lists icon-then-label on one row (icon on the left, never stacked above the label). The rail holds 项目 / 会话 / 工具 / 教程, then the favourite projects under a section header, then 设置 / 我的 pinned at the bottom. The rail does not move when the centre content changes.
+- The title bar is 52dp high and fully self-drawn: the product mark on the left, the always-visible centred input in the middle, and minimize / maximize / close on the right. The empty area drags the window; double-clicking it toggles maximize/restore. The centred input is always shown, not revealed only by Ctrl K. Per platform: Windows shows hover snap on maximize, resizable edges, and never overflows the screen when maximized; macOS keeps the system traffic lights; Linux follows the desktop button placement, defaulting to the right.
+- The centre project home is a real table with a header. Columns keep fixed widths and stay top-aligned: 项目、在做的事、这台电脑、分支、大小、备份或来源、最近. A cell with no data stays blank; it never guesses. Rows use real registry facts (`LocalCopyStatus` for 这台电脑).
+- The right side stack renders only sections backed by real data (在跑、在哪跑). A section with no data source is not rendered. When the right stack is collapsed, the button that reopens it stays visible (never inside a zero-width container) and shows the live progress summary.
+- Four width tiers (values live in `Breakpoints`): >=1280 shows rail 208 + centre + right 292; 1100–1280 shows rail 208 + centre, with the right stack collapsed to the visible top-right progress button opening a floating panel; 720–1100 collapses the rail to a 64dp icon strip and the table keeps only 项目、在做的事、这台电脑、最近; <720 turns the rail into a drawer and the table into two-line rows, still PC styling. Tablets use this PC layout.
+- Project rows and table rows keep hover, selected, focus and drop-target states. Hidden bodies exclude focus/input/semantics and disable tickers. Key centre/scrim/sidebar slots and owner-keyed panels to preserve State during resizing.
+- Colors use ColorScheme roles. State overlays are hover 8%, pressed/focus 10%, plus a focus ring on custom controls. The corner radius is the single `QfliTokens.radius` (8); no gradients or coloured shadows. Glass appears in only three desktop places: the command palette, context menus and dialogs; the right side stack and the rail stay flat.
+- Workbench editor omits phone AppBar, quick bar, default symbols, file/session switch and collapsed Agent rail. Symbols react live to `largeScreenSymbolBar`. Editor `_toggleExplorer` still calls `shell.showFiles()`. Popup/status notifications do not clear a conversation. Editing/Git/cloud/online-terminal/content/close actions and Agent New Session/Stop All stay reachable through More. Stop All enablement updates while the menu is open. Status diagnostics are read-only beside the single Problems action.
+- Shell shortcuts: platform Ctrl/Cmd+B, Ctrl/Cmd+K, Shift+E, Shift+A, comma. Ctrl/Cmd+K focuses the centred input / opens the command palette. Up/down arrows, Enter and Space operate the focused list. Esc closes overlays and returns one level. Project commands: Shift+N / O / Shift+G reuse existing Home services. Editor terminal/panel/Agent/tab/new-file/F5 commands use the PRD table; W/J/L remain terminal-owned during prompt focus. Remove child L only when an Agent action exists; save delegates to page persistence.
 - Utility pages hide rather than destroy editor state. Settings is 240dp list-detail with only the selected category in detail <=720dp. Profile content <=720dp. Tutorial/example and ToolsBrowser grids use 280dp minimum cards and 16dp gaps. ToolsBrowser workbench layout does not write phone density/column preferences; phone controls/rendering remain intact.
 - Tooltips wait 500ms. Floating notices are centered within the center region and <=480dp; place the shell messenger's root Scaffold inside that region. Preserve per-editor messengers.
 
 #### 4. Validation / Error Matrix
 | State | Expected |
 | --- | --- |
-| No project | Projects page only; no project-required popup |
-| Open same/other project | Exact requested retained session, Files, overlay cleared |
+| No project | Centre project table; no project-required popup |
+| Open same/other project | Exact requested retained session; centre swaps to editor; overlay cleared |
 | Promoted workspace / utility return | Exact saved key and buffer/tree/terminal identity |
-| Incidental editor notification | Overlay and Explorer unchanged |
-| Compact resize | Same file-panel State, keyed slots, no new editor |
-| Non-finite divider width | Ignore; bounds/reset remain valid |
-| Constrained Agent drag | Immediate movement from displayed separator |
+| Incidental editor notification | Overlay and centre content unchanged |
+| Window across a width tier | Same file-panel State, keyed slots, no new editor; right stack collapses to the visible progress button |
+| Right stack collapsed | Reopen button stays visible and shows the live summary |
+| Table cell with no data source | Cell left blank; no fabricated value |
 | Editor hidden or medium Agent selected | Remove root selection overlay and detach its listeners |
 | No Agent product | Source L keeps line selection; no reserved no-op chord |
+| Title bar drag / double-click | Window drags / toggles maximize; maximize never overflows the screen |
 | Tools density compact / saved two columns | Workbench auto-grid; phone preference unchanged |
 | Injected tablet on desktop CI | Standard/padded touch chrome; native capabilities unchanged |
 
 #### 5. Good / Base / Bad Cases
-Base: phone opens projects through existing Home navigation. Good: edit A, open B, return to exact A/workspace key, show projectless chat, open B to dismiss it, resize and recover the same buffers/tree/terminal. Bad: separate Files rail entry, duplicate welcome list, unkeyed scrim, second editor, swallowed unavailable shortcut or preferred-width drag dead zone.
+Base: phone opens projects through existing Home navigation. Good: edit A, open B, return to exact A/workspace key, resize across a width tier and recover the same buffers/tree/terminal, collapse and reopen the right stack from its visible button. Bad: stacking the rail icon above its label, a headerless centre table, a fabricated table cell, a second editor, an unkeyed scrim, a reopen button hidden in a zero-width container, or a swallowed unavailable shortcut.
 
 #### 6. Required Cloud Checks
-Run new workbench, density, explorer, editor-cleanup, Agents-entry/view/visual, intake, settings/zoom, tools-grid and screenshot suites plus the full original suite. Migrate only removed large-screen UI assertions under design 11.2 with requirement comments. Preserve phone assertions; inject `AppFormFactor.phone` only when a phone fixture needs it. Cover overlay render/retention/detach in the actual shell and replacement shared hubs in an already-mounted editor. Compare 1440x900, 1024x768 desktop and 1180x820 tablet, light/dark. Phone pixel parity, native OS chords, touch targets, IME, scaled drag/selection still require device evidence.
+Run new workbench, editor-cleanup, Agents-entry/view/visual, intake, settings/zoom, tools-grid and screenshot suites plus the full original suite. Preserve phone assertions; inject `AppFormFactor.phone` only when a phone fixture needs it. Cover overlay render/retention/detach in the actual shell and replacement shared hubs in an already-mounted editor. Compare the four width tiers (desktop 1360x860 and 1200x860, plus a narrow tier and a tablet tier), light/dark. Update any test that still asserts the retired 80dp rail, capsule indicator, 300dp sidebar or GitHub home tab to the new layout instead of keeping the old layout alive for the test. Phone pixel parity, native OS chords, touch targets, IME, window-drag/snap still require device evidence.
 
 #### 7. Wrong / Correct
-Wrong: `shell.select(WorkbenchActivity.files)`; correct: `shell.showFiles()`.
+Wrong: route `showFiles()` through a separate Files rail entry; correct: opening a project swaps the centre content to the existing retained editor.
 Wrong: use native desktop detection for an injected tablet's visual density; correct: propagate resolved form factor through the existing scope while retaining native detection for capability decisions.
 Wrong: assume Offstage hides a root ContextMenuController overlay; correct: explicitly close it when retained visibility/tickers/medium-pane visibility changes.
-Wrong: overwrite persisted tools columns for wide windows; correct: use a scope-only layout branch without changing the store.
+Wrong: reveal the centred input only on Ctrl K; correct: keep it always visible in the title bar and let Ctrl K focus it.
+Wrong: hide the right-stack reopen button inside a zero-width container; correct: keep it visible with the live progress summary.
 
 ### Sessions
 
@@ -199,9 +212,9 @@ Divide MediaQuery size, padding, viewPadding and viewInsets by scale, lay out at
 ### Screenshots and verification
 
 #### Screenshot contract
-`test/screenshots/workbench_screenshots_test.dart` skips unless environment `QFLI_SCREENSHOTS=1`. Cloud job `screenshots` installs fonts-noto-cjk and runs only the opted-in harness with the pinned SDK/App revision. Actions, including upload-artifact, are SHA-pinned to existing repository-approved versions. Output: 36 `build/screenshots/<size>-<theme>-<scene>.png` files, six scenes for each of three viewports and two themes.
+Screenshot jobs run in GitHub Actions and never gate merging. Output goes to `build/screenshots/<size>-<theme>-<scene>.png`. Sizes follow the four width tiers: desktop 1360x860 and 1200x860, a narrow tier, a tablet tier, and phone 390x844, each in light and dark. Each desktop capture is rendered side by side with `preview/index.html` at the same size for owner review before any interface PR merges.
 
-Use real bundled RobotoMono faces, SDK MaterialIcons and Noto CJK. Register actual UI glyph fonts rather than leaving Ahem. Isolate PathProvider and temporary project/settings/auth data; use real QfliApp/shell/editor controls with deterministic host fixtures, never native process discovery. At each scene assert the destination and required public control; missing navigation must fail instead of silently capturing the previous scene. Capture welcome with Explorer hidden to respect R5. Await filesystem readiness and image conversion/encoding in tester.runAsync; bounded frame pumping avoids permanent spinners. Keep host/editor ownership cleanup deterministic and do not recreate editors to navigate scenes.
+Use real bundled RobotoMono faces, SDK MaterialIcons and Noto CJK. Register actual UI glyph fonts rather than leaving Ahem. Isolate PathProvider and temporary project/settings/auth data; use real QfliApp/shell/editor controls with deterministic host fixtures, never native process discovery. At each scene assert the destination and required public control; missing navigation must fail instead of silently capturing the previous scene. Await filesystem readiness and image conversion/encoding in tester.runAsync; bounded frame pumping avoids permanent spinners. Keep host/editor ownership cleanup deterministic and do not recreate editors to navigate scenes.
 
 #### Verification policy
 No local flutter test/build/emulators/VMs/WSL for this task. Allowed local checks: dependency resolution, explicit changed-file formatting, full-package analysis and Git/static inspection. Cloud full suite and PNG/device review remain separate acceptance gates. Do not suppress warnings to reach clean analysis. Integration removed two baseline infos with braces/import-only edits; no runtime change was intended.
