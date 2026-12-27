@@ -71,7 +71,9 @@ QFLI 现在的首页、云项目、远程电脑、agent 会话各在一处，很
 
 ## 第一期底层已经写好，别重写
 
-2026-12-26 写完，所有者叫停了写代码。当天所有者点头，core 的三个 PR 已合并进 core `main`（`31aefb8`），12 项检查全绿，[run 51950844326](https://github.com/azurekiln2333/qflistudio-core/actions/runs/51950844326)。server #3 没合并。所有者说开工之前，不写代码，不跑构建。
+历史记录（2026-12-26）：所有者暂停了 UI 写码。当天所有者点头，core 的三个 PR 已合并进 core `main`（`31aefb8`），12 项检查全绿，[run 51950844326](https://github.com/azurekiln2333/qflistudio-core/actions/runs/51950844326)。server #3 没合并。
+
+最新决定（2026-12-27）：所有者批准直接实现正式 UI。真机预览不再是开工门槛。新版替换旧界面入口，旧功能按 UI 子任务保留。构建、测试和分析只在 GitHub Actions 运行。
 
 | PR | 内容 | 状态 |
 | --- | --- | --- |
