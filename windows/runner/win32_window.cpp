@@ -146,9 +146,41 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  if (frameless_) {
+    // Borderless but resizable: keep WS_THICKFRAME so edge resize works,
+    // remove the caption and system menu. WM_NCHITTEST maps the caption and
+    // button zones manually.
+    LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+    style &= ~(WS_CAPTION | WS_SYSMENU);
+    style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    SetWindowLongPtr(window, GWL_STYLE, style);
+    // DwmExtendFrameIntoClientArea removes the remaining 1px non-client
+    // border so the Flutter title bar can paint flush to the window edge.
+    MARGINS margins = {0, 0, 0, 1};
+    DwmExtendFrameIntoClientArea(window, &margins);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+  }
+
   UpdateTheme(window);
 
   return OnCreate();
+}
+
+void Win32Window::SetFrameless(bool frameless) {
+  frameless_ = frameless;
+}
+
+void Win32Window::SetMaximizeButtonRect(int right, int top, int width,
+                                        int height) {
+  // right is the distance from the right edge of the client area.
+  RECT client = GetClientArea();
+  const int client_width = client.right - client.left;
+  maximize_button_rect_.left = client_width - right;
+  maximize_button_rect_.right = maximize_button_rect_.left + width;
+  maximize_button_rect_.top = top;
+  maximize_button_rect_.bottom = top + height;
+  maximize_button_set_ = true;
 }
 
 bool Win32Window::Show() {
@@ -218,9 +250,78 @@ Win32Window::MessageHandler(HWND hwnd,
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      if (!frameless_) break;
+      // Keep the maximized window inside the work area so the taskbar and
+      // the auto-hide taskbar are not covered.
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      if (!monitor) break;
+      MONITORINFO info{};
+      info.cbSize = sizeof(info);
+      if (!GetMonitorInfo(monitor, &info)) break;
+      auto* minmax = reinterpret_cast<MINMAXINFO*>(lparam);
+      minmax->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+      minmax->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+      minmax->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+      minmax->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+      minmax->ptMinTrackSize.x = 320;
+      minmax->ptMinTrackSize.y = 240;
+      return 0;
+    }
+
+    case WM_NCHITTEST: {
+      if (!frameless_) break;
+      const LRESULT hit = HitTestNca(hwnd, wparam, lparam);
+      if (hit != HTNOWHERE) return hit;
+      break;
+    }
   }
 
   return DefWindowProc(window_handle_, message, wparam, lparam);
+}
+
+LRESULT Win32Window::HitTestNca(HWND hwnd, WPARAM /*wparam*/,
+                                LPARAM lparam) noexcept {
+  POINT cursor = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  if (!ScreenToClient(hwnd, &cursor)) return HTNOWHERE;
+
+  RECT client = GetClientArea();
+  const int width = client.right - client.left;
+  const int height = client.bottom - client.top;
+  const int x = cursor.x;
+  const int y = cursor.y;
+
+  // Resize border thickness in logical pixels.
+  constexpr int kBorder = 6;
+  // Caption height in logical pixels, matching WindowTitleBar.barHeight.
+  constexpr int kCaption = 52;
+
+  const bool left = x < kBorder;
+  const bool right = x >= width - kBorder;
+  const bool top_edge = y < kBorder;
+  const bool bottom = y >= height - kBorder;
+
+  if (top_edge && left) return HTTOPLEFT;
+  if (top_edge && right) return HTTOPRIGHT;
+  if (bottom && left) return HTBOTTOMLEFT;
+  if (bottom && right) return HTBOTTOMRIGHT;
+  if (left) return HTLEFT;
+  if (right) return HTRIGHT;
+  if (top_edge) return HTTOP;
+  if (bottom) return HTBOTTOM;
+
+  if (y < kCaption) {
+    if (maximize_button_set_ && x >= maximize_button_rect_.left &&
+        x < maximize_button_rect_.right && y >= maximize_button_rect_.top &&
+        y < maximize_button_rect_.bottom) {
+      // Windows 11 shows Snap Layouts when the cursor hovers the maximize
+      // button. Returning HTMAXBUTTON is what triggers it.
+      return HTMAXBUTTON;
+    }
+    return HTCAPTION;
+  }
+  return HTCLIENT;
 }
 
 void Win32Window::Destroy() {
