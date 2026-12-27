@@ -188,13 +188,23 @@ void main() {
         find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
         findsOneWidget,
       );
-      // The creation entry moved from the overflow menu to the FAB (R1): on
-      // the cloud scope the FAB opens the cloud dialog, and the menu no longer
-      // carries a cloud item.
+      // The creation entry moved from the FAB to the overflow menu (the FAB is
+      // now the say sheet). On the cloud scope the menu's create item opens the
+      // cloud dialog, and the menu no longer carries a cloud item.
       await tester.ensureVisible(find.text(l10n.cloudProjects));
       await tester.tap(find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)));
       await _settle(tester);
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(HomeTab),
+            matching: find.byType(AppBar),
+          ),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text(l10n.createProject));
       await _settle(tester);
       expect(find.text(l10n.newCloudProject), findsWidgets);
       await tester.binding.handlePopRoute();
