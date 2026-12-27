@@ -100,11 +100,13 @@ void main() {
       final l10n = StudioLocalizations.of(tester.element(find.byType(HomeTab)));
       final scopes = find.byType(TabBar);
       expect(scopes, findsOneWidget);
+      // The offline tier drops only the server-backed cloud scope. Workspaces
+      // are local, so the order is history, workspace, all, favorite, agents.
       for (final label in [
         l10n.allProjects,
         l10n.historyProjects,
         l10n.favoriteProjects,
-        '工作区',
+        l10n.isEnglish ? 'Workspaces' : '工作区',
       ]) {
         expect(
           find.descendant(of: scopes, matching: find.text(label)),
@@ -113,7 +115,7 @@ void main() {
       }
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(5),
+        findsNWidgets(6),
       );
       expect(
         find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
@@ -145,7 +147,7 @@ void main() {
 
       final workspaceTab = find.descendant(
         of: scopes,
-        matching: find.text('工作区'),
+        matching: find.text(l10n.isEnglish ? 'Workspaces' : '工作区'),
       );
       await tester.ensureVisible(workspaceTab);
       await tester.tap(workspaceTab);
@@ -174,9 +176,10 @@ void main() {
         find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
         findsOneWidget,
       );
+      // History, workspace, all, favorite, cloud, agents.
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(6),
+        findsNWidgets(7),
       );
       expect(
         find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
