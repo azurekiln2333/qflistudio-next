@@ -101,12 +101,14 @@ void main() {
       final scopes = find.byType(TabBar);
       expect(scopes, findsOneWidget);
       // The offline tier drops only the server-backed cloud scope. Workspaces
-      // are local, so the order is history, workspace, all, favorite, agents.
+      // are local, so the order is history, all, favorite, agents. The
+      // workspace list moved out of the tab bar into the projects/workspaces
+      // segment switcher (key home-segment-switcher).
       for (final label in [
         l10n.allProjects,
         l10n.historyProjects,
         l10n.favoriteProjects,
-        l10n.isEnglish ? 'Workspaces' : '工作区',
+        l10n.agentsTab,
       ]) {
         expect(
           find.descendant(of: scopes, matching: find.text(label)),
@@ -115,11 +117,11 @@ void main() {
       }
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(6),
+        findsNWidgets(4),
       );
       expect(
-        find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
-        findsOneWidget,
+        find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
+        findsNothing,
       );
       expect(find.text(l10n.cloudProjects), findsNothing);
       expect(_visibleProjects(tester), ['Local release project']);
@@ -145,15 +147,15 @@ void main() {
       await tester.binding.handlePopRoute();
       await _settle(tester);
 
-      final workspaceTab = find.descendant(
-        of: scopes,
+      final workspaceSegment = find.descendant(
+        of: find.byKey(const ValueKey('home-segment-switcher')),
         matching: find.text(l10n.isEnglish ? 'Workspaces' : '工作区'),
       );
-      await tester.ensureVisible(workspaceTab);
-      await tester.tap(workspaceTab);
+      await tester.ensureVisible(workspaceSegment);
+      await tester.tap(workspaceSegment);
       await _waitFor(
         tester,
-        () => find.text('还没有保存的工作区').evaluate().isNotEmpty,
+        () => find.text('把几个一起改的项目放成一个工作区').evaluate().isNotEmpty,
         'saved-workspaces empty state',
       );
       expect(find.byType(SavedWorkspacesTab), findsOneWidget);
@@ -176,10 +178,11 @@ void main() {
         find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
         findsOneWidget,
       );
-      // History, workspace, all, favorite, cloud, agents.
+      // History, all, favorite, cloud, agents: workspaces live in the
+      // projects/workspaces segment switcher, not in the tab bar.
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(7),
+        findsNWidgets(5),
       );
       expect(
         find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
