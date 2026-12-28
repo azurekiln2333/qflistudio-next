@@ -265,8 +265,16 @@ Win32Window::MessageHandler(HWND hwnd,
       minmax->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
       minmax->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
       minmax->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
-      minmax->ptMinTrackSize.x = 320;
-      minmax->ptMinTrackSize.y = 240;
+      // Minimum 900x560 logical pixels. When the work area is smaller than
+      // that, clamp to the work area so the window still fits the screen.
+      const int work_w = info.rcWork.right - info.rcWork.left;
+      const int work_h = info.rcWork.bottom - info.rcWork.top;
+      UINT dpi = GetDpiForWindow(hwnd);
+      const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+      const long min_w = static_cast<long>(900 * scale);
+      const long min_h = static_cast<long>(560 * scale);
+      minmax->ptMinTrackSize.x = min_w < work_w ? min_w : work_w;
+      minmax->ptMinTrackSize.y = min_h < work_h ? min_h : work_h;
       return 0;
     }
 

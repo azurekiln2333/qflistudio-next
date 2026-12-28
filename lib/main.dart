@@ -26,6 +26,7 @@ import 'package:qfli_studio_core/sync/placeholder_project.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'content/studio_content_repository.dart';
@@ -86,6 +87,10 @@ Future<void> main() async {
   final nativeStartup = isOhosPlatform;
   if (nativeStartup) binding.deferFirstFrame();
   StudioProfile.current = qfliStudioProfile;
+  final store = ProjectStore();
+  final auth = AuthStore();
+  final settings = SettingsStore();
+  await settings.load();
 
   // 桌面用自绘标题栏：Windows / Linux 由 window_manager 去边框，macOS 保留
   // 系统红黄绿。Windows runner 原生侧已处理 Snap Layouts 与边缘拉伸。
@@ -99,11 +104,10 @@ Future<void> main() async {
       );
       await windowManager.waitUntilReadyToShow(options);
     }
+    // 恢复上次窗口大小和位置，落在屏幕内；关闭时记住。
+    await _restoreWindowPlacement(settings);
+    windowManager.addListener(_WindowPlacementSaver(settings));
   }
-
-  final store = ProjectStore();
-  final auth = AuthStore();
-  final settings = SettingsStore();
   // 工具页的 Agents 卡片需要账号与设置才能打开编辑器，签名的限制见
   // studio_tools_tab.dart 里的说明。
   studioAppServices = (auth: auth, settings: settings);
@@ -258,4 +262,80 @@ Future<void> main() async {
   binding.addPostFrameCallback((_) {
     unawaited(completeStartup());
   });
+}
+
+/// 桌面窗口最小 900x560 逻辑像素；屏幕可用区域更小时以屏幕为准。
+const Size _kMinWindowSize = Size(900, 560);
+
+/// 启动时恢复上次窗口大小和位置。
+///
+/// 位置落在当前任一屏幕的可用区域内才使用，否则让系统居中。不锁长宽比，
+/// 系统贴边分屏由 runner 的 WM_NCHITTEST / NSWindow / GTK 处理。
+Future<void> _restoreWindowPlacement(SettingsStore settings) async {
+  final displays = await screenRetriever.getAllDisplays();
+  if (displays.isEmpty) return;
+  final primary = displays.firstWhere(
+    (d) => d.primary == true,
+    orElse: () => displays.first,
+  );
+  final work = primary.visibleSize ?? primary.size;
+  final minW = work.width < _kMinWindowSize.width
+      ? work.width
+      : _kMinWindowSize.width;
+  final minH = work.height < _kMinWindowSize.height
+      ? work.height
+      : _kMinWindowSize.height;
+  await windowManager.setMinimumSize(Size(minW, minH));
+
+  final w = settings.windowWidth;
+  final h = settings.windowHeight;
+  final l = settings.windowLeft;
+  final t = settings.windowTop;
+  if (w != null && h != null && l != null && t != null) {
+    // 窗口右上角要在某块屏幕的可用区域内，避免显示器拔掉后窗口丢到屏外。
+    final onScreen = displays.any((d) {
+      final pos = d.visiblePosition ?? Offset.zero;
+      final size = d.visibleSize ?? d.size;
+      final area = pos & size;
+      return area.contains(Offset(l + w / 2, t + 24));
+    });
+    if (onScreen) {
+      await windowManager.setBounds(Rect.fromLTWH(l, t, w, h));
+      return;
+    }
+  }
+  await windowManager.setSize(
+    Size(minW < 1280 ? 1280 : minW, minH < 720 ? 720 : minH),
+  );
+  await windowManager.center();
+}
+
+/// 窗口移动或缩放时把当前位置写进 settings.json。
+class _WindowPlacementSaver extends WindowListener {
+  _WindowPlacementSaver(this._settings);
+
+  final SettingsStore _settings;
+
+  Future<void> _save() async {
+    if (await windowManager.isMaximized() ||
+        await windowManager.isMinimized()) {
+      return;
+    }
+    final bounds = await windowManager.getBounds();
+    await _settings.setWindowPlacement(
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+    );
+  }
+
+  @override
+  void onWindowMoved() => unawaited(_save());
+
+  @override
+  void onWindowResized() => unawaited(_save());
+
+  @override
+  void onWindowClose() => unawaited(_save());
 }
