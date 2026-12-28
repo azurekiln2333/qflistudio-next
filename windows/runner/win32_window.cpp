@@ -251,6 +251,19 @@ Win32Window::MessageHandler(HWND hwnd,
       UpdateTheme(hwnd);
       return 0;
 
+    case WM_NCPAINT:
+      // Frameless: the client area already covers the whole window, so the
+      // non-client area has nothing to paint. Skipping the default border
+      // paint avoids the white flash at the edges while dragging.
+      if (frameless_) return 0;
+      break;
+
+    case WM_ERASEBKGND:
+      // The Flutter view paints every frame; erasing the background first
+      // would flash white between frames during a live resize.
+      if (frameless_) return 1;
+      break;
+
     case WM_GETMINMAXINFO: {
       if (!frameless_) break;
       // Keep the maximized window inside the work area so the taskbar and
