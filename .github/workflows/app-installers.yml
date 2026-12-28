@@ -136,6 +136,10 @@ jobs:
     name: Resolve the installer platforms
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ github.workspace }}
     outputs:
       windows: ${{ steps.pick.outputs.windows }}
       linux: ${{ steps.pick.outputs.linux }}
