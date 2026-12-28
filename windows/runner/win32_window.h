@@ -55,6 +55,13 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // When true the window is frameless: no system title bar, edge resize and
+  // Snap Layouts still work because WM_NCHITTEST maps the caption and button
+  // zones. The Flutter title bar calls SetMaximizeButtonRect so the runner
+  // can answer HTMAXBUTTON for that rectangle.
+  void SetFrameless(bool frameless);
+  void SetMaximizeButtonRect(int right, int top, int width, int height);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -70,6 +77,10 @@ class Win32Window {
 
   // Called when Destroy is called.
   virtual void OnDestroy();
+
+  // Hit-test helper used by MessageHandler when frameless_. Returns the
+  // HT* code for the point, or HTNOWHERE to let DefWindowProc decide.
+  LRESULT HitTestNca(HWND window, WPARAM wparam, LPARAM lparam) noexcept;
 
  private:
   friend class WindowClassRegistrar;
@@ -97,6 +108,15 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Frameless mode with custom hit-testing.
+  bool frameless_ = false;
+
+  // Maximize-button rectangle in logical client coordinates, right-aligned.
+  // When the cursor is inside and frameless_ is true, WM_NCHITTEST returns
+  // HTMAXBUTTON so Windows 11 shows Snap Layouts on hover.
+  RECT maximize_button_rect_ = {0, 0, 0, 0};
+  bool maximize_button_set_ = false;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

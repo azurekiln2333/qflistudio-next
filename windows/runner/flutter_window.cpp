@@ -83,6 +83,40 @@ bool FlutterWindow::OnCreate() {
   drop_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "qflistudio/folder_drop",
       &flutter::StandardMethodCodec::GetInstance());
+
+  // The Flutter title bar reports the maximize-button rectangle so the
+  // runner can return HTMAXBUTTON for Snap Layouts on Windows 11.
+  title_bar_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "qflistudio/title_bar",
+      &flutter::StandardMethodCodec::GetInstance());
+  title_bar_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() != "setMaximizeButtonRect") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* args = call.arguments()
+            ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+        if (!args) {
+          result->Error("INVALID_ARGUMENT", "A rect map is required.");
+          return;
+        }
+        const auto number = [args](const char* key) -> double {
+          const auto found = args->find(flutter::EncodableValue(key));
+          if (found == args->end()) return 0;
+          if (const auto* i = std::get_if<int32_t>(&found->second)) return *i;
+          if (const auto* d = std::get_if<double>(&found->second)) return *d;
+          return 0;
+        };
+        SetMaximizeButtonRect(
+            static_cast<int>(number("right")),
+            static_cast<int>(number("top")),
+            static_cast<int>(number("width")),
+            static_cast<int>(number("height")));
+        result->Success();
+      });
+
   // Attach adopts the initial COM reference. OLE owns its own reference.
   drop_target_.Attach(new FolderDrop());
   if (!drop_target_->Register(
@@ -149,6 +183,7 @@ void FlutterWindow::OnDestroy() {
   }
   drop_registered_ = false;
   drop_channel_ = nullptr;
+  title_bar_channel_ = nullptr;
   // Complete/cancel native replies before destroying the Flutter messenger.
   if (archive_share_) archive_share_->Dispose();
   archive_share_ = nullptr;

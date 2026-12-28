@@ -11,6 +11,13 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
+    // Keep the system traffic-light buttons but let the Flutter content extend
+    // under the title bar. The Dart title bar reserves 28pt at the top for the
+    // buttons and paints the rest of the bar itself.
+    self.styleMask.insert(.fullSizeContentView)
+    self.titlebarAppearsTransparent = true
+    self.titleVisibility = .hidden
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let channel = FlutterMethodChannel(

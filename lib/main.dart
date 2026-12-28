@@ -26,6 +26,7 @@ import 'package:qfli_studio_core/sync/placeholder_project.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'content/studio_content_repository.dart';
 import 'studio_tools_tab.dart';
@@ -85,6 +86,21 @@ Future<void> main() async {
   final nativeStartup = isOhosPlatform;
   if (nativeStartup) binding.deferFirstFrame();
   StudioProfile.current = qfliStudioProfile;
+
+  // 桌面用自绘标题栏：Windows / Linux 由 window_manager 去边框，macOS 保留
+  // 系统红黄绿。Windows runner 原生侧已处理 Snap Layouts 与边缘拉伸。
+  final isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+  if (isDesktop) {
+    await windowManager.ensureInitialized();
+    if (Platform.isWindows || Platform.isLinux) {
+      const options = WindowOptions(
+        titleBarStyle: TitleBarStyle.hidden,
+        backgroundColor: Color(0x00000000),
+      );
+      await windowManager.waitUntilReadyToShow(options);
+    }
+  }
+
   final store = ProjectStore();
   final auth = AuthStore();
   final settings = SettingsStore();

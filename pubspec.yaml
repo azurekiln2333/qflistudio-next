@@ -21,6 +21,9 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
+  # 桌面自绘标题栏的窗口控制（frameless、min/max/close、拖动）。
+  window_manager: ^0.5.1
+
 # 本地补丁版 re_editor：ohos 上启用 IME 前缀退格与移动选择手柄
 # （原包用 kIsAndroid/kIsIOS 判断，flutter_ohos 下均为 false）
 dependency_overrides:
