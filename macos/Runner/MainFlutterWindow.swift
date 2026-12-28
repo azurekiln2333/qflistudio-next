@@ -18,6 +18,13 @@ class MainFlutterWindow: NSWindow {
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
 
+    // Minimum 900x560, clamped to the visible screen when that is smaller.
+    let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 560)
+    self.minSize = NSSize(
+      width: min(900, screenFrame.width),
+      height: min(560, screenFrame.height)
+    )
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let channel = FlutterMethodChannel(
