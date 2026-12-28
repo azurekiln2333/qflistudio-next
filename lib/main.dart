@@ -15,6 +15,7 @@ import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/interop/interop_runner.dart';
 import 'package:qfli_studio_core/interop/interop_background_transport.dart';
+import 'package:qfli_studio_core/layout/breakpoints.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/share/share_inbox.dart';
 import 'package:qfli_studio_core/share/share_inbox_store.dart';
@@ -264,8 +265,12 @@ Future<void> main() async {
   });
 }
 
-/// 桌面窗口最小 900x560 逻辑像素；屏幕可用区域更小时以屏幕为准。
-const Size _kMinWindowSize = Size(900, 560);
+/// 桌面窗口最小值来自 Breakpoints.windowMinWidth / windowMinHeight；
+/// 屏幕可用区域更小时以屏幕为准。见 design.md 窗口一节。
+const Size _kMinWindowSize = Size(
+  Breakpoints.windowMinWidth,
+  Breakpoints.windowMinHeight,
+);
 
 /// 启动时恢复上次窗口大小和位置。
 ///
