@@ -354,14 +354,21 @@ Material Symbols Rounded，线宽 400。选中的导航用实心版。电脑 18 
 | 主修饰键 | Ctrl | ⌘ | Ctrl |
 | 贴边排列 | 最大化按钮要能唤出系统分屏 | 绿灯全屏 | 不处理 |
 
-窗口宽度（数值沿用 `Breakpoints`，不另写）：
+窗口宽度（具体数值只写在 `Breakpoints`，这里只引用名字，不另写）：
+
+- 左栏、右栏都能拖宽窄：左栏最小 `Breakpoints.railMin`、默认 `Breakpoints.railDefault`、最大 `Breakpoints.railMax`；右栏最小 `Breakpoints.sideMin`、默认 `Breakpoints.sideDefault`、最大 `Breakpoints.sideMax`；中间主区最小 `Breakpoints.mainMin`。拖到任何一个限度就停住，不盖住别的栏，也不溢出。
+- 窗口变窄：先把右栏缩到 `Breakpoints.sideMin`，再缩左栏到 `Breakpoints.railMin`，还不够就按下面四档收起。窗口变宽后恢复用户拖过的宽度。
+- 分隔线平时不显眼，鼠标移上去变成左右箭头，可抓范围 `Breakpoints.dividerGrab`；双击恢复默认宽度。宽度存在本机，下次打开还在，读出来先按当前窗口重新限一遍。64 的图标条和抽屉不能拖。编辑器文件树的拖宽保留。
+- 窗口最小 `Breakpoints.windowMinWidth` × `Breakpoints.windowMinHeight`，Windows、Mac、Linux 都设；屏幕可用区域比这还小时以屏幕为准。不锁长宽比，系统贴边分屏要能用。横向变宽多出的宽度全给中间主区，竖向变高多出的高度全给列表。记住上次的窗口大小和位置，下次打开还在屏幕里。
+
+四档（断点值用 `Breakpoints.tier*`）：
 
 | 宽度 | 布局 |
 | --- | --- |
-| 1280 以上 | 侧栏 208、主区、右栏 292 |
-| 1100 到 1280 | 侧栏 208、主区。右栏收成右上角一个「4/6」按钮，点开是浮层 |
-| 720 到 1100 | 侧栏收成 64 的图标条，表格只留项目、在做的事、这台电脑、最近 |
-| 720 以下 | 侧栏变抽屉，表格变成两行的列表，仍是 PC 样式，不切成手机界面 |
+| `Breakpoints.tierWide` 以上 | 侧栏、主区、右栏 |
+| `Breakpoints.tierMid` 到 `Breakpoints.tierWide` | 侧栏、主区。右栏收成右上角一个「4/6」按钮，点开是浮层 |
+| `Breakpoints.tierNarrow` 到 `Breakpoints.tierMid` | 侧栏收成图标条，表格只留项目、在做的事、这台电脑、最近 |
+| `Breakpoints.tierNarrow` 以下 | 侧栏变抽屉，表格变成两行的列表，仍是 PC 样式，不切成手机界面 |
 
 平板用 PC 这一套：行高 52，按钮 44，没有悬停，行尾按钮常显，长按等于右键。
 
