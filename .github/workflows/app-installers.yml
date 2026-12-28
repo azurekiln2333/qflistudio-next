@@ -1,0 +1,3063 @@
+name: App installers
+
+# Builds installable packages for eleven targets on GitHub-hosted runners.
+# Every JavaScript action is pinned by commit and runs on Node 24, so no
+# "Node.js 20 is deprecated" warning appears. Stable and preview publication
+# require every verification job and installer target. No production signing key is used.
+
+on:
+  push:
+    branches:
+      - main
+      - "ci/**"
+      - "release/**"
+    tags:
+      - "v*"
+    paths:
+      - "lib/**"
+      - "assets/**"
+      - "windows/**"
+      - "linux/**"
+      - "macos/**"
+      - "ios/**"
+      - "android/**"
+      - "ohos/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "tool/ci/**"
+      - "companion/**"
+      - "test/**"
+      - ".github/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "lib/**"
+      - "assets/**"
+      - "windows/**"
+      - "linux/**"
+      - "macos/**"
+      - "ios/**"
+      - "android/**"
+      - "ohos/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "tool/ci/**"
+      - "companion/**"
+      - "test/**"
+      - ".github/**"
+  workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: Official Flutter stable version. Empty uses the pinned release version.
+        required: false
+        default: ""
+      core_ref:
+        description: qflistudio-core branch, tag or commit. Empty uses the pinned release commit.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qflistudio
+
+env:
+  # The app reads the core through path: ../qflistudio-core, so both
+  # repositories are checked out as siblings inside the workspace.
+  OHOS_TOOLS_VERSION: "26.0.0.821"
+  OHOS_API_LEVEL: "26"
+  OHOS_FLUTTER_VERSION: "3.41.10-ohos-1.0.1"
+  OHOS_FLUTTER_COMMIT: "adaf911c35c9136a7d18fc424d714c9ec7724e60"
+  OHOS_NODE_VERSION: "24.14.1"
+  COMPANION_NODE_VERSION: "24.14.1"
+  # Bumped in the same commit as pubspec.yaml, so the OHOS artifact name and
+  # the version inside its BUILD_INFO.txt agree. The other jobs read pubspec.yaml.
+  APP_VERSION: "5.0.14"
+  FLUTTER_VERSION: "3.50.0"
+  CORE_REF: "68e5ae065190ca940e18be672dc4d8ce94bc38fc"
+  # The complete core suite reads the Java receiver's committed ArkTS contract.
+  JAVA_REF: "60d97c783f29da767fafe503980812101f6aa61f"
+  # qfli_git C ABI version and Dart binding version. Package jobs reject a
+  # package whose embedded Git payload reports another version.
+  QFLI_GIT_API_VERSION: "3"
+  # Public GitHub app identifier. A repository variable can override the default.
+  # Main app builds pass it through --dart-define for String.fromEnvironment.
+  QFLI_GITHUB_CLIENT_ID: ${{ vars.QFLI_GITHUB_CLIENT_ID || 'Iv23li1bQRrcVnX5ZUsQ' }}
+  APP_ID: com.azurekiln.qflistudio
+  OHOS_BUNDLE_NAME: com.azurekiln.qflistudio
+  ANDROID_NDK_VERSION: "27.0.12077973"
+  ANDROID_CMAKE_VERSION: "3.22.1"
+  # Gradle answers 429 on shared runner addresses, which aborts a build before
+  # any local task runs. A repeat of the same command succeeds once the
+  # throttle clears, so every Gradle-backed step runs through the shared
+  # retrier. Set GRADLE_RETRY_ATTEMPTS to 1 to disable the retry here.
+  GRADLE_RETRY_ATTEMPTS: "3"
+  GRADLE_RETRY_DELAY: "45"
+
+jobs:
+  cloud-guard:
+    name: Require GitHub-hosted execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert the cloud runner context
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          EXPECTED_WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -n "${GITHUB_RUN_ID:-}"
+          test -n "${GITHUB_SHA:-}"
+          test -n "${RUNNER_TEMP:-}"
+          test -d "${GITHUB_WORKSPACE:-}"
+          test "${GITHUB_WORKSPACE:-}" = "$EXPECTED_WORKSPACE"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+
+  # One Flutter version for all ten official packages, so a run is consistent.
+  resolve-flutter:
+    needs: cloud-guard
+    name: Resolve the Flutter stable version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      # The OHOS job names its artifact after this value in env, so a guard
+      # keeps the two from drifting apart in silence.
+      app-version: ${{ steps.app.outputs.version }}
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Resolve the version and its framework commit
+        id: resolve
+        env:
+          REQUESTED: ${{ inputs.flutter_version || env.FLUTTER_VERSION }}
+        run: |
+          bash tool/ci/resolve_flutter.sh "$REQUESTED" | tee "$RUNNER_TEMP/resolved.txt"
+          cat "$RUNNER_TEMP/resolved.txt" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Flutter"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/resolved.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve the app version
+        id: app
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" != "$APP_VERSION" ]; then
+            echo "::error::pubspec.yaml says $version but the workflow env APP_VERSION is $APP_VERSION. Bump both in the same commit."
+            exit 1
+          fi
+          echo "PASS pubspec.yaml and the workflow agree on $version"
+
+  verify-flutter:
+    name: Verify ${{ matrix.package }} with OHOS Flutter
+    needs: cloud-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: core
+            directory: qflistudio-core
+          - package: app
+            directory: qflistudio
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Check out the Java interop contract
+        if: matrix.package == 'core'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: azurekiln2333/qflistudio-java
+          ref: ${{ env.JAVA_REF }}
+          path: qfli_java
+          persist-credentials: false
+
+      # The full suites exercise TargetPlatform.ohos and real Huawei view types.
+      # Keep the core source intact and use the same pinned SDK as the HAP job.
+      # Retain the historical fixture alias; overrides need the preparation API.
+      - name: Set up OHOS Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ env.OHOS_FLUTTER_VERSION }}
+          flutter-commit: ${{ env.OHOS_FLUTTER_COMMIT }}
+          flutter-mode: ohos
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: verify-${{ matrix.package }}
+          patch-upstream-core: "false"
+          ohos-platform-tooling: "false"
+
+      - name: Retain the historical Core fixture alias
+        if: matrix.package == 'core'
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          # The default Core resolves its own package root. The retained alias
+          # changes no source or assertion; it is not an older-pin guarantee.
+          test -f qflistudio-core/lib/interop/interop_transport.dart
+          test ! -e qfli_studio_core
+          test ! -L qfli_studio_core
+          ln -s qflistudio-core qfli_studio_core
+          test "$(readlink -f qfli_studio_core)" = "$(readlink -f qflistudio-core)"
+          echo 'Historical alias qfli_studio_core -> qflistudio-core is retained; overrides must provide the Core preparation API.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve all Dart packages read by the analyzer
+        id: dependencies
+        run: |
+          (cd ../qflistudio-core && flutter pub get)
+          (cd companion/windows_assistant && flutter pub get)
+
+      - name: Analyze the complete package
+        working-directory: ${{ matrix.directory }}
+        # The OHOS fork and upstream SDK export different material symbols.
+        # Keep compatibility infos visible; warnings and errors remain fatal.
+        run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
+
+      # A suite that pulls a Gradle dependency can abort on a 429 before the
+      # Dart tests start. The JSON transcript is captured from the redirected
+      # stream, so the report step reads the same file shape as before.
+      - name: Run the complete package test suite
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        working-directory: ${{ matrix.directory }}
+        run: |
+          set -euo pipefail
+          export RUNNER_TEMP
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "complete package test suite" \
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.json"'
+
+      - name: Report failed tests
+        if: ${{ failure() && steps.dependencies.outcome == 'success' }}
+        working-directory: ${{ matrix.directory }}
+        run: |
+          python3 - "$RUNNER_TEMP/flutter-test.json" <<'PY'
+          import json, re, sys
+          suites, tests, errors, stacks, prints = {}, {}, {}, {}, {}
+          ROOT = re.compile(r'file:///\S*?/(qfli_studio_core|qflistudio)/')
+
+          def frames(text):
+              # Keep only frames from our own sources and tests.
+              out = []
+              for f in text.splitlines():
+                  f = ROOT.sub('', f.strip())
+                  if ('package:qfli' in f or re.search(r'(^|[ (/])(test|lib)/', f)) and f not in out:
+                      out.append(f)
+              return out[:8]
+
+          def detail(tid):
+              # The caught exception that flutter_test prints before "Test failed".
+              lines = errors.get(tid, '').strip().splitlines()[1:8]
+              for msg in prints.get(tid, []):
+                  if 'EXCEPTION CAUGHT' not in msg:
+                      continue
+                  kept = []
+                  for l in msg.splitlines():
+                      if l.startswith('When the exception was thrown') or l.startswith('The relevant error-causing'):
+                          break
+                      if l.strip() and not l.startswith('══'):
+                          kept.append(l.rstrip())
+                  lines += kept[:14] + frames(msg)
+              return lines + frames(stacks.get(tid, ''))
+
+          for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
+              line = line.strip()
+              if not line.startswith('{'):
+                  continue
+              try:
+                  e = json.loads(line)
+              except ValueError:
+                  continue
+              kind = e.get('type')
+              if kind == 'suite':
+                  suites[e['suite']['id']] = e['suite'].get('path') or ''
+              elif kind == 'testStart':
+                  t = e['test']
+                  tests[t['id']] = (suites.get(t.get('suiteID'), ''), t.get('name', '?'))
+              elif kind == 'error':
+                  errors.setdefault(e['testID'], e.get('error') or '')
+                  stacks.setdefault(e['testID'], e.get('stackTrace') or '')
+              elif kind == 'print':
+                  prints.setdefault(e.get('testID'), []).append(e.get('message') or '')
+              elif kind == 'testDone' and e.get('result') != 'success' and not e.get('hidden'):
+                  path, name = tests.get(e['testID'], ('', '?'))
+                  lines = errors.get(e['testID'], '').strip().splitlines()
+                  first = lines[0][:200] if lines else e.get('result', '')
+                  head = ' '.join(f'{path} :: {name} :: {first}'.split())
+                  body = ['    ' + l.strip()[:240] for l in detail(e['testID']) if l.strip()]
+                  text = '\n'.join([head] + body)[:4000]
+                  text = text.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                  print(f'::error title=Failed test::{text}')
+          PY
+
+      # The release helpers must be exercised on a cloud runner: they read a
+      # real pubspec.lock and a real native lock, which cannot be built locally.
+      - name: Test the CI helper scripts
+        if: ${{ !cancelled() && matrix.package == 'app' && steps.dependencies.outcome == 'success' }}
+        working-directory: ${{ matrix.directory }}
+        run: |
+          python3 --version
+          python3 -m unittest discover -s tool/ci -t tool/ci \
+            -p 'test_plugin_provenance.py' -v
+          python3 -m unittest discover -s tool/ci -t tool/ci \
+            -p 'test_check_git_payload.py' -v
+          python3 -m unittest discover -s tool/ci -t tool/ci \
+            -p 'test_check_ohos_app.py' -v
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-flutter-${{ matrix.package }}
+          path: |
+            ${{ runner.temp }}/flutter-analyze.log
+            ${{ runner.temp }}/flutter-test.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  verify-java-interop:
+    name: Verify pinned Java foreground receiver
+    needs: cloud-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: qfli_java
+    steps:
+      - name: Check out the Java receiver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-java
+          ref: ${{ env.JAVA_REF }}
+          path: qfli_java
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: ${{ env.COMPANION_NODE_VERSION }}
+      - name: Install the pinned ArkTS host test transpiler
+        run: npm install --prefix "$RUNNER_TEMP/java-interop-tools" --no-save --ignore-scripts --package-lock=false typescript@4.9.5
+      - name: Exercise the native entry and receiver with platform stubs
+        run: |
+          QFLI_TYPESCRIPT="$RUNNER_TEMP/java-interop-tools/node_modules/typescript" \
+            node --test test/native_entry_ability_test.cjs test/interop_receiver_test.cjs \
+            2>&1 | tee "$RUNNER_TEMP/java-interop-tests.log"
+      - name: Upload Java verification logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verification-java-interop
+          path: ${{ runner.temp }}/java-interop-tests.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  verify-companion:
+    name: Verify Node companion on ${{ matrix.os }}
+    needs: cloud-guard
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    defaults:
+      run:
+        shell: bash
+        working-directory: qflistudio/companion/remote_agent
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.COMPANION_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: qflistudio/companion/remote_agent/package-lock.json
+
+      - name: Install companion dependencies
+        id: dependencies
+        run: npm ci
+
+      - name: Check companion types
+        run: npm run check 2>&1 | tee "$RUNNER_TEMP/companion-check.log"
+
+      - name: Run companion tests
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm test 2>&1 | tee "$RUNNER_TEMP/companion-test.log"
+
+      - name: Verify pairing, streaming, permissions and questions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        # The demo uses a scripted provider over the real relay and AgentCore.
+        # This requires no Claude account and cannot consume paid API usage.
+        run: npm run e2e -- --demo --timeout 60 2>&1 | tee "$RUNNER_TEMP/companion-e2e.log"
+
+      - name: Upload companion verification logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-companion-${{ matrix.os }}
+          path: ${{ runner.temp }}/companion-*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  verify-assistant:
+    name: Verify and package Windows assistant
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: verify-assistant
+          desktop-platforms: windows
+          patch-upstream-core: "true"
+
+      - name: Set up Node for sidecar integration tests
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.COMPANION_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: qflistudio/companion/remote_agent/package-lock.json
+
+      - name: Install the real sidecar dependencies
+        working-directory: qflistudio/companion/remote_agent
+        run: npm ci
+
+      - name: Resolve assistant dependencies and require sidecar fixtures
+        id: dependencies
+        working-directory: qflistudio/companion/windows_assistant
+        run: |
+          test -d ../remote_agent/node_modules
+          flutter pub get
+
+      - name: Analyze Windows assistant
+        working-directory: qflistudio/companion/windows_assistant
+        # Flutter 3.50 reports material.dart migration notices as infos. Keep
+        # those visible; warnings and errors still fail this verification job.
+        run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/assistant-analyze.log"
+
+      - name: Run all assistant tests, including sidecar IPC
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        working-directory: qflistudio/companion/windows_assistant
+        run: |
+          set -euo pipefail
+          export RUNNER_TEMP
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "assistant test suite" \
+            bash -o pipefail -c 'flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/assistant-test.json"'
+
+      - name: Build Windows assistant release
+        working-directory: qflistudio/companion/windows_assistant
+        run: flutter build windows --release --no-pub 2>&1 | tee "$RUNNER_TEMP/assistant-build.log"
+
+      - name: Bundle assistant, production agent and Node runtime
+        shell: pwsh
+        run: |
+          ./tool/ci/package_windows_assistant.ps1 `
+            -ReleaseDirectory companion/windows_assistant/build/windows/x64/runner/Release `
+            -OutputDirectory "build/ci-artifacts/qfli-remote-assistant-$env:APP_VERSION-windows-x64" `
+            -NodeVersion $env:COMPANION_NODE_VERSION
+
+      - name: Upload portable Windows assistant
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qfli-remote-assistant-${{ env.APP_VERSION }}-windows-x64
+          path: qflistudio/build/ci-artifacts/qfli-remote-assistant-${{ env.APP_VERSION }}-windows-x64/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
+      - name: Upload assistant verification logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-windows-assistant
+          path: |
+            ${{ runner.temp }}/assistant-analyze.log
+            ${{ runner.temp }}/assistant-test.json
+            ${{ runner.temp }}/assistant-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows:
+    name: Windows ${{ matrix.arch }} installer
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+            # dumpbin prints the COFF machine of the PE image as hex.
+            machine: "8664"
+          - arch: arm64
+            runner: windows-11-arm
+            machine: "AA64"
+    env:
+      ARCH: ${{ matrix.arch }}
+      PE_MACHINE: ${{ matrix.machine }}
+      BUILD_DIR: build/windows/${{ matrix.arch }}
+      RELEASE_DIR: build/windows/${{ matrix.arch }}/runner/Release
+      APP_EXE: qflistudio.exe
+      SIGNING_STATE: "unsigned (Windows SmartScreen will warn)"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: windows-${{ matrix.arch }}
+          desktop-platforms: windows
+          patch-upstream-core: "true"
+
+      # bin/flutter is the bash entry point. On a MINGW arm64 host its
+      # bin/internal/update_dart_sdk.sh takes the "MINGW* | MSYS* )" branch,
+      # which always names dart-sdk-windows-x64.zip (checked at tag 3.50.0,
+      # update_dart_sdk.sh lines 114-117). update_dart_sdk.ps1 asks for
+      # dart-sdk-windows-arm64.zip when PROCESSOR_ARCHITECTURE is ARM64 (lines
+      # 53-71). flutter.bat runs the .ps1, so arm64 calls it. The CMake target
+      # follows the host arch, so the release directory carries matrix.arch.
+      - name: Build Windows release
+        if: matrix.arch == 'x64'
+        run: |
+          bash tool/ci/run_logged.sh "flutter build windows" flutter build windows --release \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
+          if [ ! -s "$RELEASE_DIR/$APP_EXE" ]; then
+            echo "::error::flutter build windows produced no $RELEASE_DIR/$APP_EXE"
+            exit 1
+          fi
+
+      - name: Build Windows release with the batch entry point
+        if: matrix.arch == 'arm64'
+        # flutter.bat is the entry point that asks for the arm64 Dart SDK.
+        shell: cmd
+        working-directory: qflistudio
+        run: |
+          flutter build windows --release --dart-define="QFLI_GITHUB_CLIENT_ID=%QFLI_GITHUB_CLIENT_ID%"
+          if not exist "%RELEASE_DIR%\%APP_EXE%" (
+            echo Flutter build windows produced no %RELEASE_DIR%\%APP_EXE%
+            exit /b 1
+          )
+
+      - name: Locate MSVC inspection tools and runtime
+        run: |
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          # vswhere has one fixed location on every Visual Studio 2017+ machine.
+          vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          if [ ! -f "$vswhere" ]; then
+            echo "::error::vswhere.exe is missing from the Visual Studio Installer directory"
+            exit 1
+          fi
+          if [ "$ARCH" = "arm64" ]; then
+            tools_component="Microsoft.VisualStudio.Component.VC.Tools.ARM64"
+          else
+            tools_component="Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+          fi
+          vs_property() {
+            "$vswhere" -latest -products '*' $2 \
+              -property "$1" 2> /dev/null | tr -d '\r' | sed -n '1p'
+          }
+          vs_install="$(vs_property installationPath "-requires $tools_component" || true)"
+          if [ -z "$vs_install" ]; then
+            # The component id is a preference. The toolset layout below decides.
+            echo "::warning::No Visual Studio reports $tools_component; falling back to the latest install"
+            vs_install="$(vs_property installationPath '' || true)"
+          fi
+          if [ -z "$vs_install" ]; then
+            echo "::error::vswhere found no Visual Studio installation"
+            exit 1
+          fi
+          vs_root="$(cygpath -m "$vs_install")"
+          defaults_dir="$vs_root/VC/Auxiliary/Build"
+
+          if [ ! -f "$defaults_dir/Microsoft.VCToolsVersion.default.txt" ]; then
+            echo "::error::Microsoft.VCToolsVersion.default.txt is missing from $defaults_dir"
+            exit 1
+          fi
+          tools_version="$(tr -d '\r\n ' < "$defaults_dir/Microsoft.VCToolsVersion.default.txt")"
+          # An arm64 host uses Hostarm64/arm64. A cross-toolchain may live one
+          # directory over, so both layouts are tried.
+          dumpbin=""
+          for host in "$ARCH" x64; do
+            candidate="$vs_root/VC/Tools/MSVC/$tools_version/bin/Host$host/$ARCH/dumpbin.exe"
+            if [ -f "$candidate" ]; then
+              dumpbin="$candidate"
+              break
+            fi
+          done
+          if [ -z "$dumpbin" ]; then
+            echo "::error::dumpbin.exe for $ARCH is missing from MSVC toolset $tools_version"
+            exit 1
+          fi
+
+          # Flutter does not bundle the MSVC runtime. Take it from the
+          # redistributable directory of this Visual Studio.
+          redist_default=""
+          if [ -f "$defaults_dir/Microsoft.VCRedistVersion.default.txt" ]; then
+            redist_default="$(tr -d '\r\n ' < "$defaults_dir/Microsoft.VCRedistVersion.default.txt")"
+          fi
+          crt_dir=""
+          # Keep the CRT wildcard outside quotes so the default can match.
+          for candidate in "$vs_root/VC/Redist/MSVC/$redist_default/$ARCH"/Microsoft.VC*.CRT; do
+            if [ -f "$candidate/msvcp140.dll" ] && [ -f "$candidate/vcruntime140.dll" ]; then
+              crt_dir="$candidate"
+              break
+            fi
+          done
+          if [ -z "$crt_dir" ]; then
+            # Older toolsets remain installed side by side. The fallback must
+            # choose the newest usable redistributable, not the first glob.
+            while IFS= read -r candidate; do
+              if [ -f "$candidate/msvcp140.dll" ] && [ -f "$candidate/vcruntime140.dll" ]; then
+                crt_dir="$candidate"
+                break
+              fi
+            done < <(printf '%s\n' "$vs_root"/VC/Redist/MSVC/*/"$ARCH"/Microsoft.VC*.CRT | sort -Vr)
+          fi
+          if [ -z "$crt_dir" ]; then
+            echo "::error::No $ARCH Microsoft.VC*.CRT directory with msvcp140.dll and vcruntime140.dll under $vs_root/VC/Redist/MSVC"
+            exit 1
+          fi
+          redist_version="$(basename "$(dirname "$(dirname "$crt_dir")")")"
+
+          # Read the compiler and CMake that the build really used.
+          generator=""
+          cmake_version=""
+          cache="$BUILD_DIR/CMakeCache.txt"
+          if [ -f "$cache" ]; then
+            cmake_command="$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' "$cache" | tr -d '\r' | sed -n '1p')"
+            generator="$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "$cache" | tr -d '\r' | sed -n '1p')"
+            cmake_arch="$(sed -n 's/^CMAKE_GENERATOR_PLATFORM:INTERNAL=//p' "$cache" | tr -d '\r' | sed -n '1p')"
+            if [ -n "$cmake_command" ] && [ -f "$cmake_command" ]; then
+              cmake_version="$("$cmake_command" --version | tr -d '\r' | sed -n '1p')"
+            fi
+          else
+            echo "::warning::$cache is missing; BUILD_INFO.txt records unknown tool versions"
+            cmake_arch=""
+          fi
+          compiler_version="$(cat "$BUILD_DIR"/CMakeFiles/*/CMakeCXXCompiler.cmake 2>/dev/null \
+            | sed -n 's/^set(CMAKE_CXX_COMPILER_VERSION "\([^"]*\)").*/\1/p' | sed -n '1p' || true)"
+
+          {
+            echo "visual_studio=$(vs_property displayName '' || true) $(vs_property catalog_productDisplayVersion '' || true)"
+            echo "msvc_component=$tools_component"
+            echo "msvc_compiler=${compiler_version:-unknown}"
+            echo "msvc_default_toolset=$tools_version"
+            echo "cmake=${cmake_version:-unknown}"
+            echo "cmake_generator=${generator:-unknown}"
+            echo "cmake_generator_platform=${cmake_arch:-unknown}"
+          } > "$temp/windows-build-info.txt"
+          cat "$temp/windows-build-info.txt"
+          {
+            echo "DUMPBIN=$dumpbin"
+            echo "VC_CRT_DIR=$crt_dir"
+            echo "VC_REDIST_VERSION=$redist_version"
+          } >> "$GITHUB_ENV"
+
+      # The CMake target follows the host arch. A truncated or emulated build
+      # would still produce an exe, so the machine field decides.
+      - name: Inspect the release directory and the PE machine
+        run: |
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          failed=0
+          for item in "$APP_EXE" flutter_windows.dll data/app.so data/icudtl.dat \
+            data/flutter_assets/assets/app_icon.png; do
+            if [ -s "$RELEASE_DIR/$item" ]; then
+              echo "PASS $item"
+            else
+              echo "::error::Release directory is missing $item"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            ls -la "$RELEASE_DIR" || true
+            exit 1
+          fi
+
+          # dumpbin accepts dash switches; Git Bash would rewrite slash switches.
+          # data/app.so is an ELF AOT snapshot, not a PE image. The executable
+          # and Windows Flutter DLL carry the Windows COFF machine field.
+          for binary in "$APP_EXE" flutter_windows.dll; do
+            report="$temp/pe-headers-$(basename "$binary").txt"
+            "$DUMPBIN" -nologo -headers "$RELEASE_DIR/$binary" | tr -d '\r' > "$report"
+            actual="$(sed -n 's/^ *\([0-9A-Fa-f]\{4\}\) machine (\([^)]*\)).*/\1/p' "$report" | sed -n '1p')"
+            if [ -z "$actual" ]; then
+              sed -n '1,20p' "$report"
+              echo "::error::Cannot read the COFF machine of $binary"
+              failed=1
+            elif [ "$actual" != "$PE_MACHINE" ]; then
+              echo "::error::$binary has machine $actual, expected $PE_MACHINE for $ARCH"
+              failed=1
+            else
+              echo "PASS $binary is a $ARCH PE image (machine $actual)"
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "windows_inspection=release files and the $ARCH COFF machine ($PE_MACHINE) were checked" \
+            >> "$temp/windows-build-info.txt"
+
+      - name: Assemble the package directory with the MSVC runtime
+        # The ARM64 Git Bash staging step terminated during the dependency
+        # loop. Use the native shell and log every tool invocation; a dumpbin
+        # failure still fails the package immediately.
+        shell: pwsh
+        run: |
+          ./tool/ci/stage_windows_bundle.ps1 `
+            -ReleaseDirectory $env:RELEASE_DIR `
+            -CrtDirectory $env:VC_CRT_DIR `
+            -Dumpbin $env:DUMPBIN `
+            -Architecture $env:ARCH `
+            -Version $env:APP_VERSION `
+            -RedistVersion $env:VC_REDIST_VERSION
+
+      - name: Create the portable zip
+        run: |
+          seven_zip="$(command -v 7z || true)"
+          if [ -z "$seven_zip" ] && [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
+            seven_zip="/c/Program Files/7-Zip/7z.exe"
+          fi
+          if [ -z "$seven_zip" ]; then
+            echo "::error::7z is not available on this runner"
+            exit 1
+          fi
+          # Archive from the parent directory: the zip unpacks into one directory.
+          cd "$PACKAGE_WORK"
+          "$seven_zip" a -tzip -mx=9 "$PACKAGE_BASE-portable.zip" "$PACKAGE_BASE"
+          "$seven_zip" t "$PACKAGE_BASE-portable.zip"
+          "$seven_zip" l -slt "$PACKAGE_BASE-portable.zip" | tr -d '\r' \
+            | sed -n 's/^Path = //p' | tr '\\' '/' > zip-entries.txt
+          echo "seven_zip=$("$seven_zip" i | tr -d '\r' | sed -n '/^7-Zip/p' | sed -n '1p')" \
+            >> "$(cygpath -m "$RUNNER_TEMP")/windows-build-info.txt"
+
+      - name: Build the installer with Inno Setup
+        env:
+          # ISCC takes /D switches. Git Bash must not rewrite them as paths.
+          MSYS_NO_PATHCONV: "1"
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          find_iscc() {
+            iscc="$(command -v iscc.exe || true)"
+            for candidate in "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/c/Program Files/Inno Setup 6/ISCC.exe"; do
+              if [ -z "$iscc" ] && [ -f "$candidate" ]; then
+                iscc="$candidate"
+              fi
+            done
+          }
+          find_iscc
+          if [ -z "$iscc" ]; then
+            bash tool/ci/run_logged.sh "choco install innosetup" choco install innosetup --no-progress -y
+            find_iscc
+          fi
+          if [ -z "$iscc" ]; then
+            echo "::error::ISCC.exe is not available and Chocolatey did not install Inno Setup 6"
+            exit 1
+          fi
+          echo "Using $iscc"
+
+          version="$(bash tool/ci/app_version.sh)"
+          bash tool/ci/run_logged.sh "Inno Setup compile" "$iscc" \
+            "/DAppVersion=$version" \
+            "/DArch=$ARCH" \
+            "/DSourceDir=$(cygpath -w "$PACKAGE_WORK/$PACKAGE_BASE")" \
+            "/DOutputDir=$(cygpath -w "$PACKAGE_WORK")" \
+            "/DOutputBaseFilename=$PACKAGE_BASE-setup" \
+            "$(cygpath -aw windows/installer/qflistudio.iss)" | tee "$temp/iscc.log"
+          if [ ! -s "$PACKAGE_WORK/$PACKAGE_BASE-setup.exe" ]; then
+            echo "::error::Inno Setup produced no $PACKAGE_BASE-setup.exe"
+            exit 1
+          fi
+          inno_version="$(tr -d '\r' < "$temp/iscc.log" | sed -n 's/^Compiler engine version: //p' | sed -n '1p')"
+          if [ -z "$inno_version" ]; then
+            echo "::warning::ISCC printed no compiler engine version; BUILD_INFO.txt records unknown"
+          fi
+          echo "inno_setup=${inno_version:-unknown}" >> "$temp/windows-build-info.txt"
+
+      - name: Inspect the portable zip and the installer
+        run: |
+          failed=0
+          entries="$PACKAGE_WORK/zip-entries.txt"
+          for item in "$APP_EXE" flutter_windows.dll msvcp140.dll vcruntime140.dll \
+            data/app.so data/icudtl.dat data/flutter_assets/assets/app_icon.png; do
+            if grep -Fxq "$PACKAGE_BASE/$item" "$entries"; then
+              echo "PASS zip holds $PACKAGE_BASE/$item"
+            else
+              echo "::error::Portable zip is missing $PACKAGE_BASE/$item"
+              failed=1
+            fi
+          done
+
+          setup="$PACKAGE_WORK/$PACKAGE_BASE-setup.exe"
+          setup_bytes="$(wc -c < "$setup" | tr -d '[:space:]')"
+          if [ "$setup_bytes" -gt 5242880 ]; then
+            echo "PASS installer is $setup_bytes bytes"
+          else
+            echo "::error::Installer is only $setup_bytes bytes; expected more than 5 MiB"
+            failed=1
+          fi
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Install silently and inspect the installed files
+        # A dialog would block a silent install forever; bound the step instead.
+        timeout-minutes: 10
+        env:
+          # Setup takes /VERYSILENT style switches. Git Bash must not rewrite them.
+          MSYS_NO_PATHCONV: "1"
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          install_dir="$temp/install-check"
+          install_log="$temp/setup-install.txt"
+          rm -rf "$install_dir"
+          # skipifsilent on the [Run] entry keeps the app from starting.
+          status=0
+          "$PACKAGE_WORK/$PACKAGE_BASE-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART \
+            /CURRENTUSER /SP- "/DIR=$(cygpath -w "$install_dir")" \
+            "/LOG=$(cygpath -w "$install_log")" || status=$?
+          if [ "$status" -ne 0 ]; then
+            if [ -f "$install_log" ]; then
+              tail -n 40 "$install_log" | tr -d '\r'
+            fi
+            echo "::error::Silent install exited with status $status"
+            exit 1
+          fi
+
+          failed=0
+          for item in "$APP_EXE" flutter_windows.dll msvcp140.dll vcruntime140.dll \
+            data/app.so data/icudtl.dat unins000.exe; do
+            if [ -s "$install_dir/$item" ]; then
+              echo "PASS installed $item"
+            else
+              echo "::error::Silent install did not write $item"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            ls -la "$install_dir" || true
+            exit 1
+          fi
+          echo "installer_inspection=silent per-user install wrote the app, the runtime DLLs and the uninstaller; the app was not started" \
+            >> "$temp/windows-build-info.txt"
+
+      - name: Stage the Windows packages
+        run: |
+          QFLI_SIGNING="$SIGNING_STATE" \
+            QFLI_BUILD_INFO_EXTRA="$(cygpath -m "$RUNNER_TEMP")/windows-build-info.txt" \
+            bash tool/ci/stage_artifact.sh "$ARTIFACT" \
+            "$PACKAGE_WORK/$PACKAGE_BASE-setup.exe" "$PACKAGE_WORK/$PACKAGE_BASE-portable.zip"
+        env:
+          ARTIFACT: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-windows-${{ matrix.arch }}
+
+      - name: Upload the Windows packages
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-windows-${{ matrix.arch }}
+          # Upload paths are relative to the workspace, not the app checkout.
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-windows-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize the Windows package
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          FLUTTER_VERSION: ${{ needs.resolve-flutter.outputs.version }}
+          APP_VERSION: ${{ needs.resolve-flutter.outputs.app-version }}
+        run: |
+          {
+            echo "### Windows $ARCH installer and portable zip"
+            echo
+            echo "[Download app-windows-$ARCH]($ARTIFACT_URL)"
+            echo
+            echo "Contents: QFLIStudioN-$APP_VERSION-windows-$ARCH-setup.exe, -portable.zip,"
+            echo 'BUILD_INFO.txt, SHA256SUMS and LICENSE.'
+            echo
+            echo "Signing: $SIGNING_STATE. The MSVC runtime is bundled from redistributable $VC_REDIST_VERSION."
+            echo 'Retention: 14 days. The installer is per-user by default and needs Windows 10 or later.'
+            echo "Validation: release files, the $ARCH COFF machine ($PE_MACHINE), MSVC runtime imports,"
+            echo 'zip listing and a silent install. The app was not launched or tested on Windows.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  linux:
+    name: Linux ${{ matrix.arch }} packages
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+            # file(1) prints the ELF class and machine of a Linux binary.
+            deb_arch: amd64
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+            deb_arch: arm64
+    env:
+      ARCH: ${{ matrix.arch }}
+      BUNDLE_DIR: build/linux/${{ matrix.arch }}/release/bundle
+      PACKAGE_DIR: build/linux-packages
+      SIGNING_STATE: "unsigned"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: linux-${{ matrix.arch }}
+          desktop-platforms: linux
+          patch-upstream-core: "true"
+
+      - name: Install Linux desktop build tools
+        run: |
+          sudo apt-get update
+          # file_selector_linux and flutter_secure_storage_linux need native dependencies.
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libsecret-1-dev libstdc++-12-dev desktop-file-utils file
+
+      - name: Build the Linux release bundle
+        run: |
+          bash tool/ci/run_logged.sh "flutter build linux" flutter build linux --release \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
+
+      - name: Inspect the Linux bundle and its ELF machine
+        run: |
+          for path in qflistudio lib/libflutter_linux_gtk.so lib/libapp.so \
+            data/icudtl.dat data/flutter_assets; do
+            if [ ! -e "$BUNDLE_DIR/$path" ]; then
+              echo "::error::Linux bundle is missing $path"
+              exit 1
+            fi
+          done
+          if [ ! -x "$BUNDLE_DIR/qflistudio" ]; then
+            echo "::error::Linux bundle executable is not executable"
+            exit 1
+          fi
+
+          failed=0
+          report="$(file -b "$BUNDLE_DIR/qflistudio")"
+          if [ "$ARCH" = "arm64" ]; then
+            expected='aarch64'
+          else
+            expected='x86-64'
+          fi
+          if grep -q "$expected" <<<"$report"; then
+            echo "PASS qflistudio is $expected: $report"
+          else
+            echo "::error::qflistudio is not a $expected ELF binary: $report"
+            failed=1
+          fi
+          for library in "$BUNDLE_DIR"/lib/*.so; do
+            report="$(file -b "$library")"
+            if grep -q "$expected" <<<"$report"; then
+              echo "PASS $(basename "$library") is $expected"
+            else
+              echo "::error::$(basename "$library") is not a $expected ELF binary: $report"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+
+          # The executable must resolve its libraries through its own RPATH.
+          report="$(ldd "$BUNDLE_DIR/qflistudio" 2>&1 || true)"
+          echo "$report"
+          if grep -q "not found" <<<"$report"; then
+            echo "::error::qflistudio has unresolved shared libraries"
+            exit 1
+          fi
+          echo "PASS Linux bundle contents, the $expected ELF machine and shared libraries"
+
+      - name: Package the deb and the tar.gz
+        run: |
+          bash tool/ci/package_linux.sh "$ARCH" "$BUNDLE_DIR" "$PACKAGE_DIR"
+
+      - name: Inspect the Linux packages
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          deb="$PACKAGE_DIR/qflistudio_${version}_${{ matrix.deb_arch }}.deb"
+          tarball="$PACKAGE_DIR/qflistudio-$version-linux-$ARCH.tar.gz"
+
+          dpkg-deb --info "$deb"
+          field="$(dpkg-deb -f "$deb" Architecture)"
+          if [ "$field" != "${{ matrix.deb_arch }}" ]; then
+            echo "::error::The deb declares Architecture '$field', expected ${{ matrix.deb_arch }}"
+            exit 1
+          fi
+          echo "PASS the deb declares Architecture $field"
+
+          dpkg-deb --contents "$deb" > "$RUNNER_TEMP/deb-contents.txt"
+          for path in ./opt/qflistudio/qflistudio \
+            ./usr/bin/qflistudio ./usr/share/applications/$APP_ID.desktop \
+            ./usr/share/pixmaps/$APP_ID.png; do
+            if ! awk -v path="$path" '$NF == path { found = 1 } END { exit !found }' \
+              "$RUNNER_TEMP/deb-contents.txt"; then
+              echo "::error::The deb does not contain $path"
+              exit 1
+            fi
+          done
+
+          tar -tzf "$tarball" > "$RUNNER_TEMP/tar-contents.txt"
+          for path in qflistudio lib/libapp.so; do
+            if ! grep -qx "qflistudio-$version-linux-$ARCH/$path" "$RUNNER_TEMP/tar-contents.txt"; then
+              echo "::error::The tar.gz does not contain $path"
+              exit 1
+            fi
+          done
+
+          # Install the deb on the runner. The app is not launched.
+          sudo dpkg -i "$deb"
+          test -x /usr/bin/qflistudio
+          desktop-file-validate /usr/share/applications/$APP_ID.desktop
+          report="$(ldd /opt/qflistudio/qflistudio 2>&1 || true)"
+          if grep -q "not found" <<<"$report"; then
+            echo "$report"
+            echo "::error::The installed executable has unresolved shared libraries"
+            exit 1
+          fi
+          echo "PASS deb and tar.gz contents; the deb installs on this $ARCH runner"
+
+      - name: Stage the Linux packages
+        env:
+          ARTIFACT: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-linux-${{ matrix.arch }}
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          {
+            echo "clang=$(clang --version | sed -n '1p')"
+            echo "cmake=$(cmake --version | sed -n '1p')"
+            echo "ninja=$(ninja --version)"
+            echo "gtk=$(pkg-config --modversion gtk+-3.0)"
+            echo "glibc=$(ldd --version | sed -n '1p')"
+            echo "dpkg=$(dpkg-deb --version | sed -n '1p')"
+            echo "deb_architecture=${{ matrix.deb_arch }}"
+            echo "deb_install_prefix=/opt/qflistudio"
+          } > "$RUNNER_TEMP/linux-toolchain.txt"
+          QFLI_SIGNING="$SIGNING_STATE" QFLI_BUILD_INFO_EXTRA="$RUNNER_TEMP/linux-toolchain.txt" \
+            bash tool/ci/stage_artifact.sh "$ARTIFACT" \
+            "$PACKAGE_DIR/qflistudio_${version}_${{ matrix.deb_arch }}.deb" \
+            "$PACKAGE_DIR/qflistudio-$version-linux-$ARCH.tar.gz"
+
+      - name: Upload the Linux packages
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-linux-${{ matrix.arch }}
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-linux-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize the Linux packages
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          APP_VERSION: ${{ needs.resolve-flutter.outputs.app-version }}
+        run: |
+          {
+            echo "### Linux $ARCH deb and tar.gz"
+            echo
+            echo "[Download app-linux-$ARCH]($ARTIFACT_URL)"
+            echo
+            echo "Contents: qflistudio_${APP_VERSION}_${{ matrix.deb_arch }}.deb,"
+            echo "qflistudio-${APP_VERSION}-linux-$ARCH.tar.gz, BUILD_INFO.txt, SHA256SUMS and LICENSE."
+            echo
+            echo 'Signing: unsigned. Built for glibc 2.35 or later.'
+            echo 'Retention: 14 days.'
+            echo 'Validation: bundle contents, the ELF machine of the app and every library, shared'
+            echo 'library resolution, the deb Architecture field and a real dpkg installation.'
+            echo 'The app was not launched or tested on a desktop.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: macOS ${{ matrix.arch }} DMG
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both slices are built on Apple Silicon. Xcode cross-compiles x86_64,
+        # so no Intel runner is needed.
+        arch:
+          - x86_64
+          - arm64
+    env:
+      ARCH: ${{ matrix.arch }}
+      BUNDLE_ID: com.azurekiln.qflistudio
+      SIGNING_STATE: "ad-hoc signature, not notarized (Gatekeeper will block the first launch)"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: macos-${{ matrix.arch }}
+          desktop-platforms: macos
+          patch-upstream-core: "true"
+
+      - name: Restore Apple dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qflistudio/ios/Podfile', 'qflistudio/ios/Podfile.lock', 'qflistudio/ios/Runner.xcodeproj/project.pbxproj', 'qflistudio/macos/Podfile', 'qflistudio/macos/Podfile.lock', 'qflistudio/macos/Runner.xcodeproj/project.pbxproj', 'qflistudio/pubspec.lock') }}
+
+      - name: Show the Apple toolchain
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          pod --version
+
+      # FLUTTER_XCODE_* variables become xcodebuild build settings
+      # (environmentVariablesAsXcodeBuildSettings in xcodeproj.dart). ARCHS
+      # narrows the build to one slice. If a prebuilt framework stays universal,
+      # the next step thins and re-signs it, so both paths end single-arch.
+      - name: Build the macOS release app for one architecture
+        env:
+          FLUTTER_XCODE_ARCHS: ${{ matrix.arch }}
+        run: |
+          bash tool/ci/run_logged.sh "flutter build macos" flutter build macos --release \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
+
+      - name: Thin and inspect the macOS app
+        run: |
+          products="build/macos/Build/Products/Release"
+          app=""
+          count=0
+          for candidate in "$products"/*.app; do
+            if [ -d "$candidate" ]; then
+              app="$candidate"
+              count=$((count + 1))
+            fi
+          done
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected exactly one .app in $products, found $count"
+            ls -la "$products" || true
+            exit 1
+          fi
+          app="$PWD/$app"
+          echo "App bundle: $app"
+
+          # Every Mach-O must carry only ARCH. Universal files left by Flutter
+          # or a prebuilt framework are thinned and the bundle re-signed.
+          bash tool/ci/thin_macos_app.sh "$ARCH" "$app"
+
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          binary="$app/Contents/MacOS/$executable"
+          if [ ! -x "$binary" ]; then
+            echo "::error::The app bundle has no executable at Contents/MacOS/$executable"
+            exit 1
+          fi
+
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+          if [ "$bundle_id" != "$BUNDLE_ID" ]; then
+            echo "::error::Bundle ID is '$bundle_id', expected $BUNDLE_ID"
+            exit 1
+          fi
+          for framework in FlutterMacOS App; do
+            if [ ! -d "$app/Contents/Frameworks/$framework.framework" ]; then
+              echo "::error::The app bundle is missing Contents/Frameworks/$framework.framework"
+              exit 1
+            fi
+          done
+
+          codesign --verify --deep --strict --verbose=2 "$app"
+          signature="$(codesign -dv "$app" 2>&1)"
+          echo "$signature"
+          case "$signature" in
+            *"Signature=adhoc"*) ;;
+            *)
+              echo "::error::The app bundle is not ad-hoc signed"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "xcode=$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
+            echo "macosx_sdk=$(xcrun --sdk macosx --show-sdk-version)"
+            echo "cocoapods=$(pod --version)"
+            echo "macos_deployment_target=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+            echo "architectures=$(lipo -archs "$binary")"
+            echo "bundle_id=$bundle_id"
+          } > "$RUNNER_TEMP/macos-toolchain.txt"
+          cat "$RUNNER_TEMP/macos-toolchain.txt"
+
+          echo "MAC_APP=$app" >> "$GITHUB_ENV"
+          echo "MAC_EXECUTABLE=$executable" >> "$GITHUB_ENV"
+          echo "PASS every Mach-O is $ARCH, the bundle ID is right and the ad-hoc signature verifies"
+
+      - name: Package and stage the DMG
+        env:
+          ARTIFACT: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-macos-${{ matrix.arch }}
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          app_name="$(basename "$MAC_APP")"
+          work="$RUNNER_TEMP/dmg"
+          dmg="$work/QFLIStudioN-$version-macos-$ARCH.dmg"
+          rm -rf "$work"
+          mkdir -p "$work/staging" "$work/mount"
+
+          # ditto keeps symlinks and extended attributes, so the signature stays valid.
+          ditto "$MAC_APP" "$work/staging/$app_name"
+          ln -s /Applications "$work/staging/Applications"
+
+          # hdiutil sometimes fails with "Resource busy" on hosted runners.
+          created=0
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "QFLIStudioN" -srcfolder "$work/staging" \
+              -ov -format UDZO "$dmg"; then
+              created=1
+              break
+            fi
+            echo "::warning::hdiutil create attempt $attempt failed"
+            sleep $((attempt * 10))
+          done
+          if [ "$created" -ne 1 ]; then
+            echo "::error::hdiutil could not create the DMG"
+            exit 1
+          fi
+          hdiutil verify "$dmg"
+
+          # Mount the image and check its contents. The app is not launched.
+          hdiutil attach -nobrowse -readonly -mountpoint "$work/mount" "$dmg"
+          mounted_ok=1
+          if [ ! -x "$work/mount/$app_name/Contents/MacOS/$MAC_EXECUTABLE" ]; then
+            echo "::error::The DMG does not contain $app_name with its executable"
+            mounted_ok=0
+          fi
+          if [ ! -L "$work/mount/Applications" ]; then
+            echo "::error::The DMG does not contain the Applications link"
+            mounted_ok=0
+          fi
+          if ! codesign --verify --deep --strict "$work/mount/$app_name"; then
+            echo "::error::The app inside the DMG fails signature verification"
+            mounted_ok=0
+          fi
+          mounted_archs="$(lipo -archs "$work/mount/$app_name/Contents/MacOS/$MAC_EXECUTABLE" || true)"
+          if [ "$mounted_archs" != "$ARCH" ]; then
+            echo "::error::The mounted executable carries '$mounted_archs', expected only $ARCH"
+            mounted_ok=0
+          fi
+          if ! hdiutil detach "$work/mount"; then
+            echo "::warning::hdiutil detach failed; forcing the detach"
+            hdiutil detach -force "$work/mount"
+          fi
+          if [ "$mounted_ok" -ne 1 ]; then
+            exit 1
+          fi
+          ls -l "$dmg"
+
+          QFLI_SIGNING="$SIGNING_STATE" QFLI_BUILD_INFO_EXTRA="$RUNNER_TEMP/macos-toolchain.txt" \
+            bash tool/ci/stage_artifact.sh "$ARTIFACT" "$dmg"
+
+      - name: Upload the macOS DMG
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-macos-${{ matrix.arch }}
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-macos-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize the macOS DMG
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          APP_VERSION: ${{ needs.resolve-flutter.outputs.app-version }}
+        run: |
+          {
+            echo "### macOS $ARCH DMG"
+            echo
+            echo "[Download app-macos-$ARCH]($ARTIFACT_URL)"
+            echo
+            echo "Contents: QFLIStudioN-$APP_VERSION-macos-$ARCH.dmg, BUILD_INFO.txt, SHA256SUMS and LICENSE."
+            echo
+            echo 'Signing: ad-hoc signature, not notarized. Gatekeeper blocks the first launch.'
+            echo 'Allow the app in System Settings > Privacy & Security, or run:'
+            echo 'xattr -dr com.apple.quarantine /Applications/QFLIStudioN.app'
+            echo 'Retention: 14 days.'
+            echo "Validation: every Mach-O in the bundle is $ARCH only, the bundle ID, the embedded"
+            echo 'frameworks, the ad-hoc signature and the DMG contents.'
+            echo 'The app was not launched or tested.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS unsigned IPA
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: com.azurekiln.qflistudio
+      SIGNING_STATE: "unsigned (re-sign with your own Apple certificate and provisioning profile before installing)"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: ios
+          patch-upstream-core: "true"
+
+      - name: Restore Apple dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qflistudio/ios/Podfile', 'qflistudio/ios/Podfile.lock', 'qflistudio/ios/Runner.xcodeproj/project.pbxproj', 'qflistudio/macos/Podfile', 'qflistudio/macos/Podfile.lock', 'qflistudio/macos/Runner.xcodeproj/project.pbxproj', 'qflistudio/pubspec.lock') }}
+
+      - name: Build the iOS release app
+        run: |
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            bash tool/ci/run_logged.sh "flutter build ios" \
+              flutter build ios --release --no-codesign \
+              --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
+
+      # Compile and run the host XCTest bundle on a simulator. This exercises
+      # the native accessibility channel registration and its contract.
+      # Runs after "flutter build ios", so the plugin pods are installed and the
+      # workspace references Pods/Pods.xcodeproj. xcodebuild must use the
+      # workspace (not -project) to link the plugin and engine pods. The
+      # destination is a concrete booted simulator (not generic/), mirroring the
+      # proven git-ios-integration job: a generic destination can resolve to a
+      # placeholder or shut-down device on the hosted runner.
+      - name: Boot an iPhone simulator for the unit tests
+        run: |
+          set -euo pipefail
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list runtimes -j > "$RUNNER_TEMP/simulator-runtimes.json"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          python3 - "$RUNNER_TEMP/simulator-runtimes.json" "$RUNNER_TEMP/simulators.json" \
+            "$sdk_version" "$RUNNER_TEMP/simulator-choice.txt" <<'PY'
+          import json
+          import re
+          import sys
+
+          def version(value):
+              if not isinstance(value, str) or not re.fullmatch(r'\d+(?:\.\d+)*', value):
+                  raise SystemExit(f'invalid simulator SDK/runtime version: {value!r}')
+              parts = [int(part) for part in value.split('.')]
+              while len(parts) > 1 and parts[-1] == 0:
+                  parts.pop()
+              return tuple(parts)
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              runtimes = json.load(stream)['runtimes']
+          with open(sys.argv[2], encoding='utf-8') as stream:
+              devices = json.load(stream)['devices']
+          sdk = version(sys.argv[3])
+          matching = sorted(
+              runtime['identifier'] for runtime in runtimes
+              if runtime.get('isAvailable') is True
+              and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              and version(runtime['version']) == sdk
+          )
+          choices = sorted(
+              (runtime, item['name'], item['udid'])
+              for runtime in matching for item in devices.get(runtime, [])
+              if item.get('isAvailable') is True and item['name'].startswith('iPhone')
+          )
+          if not choices:
+              available = sorted(
+                  runtime['version'] for runtime in runtimes
+                  if runtime.get('isAvailable') is True
+                  and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              )
+              raise SystemExit(
+                  f'no available iPhone matches active iphonesimulator SDK {sys.argv[3]}; '
+                  f'available iOS runtimes: {available}'
+              )
+          runtime, name, udid = choices[0]
+          print(f'ios_runtime={runtime}')
+          print(f'ios_simulator={name}')
+          print(f'ios_udid={udid}')
+          with open(sys.argv[4], 'w', encoding='utf-8') as stream:
+              # read under bash -e requires the trailing newline.
+              stream.write('\t'.join((runtime, name, udid)) + '\n')
+          PY
+          IFS=$'\t' read -r runtime name udid < "$RUNNER_TEMP/simulator-choice.txt"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          echo "SIMULATOR_NAME=$name" >> "$GITHUB_ENV"
+          echo "SIMULATOR_RUNTIME=$runtime" >> "$GITHUB_ENV"
+
+      - name: Run iOS unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee "$RUNNER_TEMP/ios-xctest.log"
+
+      - name: Inspect the iOS app
+        run: |
+          app="build/ios/iphoneos/Runner.app"
+          if [ ! -f "$app/Runner" ] || [ ! -f "$app/Info.plist" ]; then
+            echo "::error::flutter build ios did not produce $app"
+            exit 1
+          fi
+
+          archs="$(lipo -archs "$app/Runner")"
+          echo "Runner architectures: $archs"
+          if [ "$archs" != "arm64" ]; then
+            echo "::error::Runner is '$archs', expected only arm64"
+            exit 1
+          fi
+          for candidate in "$app"/Frameworks/*.framework/*; do
+            if [ -f "$candidate" ]; then
+              framework_archs="$(lipo -archs "$candidate" 2>/dev/null || true)"
+              if [ -n "$framework_archs" ] && [ "$framework_archs" != "arm64" ]; then
+                echo "::error::$(basename "$candidate") is '$framework_archs', expected only arm64"
+                exit 1
+              fi
+            fi
+          done
+
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          if [ "$bundle_id" != "$BUNDLE_ID" ]; then
+            echo "::error::Bundle ID is '$bundle_id', expected $BUNDLE_ID"
+            exit 1
+          fi
+          file_sharing="$(/usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$app/Info.plist" 2>/dev/null || true)"
+          if [ "$file_sharing" != "true" ]; then
+            echo "::error::UIFileSharingEnabled is '$file_sharing', expected true"
+            exit 1
+          fi
+          documents_in_place="$(/usr/libexec/PlistBuddy -c 'Print :LSSupportsOpeningDocumentsInPlace' "$app/Info.plist" 2>/dev/null || true)"
+          if [ "$documents_in_place" != "true" ]; then
+            echo "::error::LSSupportsOpeningDocumentsInPlace is '$documents_in_place', expected true"
+            exit 1
+          fi
+          for framework in Flutter App; do
+            if [ ! -f "$app/Frameworks/$framework.framework/$framework" ]; then
+              echo "::error::Runner.app is missing Frameworks/$framework.framework"
+              exit 1
+            fi
+          done
+
+          {
+            echo "xcode=$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
+            echo "iphoneos_sdk=$(xcrun --sdk iphoneos --show-sdk-version)"
+            echo "cocoapods=$(pod --version)"
+            echo "ios_deployment_target=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist")"
+            echo "architectures=$archs"
+            echo "bundle_id=$bundle_id"
+          } > "$RUNNER_TEMP/ios-toolchain.txt"
+          cat "$RUNNER_TEMP/ios-toolchain.txt"
+          echo "PASS the iOS app is arm64 only, the bundle ID is right and the frameworks are embedded"
+
+      - name: Package and stage the unsigned IPA
+        env:
+          ARTIFACT: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-ios-arm64
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          work="$RUNNER_TEMP/ipa"
+          ipa="$work/QFLIStudioN-$version-ios-unsigned.ipa"
+          rm -rf "$work"
+          mkdir -p "$work/Payload"
+          ditto build/ios/iphoneos/Runner.app "$work/Payload/Runner.app"
+
+          # An IPA is a zip archive with the app under Payload/. -y keeps symlinks.
+          (cd "$work" && zip -qry "$(basename "$ipa")" Payload)
+          unzip -l "$ipa" > "$RUNNER_TEMP/ipa-contents.txt"
+          if ! grep -q 'Payload/Runner\.app/Info\.plist$' "$RUNNER_TEMP/ipa-contents.txt"; then
+            echo "::error::The IPA does not contain Payload/Runner.app/Info.plist"
+            exit 1
+          fi
+          ls -l "$ipa"
+
+          # The app graph, the plugin lock and the IPA payload must agree.
+          python3 tool/ci/plugin_provenance.py --require-release-ready
+          python3 tool/ci/check_git_payload.py \
+            --platform ios --archive "$ipa" \
+            --contract "$QFLI_PLUGIN_ROOT/tool/ci/native_contract.json" \
+            --cacert-sha256 "$QFLI_PLUGIN_CACERT_SHA256" \
+            --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
+            --plugin-root "$QFLI_PLUGIN_ROOT" \
+            --nm /usr/bin/nm
+
+          QFLI_SIGNING="$SIGNING_STATE" QFLI_BUILD_INFO_EXTRA="$RUNNER_TEMP/ios-toolchain.txt" \
+            bash tool/ci/stage_artifact.sh "$ARTIFACT" "$ipa"
+
+      - name: Upload the iOS IPA
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-ios-arm64
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-ios-arm64/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the iOS unit test log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-ios-xctest
+          path: ${{ runner.temp }}/ios-xctest.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize the iOS IPA
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          FLUTTER_VERSION: ${{ needs.resolve-flutter.outputs.version }}
+          APP_VERSION: ${{ needs.resolve-flutter.outputs.app-version }}
+        run: |
+          {
+            echo "### iOS unsigned IPA"
+            echo
+            echo "[Download app-ios-arm64]($ARTIFACT_URL)"
+            echo
+            echo "Contents: QFLIStudioN-$APP_VERSION-ios-unsigned.ipa, BUILD_INFO.txt, SHA256SUMS and LICENSE."
+            echo
+            echo 'Signing: unsigned. The IPA does not install as it is. Re-sign it with your own'
+            echo 'Apple certificate and provisioning profile before installing.'
+            echo 'Retention: 14 days.'
+            echo 'Validation: the arm64 slice, the bundle ID and the embedded frameworks.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Validate committed plugin payloads with production Flutter: the plugin's
+  # integration test runs here on the same Flutter version and the same plugin
+  # commit that the app release carries.
+  git-ios-integration:
+    name: Studio Git iOS integration test
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      # Upstream Flutter and the same core ref as the iOS release job, so the
+      # test runs on the production SDK of the tagged release.
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: git-ios-integration
+          patch-upstream-core: 'true'
+
+      # app-setup records the qfli_git revision that pubspec.lock resolves.
+      - name: Assert the fixture ref is the released plugin commit
+        env:
+          PLUGIN_COMMIT: ${{ env.QFLI_PLUGIN_COMMIT }}
+          EXPECTED_FLUTTER: ${{ needs.resolve-flutter.outputs.version }}
+        run: |
+          if ! printf '%s' "$PLUGIN_COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::QFLI_PLUGIN_COMMIT is '$PLUGIN_COMMIT', expected the pinned plugin commit"
+            exit 1
+          fi
+          if [ "$QFLI_FLUTTER_VERSION" != "$EXPECTED_FLUTTER" ]; then
+            echo "::error::Flutter is '$QFLI_FLUTTER_VERSION', expected $EXPECTED_FLUTTER"
+            exit 1
+          fi
+          echo "qfli_git $QFLI_PLUGIN_VERSION at $PLUGIN_COMMIT on Flutter $QFLI_FLUTTER_VERSION"
+
+      # A workspace clone of exactly that commit: the pub cache is untouched and
+      # the example resolves the plugin through its path dependency.
+      - name: Check out the released plugin commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: azurekiln2333/qflistudio-git
+          ref: ${{ env.QFLI_PLUGIN_COMMIT }}
+          path: qfli_git_fixture
+          persist-credentials: false
+
+      - name: Verify the fixture is that exact commit
+        env:
+          PLUGIN_COMMIT: ${{ env.QFLI_PLUGIN_COMMIT }}
+        working-directory: qfli_git_fixture
+        run: |
+          head_commit="$(git rev-parse HEAD)"
+          if [ "$head_commit" != "$PLUGIN_COMMIT" ]; then
+            echo "::error::fixture HEAD is $head_commit, expected $PLUGIN_COMMIT"
+            exit 1
+          fi
+          echo "PASS fixture HEAD $head_commit"
+
+      - name: Check the fixture native lock
+        working-directory: qfli_git_fixture
+        run: |
+          python3 tool/ci/check_native_install.py \
+            --repo-root . \
+            --contract tool/ci/native_contract.json
+
+      - name: Resolve the example packages
+        working-directory: qfli_git_fixture/example
+        run: bash ../tool/ci/run_annotated.sh example-pub-get flutter pub get
+
+      - name: Boot an iPhone simulator
+        run: |
+          set -euo pipefail
+          xcode_path="$(xcode-select -p)"
+          xcode_version="$(xcodebuild -version | tr '\n' ' ')"
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          printf 'xcode_path=%s\nxcode_version=%s\niphonesimulator_sdk=%s\n' \
+            "$xcode_path" "$xcode_version" "$sdk_version"
+          xcrun simctl list runtimes -j > "$RUNNER_TEMP/simulator-runtimes.json"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          python3 - "$RUNNER_TEMP/simulator-runtimes.json" "$RUNNER_TEMP/simulators.json" \
+            "$sdk_version" "$RUNNER_TEMP/simulator-choice.txt" <<'PY'
+          import json
+          import re
+          import sys
+
+          def version(value):
+              if not isinstance(value, str) or not re.fullmatch(r'\d+(?:\.\d+)*', value):
+                  raise SystemExit(f'invalid simulator SDK/runtime version: {value!r}')
+              parts = [int(part) for part in value.split('.')]
+              while len(parts) > 1 and parts[-1] == 0:
+                  parts.pop()
+              return tuple(parts)
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              runtimes = json.load(stream)['runtimes']
+          with open(sys.argv[2], encoding='utf-8') as stream:
+              devices = json.load(stream)['devices']
+          sdk = version(sys.argv[3])
+          matching = sorted(
+              runtime['identifier'] for runtime in runtimes
+              if runtime.get('isAvailable') is True
+              and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              and version(runtime['version']) == sdk
+          )
+          choices = sorted(
+              (runtime, item['name'], item['udid'])
+              for runtime in matching for item in devices.get(runtime, [])
+              if item.get('isAvailable') is True and item['name'].startswith('iPhone')
+          )
+          if not choices:
+              available = sorted(
+                  runtime['version'] for runtime in runtimes
+                  if runtime.get('isAvailable') is True
+                  and runtime['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')
+              )
+              raise SystemExit(
+                  f'no available iPhone matches active iphonesimulator SDK {sys.argv[3]}; '
+                  f'available iOS runtimes: {available}'
+              )
+          runtime, name, udid = choices[0]
+          print(f'ios_runtime={runtime}')
+          print(f'ios_simulator={name}')
+          print(f'ios_udid={udid}')
+          with open(sys.argv[4], 'w', encoding='utf-8') as stream:
+              # read under bash -e requires the trailing newline.
+              stream.write('\t'.join((runtime, name, udid)) + '\n')
+          PY
+          IFS=$'\t' read -r runtime name udid < "$RUNNER_TEMP/simulator-choice.txt"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          {
+            echo "SIMULATOR_UDID=$udid"
+            echo "SIMULATOR_NAME=$name"
+            echo "SIMULATOR_RUNTIME=$runtime"
+            echo "SIMULATOR_SDK_VERSION=$sdk_version"
+            echo "SIMULATOR_XCODE_PATH=$xcode_path"
+            echo "SIMULATOR_XCODE_VERSION=$xcode_version"
+          } >> "$GITHUB_ENV"
+
+      # The test step keeps its own log and must fail the job when the test
+      # fails: pipefail plus no continue-on-error, and no skip path.
+      - name: Prepare the pinned simulator log reader
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" \
+            | tee "$RUNNER_TEMP/git-ios-log-reader.log"
+          flutter --version
+
+      - name: Run the plugin integration test on the simulator
+        timeout-minutes: 20
+        working-directory: qfli_git_fixture/example
+        env:
+          QFLI_IOS_SIMULATOR_STDIO_DIR: ${{ runner.temp }}/git-ios-launch-stdio
+        run: |
+          set -o pipefail
+          python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/watch_ios_vm_service.py" \
+            "$RUNNER_TEMP/git-ios-flow-test.log" "$RUNNER_TEMP/git-ios-vm-wait.log" &
+          watcher_pid=$!
+          cleanup_watcher() {
+            kill "$watcher_pid" 2>/dev/null || true
+            wait "$watcher_pid" 2>/dev/null || true
+          }
+          trap cleanup_watcher EXIT
+          flutter test integration_test/flow_test.dart \
+            -d "$SIMULATOR_UDID" --verbose --reporter expanded \
+            2>&1 | tee "$RUNNER_TEMP/git-ios-flow-test.log"
+
+      - name: Restore the pinned simulator log reader
+        if: always() && env.QFLI_FLUTTER_ROOT != ''
+        run: python3 "$GITHUB_WORKSPACE/qflistudio/tool/ci/prepare_ios_log_reader.py" --sdk-root "$QFLI_FLUTTER_ROOT" --restore
+
+      - name: Collect the Runner system log
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/git-ios-vm-wait.log" ]; then
+            echo '== Exact launched process while VM discovery waited =='
+            head -c 65536 "$RUNNER_TEMP/git-ios-vm-wait.log" || true
+          fi
+          python3 - <<'PY' || echo '::warning::Optional Runner diagnostics failed; the integration-test result is unchanged.'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import selectors
+          import signal
+          import subprocess
+          import time
+
+          # Optional diagnostics cannot fail a passing test or mask a failed one.
+          # Bound each owned subprocess by time/bytes and reap it after capture.
+          deadline = time.monotonic() + 25
+          sections = []
+          def record(title, text):
+              sections.append(f'== {title} ==\n{text}\n')
+
+          def capture(command, seconds=5, budget=8192):
+              remaining = min(seconds, deadline - time.monotonic())
+              if remaining <= 0:
+                  return '', 'diagnostic time budget exhausted'
+              record('diagnostic command', json.dumps(command))
+              data = bytearray()
+              reason = 'complete'
+              process = None
+              errors = []
+              try:
+                  process = subprocess.Popen(
+                      command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                      start_new_session=True,
+                  )
+                  end = time.monotonic() + remaining
+                  with selectors.DefaultSelector() as selector:
+                      selector.register(process.stdout, selectors.EVENT_READ)
+                      while True:
+                          wait = end - time.monotonic()
+                          if wait <= 0 or not selector.select(wait):
+                              reason = 'diagnostic command timed out'
+                              break
+                          chunk = os.read(process.stdout.fileno(), min(8192, budget - len(data)))
+                          if not chunk:
+                              break
+                          data.extend(chunk)
+                          if len(data) >= budget:
+                              reason = 'diagnostic output truncated at byte budget'
+                              break
+                  if reason == 'complete':
+                      process.wait(timeout=max(0.01, end - time.monotonic()))
+              except Exception as error:
+                  reason = f'diagnostic command unavailable: {type(error).__name__}: {error}'
+              finally:
+                  if process is not None:
+                      try:
+                          if reason != 'complete' or process.poll() is None:
+                              try:
+                                  os.killpg(process.pid, signal.SIGKILL)
+                              except ProcessLookupError:
+                                  pass
+                              except OSError as error:
+                                  errors.append(f'process-group cleanup: {error}')
+                                  process.kill()
+                      except Exception as error:
+                          errors.append(f'process cleanup: {type(error).__name__}: {error}')
+                      try:
+                          process.wait(timeout=2)
+                      except Exception as error:
+                          errors.append(f'process reap: {type(error).__name__}: {error}')
+                      try:
+                          if process.stdout is not None:
+                              process.stdout.close()
+                      except Exception as error:
+                          errors.append(f'pipe cleanup: {type(error).__name__}: {error}')
+              status = f'{reason}; exit={process.returncode if process is not None else "not started"}'
+              return data.decode('utf-8', errors='replace'), '; '.join([status, *errors])
+
+          def collect():
+              udid = os.environ.get('SIMULATOR_UDID', '')
+              bundle = 'com.example.qfliGitExample'
+              record('simulator and toolchain', '\n'.join(
+                  f'{key}={os.environ.get(key, "unknown")}' for key in (
+                      'SIMULATOR_NAME', 'SIMULATOR_RUNTIME', 'SIMULATOR_UDID',
+                      'SIMULATOR_SDK_VERSION', 'SIMULATOR_XCODE_PATH', 'SIMULATOR_XCODE_VERSION',
+                      'QFLI_FLUTTER_VERSION', 'QFLI_PLUGIN_COMMIT',
+                  )
+              ))
+              if not udid:
+                  record('Runner diagnostics', 'no simulator was started')
+                  return
+              app_path, status = capture(['xcrun', 'simctl', 'get_app_container', udid, bundle, 'app'])
+              app_path = app_path.strip()
+              exact_app = '\n' not in app_path and app_path.startswith('/') and app_path.endswith('/Runner.app')
+              executable = f'{app_path}/Runner' if exact_app else None
+              record('exact app container', f'{app_path}\n{status}')
+              processes, status = capture(['ps', '-axo', 'pid=,comm='], budget=65536)
+              matches = [line for line in processes.splitlines()
+                         if executable and line.strip().endswith(executable)]
+              process_text = '\n'.join(matches) or 'no exact process found'
+              record('exact Runner process snapshot', f'{process_text}\n{status}')
+              # Without a verified executable path, use only the exact bundle
+              # identifier instead of guessing from every Runner process.
+              predicate = f'eventMessage CONTAINS {json.dumps(bundle)}'
+              if executable:
+                  predicate = f'processImagePath == {json.dumps(executable)} OR ({predicate})'
+              output, status = capture([
+                  'xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--last', '20m',
+                  '--style', 'compact', '--info', '--debug', '--predicate', predicate,
+              ], seconds=12, budget=65536)
+              record('exact Runner and bundle log', f'{output}\n{status}')
+              roots = [
+                  Path.home() / 'Library/Logs/DiagnosticReports',
+                  Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid / 'data/Library/Logs/CrashReporter',
+              ]
+              candidates = []
+              for root in roots:
+                  try:
+                      with os.scandir(root) as entries:
+                          for index, entry in enumerate(entries):
+                              if index >= 256 or time.monotonic() >= deadline:
+                                  record('crash scan', f'entry/time budget reached in {root}')
+                                  break
+                              try:
+                                  if (re.match(r'^Runner[-_.]', entry.name)
+                                          and Path(entry.name).suffix in ('.ips', '.crash')
+                                          and entry.is_file(follow_symlinks=False)):
+                                      stamp = entry.stat(follow_symlinks=False).st_mtime
+                                      if stamp >= time.time() - 30 * 60:
+                                          candidates.append((stamp, entry.path))
+                              except OSError as error:
+                                  record('crash metadata unavailable', f'{entry.path}: {error}')
+                  except OSError as error:
+                      record('crash directory unavailable', f'{root}: {error}')
+              shown = 0
+              for _, path in sorted(candidates, reverse=True)[:8]:
+                  if time.monotonic() >= deadline:
+                      record('crash scan', 'diagnostic time budget exhausted')
+                      break
+                  try:
+                      with open(path, 'rb') as stream:
+                          data = stream.read(32768)
+                  except OSError as error:
+                      record('crash read unavailable', f'{path}: {error}')
+                      continue
+                  # A Runner filename alone is not the selected fixture's identity.
+                  if bundle.encode() not in data and not (executable and executable.encode() in data):
+                      continue
+                  record('fixture crash text (max 32 KiB)', f'{path}\n{data.decode("utf-8", errors="replace")}')
+                  shown += 1
+                  if shown == 2:
+                      break
+              if not shown:
+                  record('fixture crash text', 'no recent exact-bundle crash found in bounded scan')
+
+          try:
+              collect()
+          except Exception as error:
+              record('optional diagnostic error', f'{type(error).__name__}: {error}')
+          finally:
+              report = '\n'.join(sections)
+              try:
+                  destination = Path(os.environ['RUNNER_TEMP']) / 'git-ios-runner-system.log'
+                  destination.write_text(report, encoding='utf-8')
+              except Exception as error:
+                  print(f'::warning::Runner diagnostic report could not be saved: {error}')
+              print(report)
+          PY
+
+      - name: Upload the integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: git-ios-integration-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/git-ios-flow-test.log
+            ${{ runner.temp }}/git-ios-runner-system.log
+            ${{ runner.temp }}/git-ios-log-reader.log
+            ${{ runner.temp }}/git-ios-vm-wait.log
+            ${{ runner.temp }}/git-ios-launch-stdio/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize the plugin integration run
+        if: always()
+        run: |
+          {
+            echo "### Studio Git iOS integration test"
+            echo
+            echo "Plugin commit: ${QFLI_PLUGIN_COMMIT:-unknown}"
+            echo
+            echo "Flutter: ${QFLI_FLUTTER_VERSION:-unknown}"
+            echo
+            echo "Simulator: ${SIMULATOR_NAME:-none} (${SIMULATOR_RUNTIME:-none})"
+            echo
+            echo 'Runs the exact released plugin and engine with the recorded simulator log-start tool workaround.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Host-side JUnit tests for the Android accessibility bridge. The toolchain
+  # host-check workflow owns the toolchain package and filters its --tests to
+  # it, so this job runs the bridge suite. It needs no device, emulator or NDK
+  # compile: the Flutter Gradle configuration is generated with --config-only,
+  # then the JVM test task runs against the Android SDK on the runner.
+  android-host-tests:
+    name: Android accessibility bridge host tests
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: android-host-tests
+          patch-upstream-core: "true"
+
+      - name: Restore Android dependency and native toolchain caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK_VERSION }}
+            /usr/local/lib/android/sdk/cmake/${{ env.ANDROID_CMAKE_VERSION }}
+          key: gradle-android-host-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_NDK_VERSION }}-${{ env.ANDROID_CMAKE_VERSION }}-${{ hashFiles('qflistudio/android/gradle/wrapper/gradle-wrapper.properties', 'qflistudio/android/settings.gradle.kts', 'qflistudio/android/build.gradle.kts', 'qflistudio/android/app/build.gradle.kts', 'qflistudio/pubspec.lock', 'qflistudio-core/pubspec.lock') }}
+
+      - name: Select JDK 17 and install the pinned Android build tools
+        run: |
+          set -euo pipefail
+          selected_java_home=""
+          for candidate in JAVA_HOME_17_X64 JAVA_HOME_17_X86_64; do
+            if [ -n "${!candidate:-}" ] && [ -x "${!candidate}/bin/java" ]; then
+              selected_java_home="${!candidate}"
+              break
+            fi
+          done
+          if [ -z "$selected_java_home" ]; then
+            echo "::error::The runner image has no JDK 17 at JAVA_HOME_17_X64"
+            exit 1
+          fi
+          export JAVA_HOME="$selected_java_home"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          bash tool/ci/run_logged.sh "sdkmanager" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$ANDROID_NDK_VERSION" "cmake;$ANDROID_CMAKE_VERSION"
+          if [ ! -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties" ]; then
+            echo "::error::NDK $ANDROID_NDK_VERSION has no source.properties after installation"
+            exit 1
+          fi
+
+      - name: Generate Flutter Android Gradle configuration
+        run: flutter build apk --debug --config-only --no-pub --target-platform android-arm,android-arm64,android-x64
+
+      - name: Run accessibility bridge unit tests
+        id: junit
+        working-directory: qflistudio/android
+        run: |
+          set -euo pipefail
+          bash "${{ github.workspace }}/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "accessibility bridge unit tests" \
+            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
+            --tests 'com.azurekiln.qflistudio.QfliAccessibilityBridgeTest'
+
+      - name: Require executed accessibility bridge JUnit tests
+        if: ${{ !cancelled() && steps.junit.outcome == 'success' }}
+        env:
+          JUNIT_REPORT_DIR: ${{ github.workspace }}/qflistudio/build/app/test-results/testDebugUnitTest
+        run: |
+          set -euo pipefail
+          python3 - "$JUNIT_REPORT_DIR" <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report_dir = Path(sys.argv[1])
+          reports = sorted(report_dir.glob("TEST-*.xml"))
+          if not reports:
+              raise SystemExit(f"No JUnit XML reports found in {report_dir}")
+
+          suite = "com.azurekiln.qflistudio.QfliAccessibilityBridgeTest"
+          cases = 0
+          executed = 0
+          failures = 0
+          errors = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  if case.get("classname", "") != suite:
+                      continue
+                  cases += 1
+                  executed += case.find("skipped") is None
+                  failures += case.find("failure") is not None
+                  errors += case.find("error") is not None
+
+          print(
+              f"accessibility_bridge_junit_cases={cases} executed={executed} "
+              f"failures={failures} errors={errors} reports={len(reports)}"
+          )
+          if cases == 0 or executed == 0:
+              raise SystemExit("No non-skipped accessibility bridge JUnit tests executed")
+          if failures or errors:
+              raise SystemExit("Accessibility bridge JUnit reports contain failures or errors")
+          PY
+
+      - name: Upload accessibility bridge test logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-android-accessibility-bridge-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ github.workspace }}/qflistudio/build/app/test-results/testDebugUnitTest/
+            ${{ runner.temp }}/gradle-retry/
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android release APKs
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      APK_DIR: build/app/outputs/flutter-apk
+      SIGNING_STATE: "CI test signing with a debug key (non-production; not a store release key)"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ needs.resolve-flutter.outputs.version }}
+          flutter-commit: ${{ needs.resolve-flutter.outputs.commit }}
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: android
+          patch-upstream-core: "true"
+
+      - name: Restore Android dependency and native toolchain caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK_VERSION }}
+            /usr/local/lib/android/sdk/cmake/${{ env.ANDROID_CMAKE_VERSION }}
+          key: gradle-android-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_NDK_VERSION }}-${{ env.ANDROID_CMAKE_VERSION }}-${{ hashFiles('qflistudio/android/gradle/wrapper/gradle-wrapper.properties', 'qflistudio/android/settings.gradle.kts', 'qflistudio/android/build.gradle.kts', 'qflistudio/android/app/build.gradle.kts', 'qflistudio/pubspec.lock', 'qflistudio-core/pubspec.lock') }}
+
+      - name: Select JDK 17 and install the pinned Android build tools
+        run: |
+          for candidate in JAVA_HOME_17_X64 JAVA_HOME_17_X86_64; do
+            if [ -n "${!candidate:-}" ] && [ -x "${!candidate}/bin/java" ]; then
+              export JAVA_HOME="${!candidate}"
+              break
+            fi
+          done
+          if [ -z "${JAVA_HOME:-}" ]; then
+            echo "::error::The runner image has no JDK 17 at JAVA_HOME_17_X64"
+            exit 1
+          fi
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          bash tool/ci/run_logged.sh "sdkmanager" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;$ANDROID_NDK_VERSION" "cmake;$ANDROID_CMAKE_VERSION"
+          # An installer-only NDK directory is not a usable NDK.
+          if [ ! -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties" ]; then
+            echo "::error::NDK $ANDROID_NDK_VERSION has no source.properties after installation"
+            exit 1
+          fi
+
+      # Strict release signing requires an explicit key and all four ANDROID_*
+      # variables. Generate one temporary debug key for CI test signing and pass
+      # it explicitly below. This is not a production or store release key.
+      - name: Create the temporary CI debug signing key
+        run: |
+          keystore="$HOME/.android/debug.keystore"
+          mkdir -p "$HOME/.android"
+          rm -f "$keystore"
+          keytool -genkeypair -v \
+            -keystore "$keystore" \
+            -storetype PKCS12 \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" > /dev/null
+          {
+            echo "ANDROID_KEYSTORE_PATH=$keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=android"
+            echo "ANDROID_KEY_ALIAS=androiddebugkey"
+            echo "ANDROID_KEY_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+          ls -l "$keystore"
+
+      - name: Build the split release APKs
+        run: |
+          set -euo pipefail
+          # The retrier classifies each attempt from its own log, so the draft
+          # POM and plugin-portal failures that arrive after a 429 are retried
+          # in the same way as the status code itself.
+          bash "$GITHUB_WORKSPACE/qflistudio/tool/ci/run_gradle_with_retry.sh" \
+            "split release APKs" \
+            flutter build apk --release --android-skip-build-dependency-validation --split-per-abi \
+            --target-platform android-arm,android-arm64,android-x64 \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID"
+          ls -l "$APK_DIR"
+
+      - name: Inspect each APK's ABI, signature and package ID
+        run: |
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [ -z "$build_tools" ] || [ ! -x "$build_tools/apksigner" ] || [ ! -x "$build_tools/aapt2" ]; then
+            echo "::error::No Android build-tools with apksigner and aapt2 under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          echo "Inspecting with build-tools $(basename "$build_tools")"
+          failed=0
+
+          for pair in \
+            "x86_64:app-x86_64-release.apk" \
+            "armeabi-v7a:app-armeabi-v7a-release.apk" \
+            "arm64-v8a:app-arm64-v8a-release.apk"; do
+            abi="${pair%%:*}"
+            apk="$APK_DIR/${pair#*:}"
+            if [ ! -s "$apk" ]; then
+              echo "::error::flutter build apk produced no $apk"
+              failed=1
+              continue
+            fi
+
+            signature="$RUNNER_TEMP/apksigner-$abi.txt"
+            if ! "$build_tools/apksigner" verify --verbose --print-certs "$apk" > "$signature" 2>&1; then
+              cat "$signature"
+              echo "::error::apksigner verify rejected $apk"
+              failed=1
+              continue
+            fi
+            signer="$(sed -n 's/^Signer #1 certificate DN: //p' "$signature" | sed -n '1p')"
+            if grep -q 'CN=Android Debug' "$signature"; then
+              echo "PASS $abi is signed by the Android debug key ($signer)"
+            else
+              echo "::error::$abi signer is '$signer', expected the Android debug key"
+              failed=1
+            fi
+
+            badging="$RUNNER_TEMP/apk-badging-$abi.txt"
+            if ! "$build_tools/aapt2" dump badging "$apk" > "$badging"; then
+              echo "::error::aapt2 could not read the manifest of $apk"
+              failed=1
+              continue
+            fi
+            package_id="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$badging" | sed -n '1p')"
+            if [ "$package_id" = "$APP_ID" ]; then
+              echo "PASS $abi package ID is $APP_ID"
+            else
+              echo "::error::$abi package ID is '$package_id', expected $APP_ID"
+              failed=1
+            fi
+
+            # --split-per-abi gives one lib/<abi>/ per APK, and only that one.
+            entries="$RUNNER_TEMP/apk-entries-$abi.txt"
+            unzip -Z1 "$apk" > "$entries"
+            abis="$(sed -n 's#^lib/\([^/]*\)/.*#\1#p' "$entries" | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+            if [ "$abis" = "$abi" ]; then
+              echo "PASS $abi APK holds only lib/$abi/"
+            else
+              echo "::error::$abi APK holds ABIs '$abis', expected only $abi"
+              failed=1
+            fi
+            for library in libflutter.so libapp.so; do
+              if grep -Fxq "lib/$abi/$library" "$entries"; then
+                echo "PASS lib/$abi/$library"
+              else
+                echo "::error::$abi APK is missing lib/$abi/$library"
+                failed=1
+              fi
+            done
+          done
+
+          apk_count="$(find "$APK_DIR" -maxdepth 1 -name '*-release.apk' | wc -l | tr -d ' ')"
+          if [ "$apk_count" -ne 3 ]; then
+            echo "::error::Expected three split APKs in $APK_DIR, found $apk_count"
+            ls -l "$APK_DIR" || true
+            failed=1
+          fi
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "apk_inspected_with=build-tools $(basename "$build_tools")" > "$RUNNER_TEMP/apk-inspection.txt"
+          echo "PASS three split APKs, one ABI each, debug-signed and with the right package ID"
+
+      - name: Inspect the ELF machine of the packaged runtime
+        run: |
+          # Every ABI slice must really be built for its ABI.
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import zipfile
+
+          ndk = pathlib.Path(os.environ['ANDROID_HOME']) / 'ndk' / os.environ['ANDROID_NDK_VERSION']
+          readelf = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
+          scratch = pathlib.Path(os.environ['RUNNER_TEMP']) / 'apk-elf'
+          scratch.mkdir(parents=True, exist_ok=True)
+          apk_dir = pathlib.Path(os.environ['APK_DIR'])
+          machines = {
+              'x86_64': ('X86-64', 'app-x86_64-release.apk'),
+              'armeabi-v7a': ('ARM', 'app-armeabi-v7a-release.apk'),
+              'arm64-v8a': ('AArch64', 'app-arm64-v8a-release.apk'),
+          }
+          failures = []
+          for abi, (machine, name) in machines.items():
+              apk = apk_dir / name
+              with zipfile.ZipFile(apk) as archive:
+                  library = scratch / f'{abi}-libapp.so'
+                  library.write_bytes(archive.read(f'lib/{abi}/libapp.so'))
+              report = subprocess.check_output([str(readelf), '-h', '-W', str(library)], text=True)
+              found = re.search(r'^\s*Machine:\s*(.+?)\s*$', report, re.MULTILINE)
+              actual = found.group(1) if found else ''
+              # 'ARM' must match whole; the other names are distinctive suffixes.
+              if not (actual == machine or (machine != 'ARM' and actual.endswith(machine))):
+                  failures.append(f'{abi}: ELF machine is {actual!r}, expected {machine}')
+              print(f'{abi}: machine={actual}')
+          for failure in failures:
+              print(f'::error::libapp.so {failure}')
+          if failures:
+              raise SystemExit(1)
+          print('PASS each libapp.so carries the ELF machine of its ABI')
+          PY
+          echo "apk_libapp_elf=ELF machine checked for 3 ABIs" >> "$RUNNER_TEMP/apk-inspection.txt"
+
+      - name: Verify qfli_git native payload and provenance
+        run: |
+          # Fail before staging when the pinned plugin, its lock and the Dart
+          # bindings do not describe the same native API revision.
+          python3 tool/ci/plugin_provenance.py --require-release-ready
+          toolchain="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for pair in \
+            "x86_64:app-x86_64-release.apk" \
+            "armeabi-v7a:app-armeabi-v7a-release.apk" \
+            "arm64-v8a:app-arm64-v8a-release.apk"; do
+            abi="${pair%%:*}"
+            apk="$APK_DIR/${pair#*:}"
+            python3 tool/ci/check_git_payload.py \
+              --platform android --archive "$apk" --abi "$abi" \
+              --contract "$QFLI_PLUGIN_ROOT/tool/ci/native_contract.json" \
+              --cacert-sha256 "$QFLI_PLUGIN_CACERT_SHA256" \
+              --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
+              --plugin-root "$QFLI_PLUGIN_ROOT" \
+              --nm "$toolchain/llvm-nm"
+          done
+
+      - name: Stage the Android packages
+        run: |
+          version="$(bash tool/ci/app_version.sh)"
+          extra="$RUNNER_TEMP/android-build-info.txt"
+          {
+            echo "apk_package=$APP_ID"
+            echo "apk_signer=Android Debug key generated in the job"
+            echo "java=$(java -version 2>&1 | sed -n '1p')"
+            sed -n 's/^Pkg\.Revision *= *\(.*\)/ndk=\1/p' "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties"
+            echo "cmake=$("$ANDROID_HOME/cmake/$ANDROID_CMAKE_VERSION/bin/cmake" --version | sed -n '1p')"
+            sed -n 's/^distributionUrl=.*gradle-\([0-9.]*\)-.*/gradle=\1/p' android/gradle/wrapper/gradle-wrapper.properties
+            sed -n 's/.*id("com\.android\.application") version "\([^"]*\)".*/android_gradle_plugin=\1/p' android/settings.gradle.kts
+            sed -n 's/.*id("org\.jetbrains\.kotlin\.android") version "\([^"]*\)".*/kotlin=\1/p' android/settings.gradle.kts
+            cat "$RUNNER_TEMP/apk-inspection.txt"
+          } > "$extra"
+          for pair in \
+            "x86_64:app-x86_64-release.apk" \
+            "armeabi-v7a:app-armeabi-v7a-release.apk" \
+            "arm64-v8a:app-arm64-v8a-release.apk"; do
+            abi="${pair%%:*}"
+            package_name="QFLIStudioN-$version-android-$abi.apk"
+            mkdir -p "$RUNNER_TEMP/package"
+            cp "$APK_DIR/${pair#*:}" "$RUNNER_TEMP/package/$package_name"
+            {
+            echo "apk_abi=$abi"
+              cat "$extra"
+            } > "$RUNNER_TEMP/android-build-info-$abi.txt"
+            QFLI_SIGNING="$SIGNING_STATE" \
+              QFLI_BUILD_INFO_EXTRA="$RUNNER_TEMP/android-build-info-$abi.txt" \
+              bash tool/ci/stage_artifact.sh "qflistudio-$version-android-$abi" \
+              "$RUNNER_TEMP/package/$package_name"
+          done
+
+      - name: Upload the x86_64 APK
+        id: apk-x86_64
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-x86_64
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-x86_64/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the armeabi-v7a APK
+        id: apk-armeabi-v7a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-armeabi-v7a
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-armeabi-v7a/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the arm64-v8a APK
+        id: apk-arm64-v8a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-arm64-v8a
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ needs.resolve-flutter.outputs.app-version }}-android-arm64-v8a/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize the Android packages
+        env:
+          URL_X86_64: ${{ steps.apk-x86_64.outputs.artifact-url }}
+          URL_ARMEABI_V7A: ${{ steps.apk-armeabi-v7a.outputs.artifact-url }}
+          URL_ARM64_V8A: ${{ steps.apk-arm64-v8a.outputs.artifact-url }}
+          APP_VERSION: ${{ needs.resolve-flutter.outputs.app-version }}
+        run: |
+          {
+            echo "### Android release APKs"
+            echo
+            echo "| ABI | Download |"
+            echo "| --- | --- |"
+            echo "| x86_64 | [app-android-x86_64]($URL_X86_64) |"
+            echo "| armeabi-v7a | [app-android-armeabi-v7a]($URL_ARMEABI_V7A) |"
+            echo "| arm64-v8a | [app-android-arm64-v8a]($URL_ARM64_V8A) |"
+            echo
+            echo "Contents: QFLIStudioN-$APP_VERSION-android-<abi>.apk per artifact, plus BUILD_INFO.txt,"
+            echo 'SHA256SUMS and LICENSE.'
+            echo
+            echo "Signing: $SIGNING_STATE."
+            echo 'Retention: 14 days. These APKs are not an AAB or a store release.'
+            echo 'Validation: apksigner verification, the package ID, one lib/<abi>/ per APK and the'
+            echo 'ELF machine of the packaged runtime. Device runtime was not tested.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ohos:
+    name: OHOS unsigned HAP and APP
+    needs:
+      - cloud-guard
+      - resolve-flutter
+    # The HarmonyOS fork predates the arm64 desktop targets and is built here only.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      HAP_PATH: ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+      APP_PATH: ohos/build/outputs/default/ohos-default-unsigned.app
+      SIGNING_STATE: "unsigned (production signing belongs to qflistudio-release)"
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      # The Flutter OHOS tool resolves a HarmonyOS SDK during flutter pub get.
+      # The tools therefore go in before the shared setup, which runs pub get.
+      - name: Install the command-line tools prerequisite
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libgl1-mesa-dev
+
+      - name: Cache HarmonyOS command-line tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ohos-sdk
+          key: ohos-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.OHOS_TOOLS_VERSION }}
+
+      - name: Install the HarmonyOS command-line tools
+        id: ohos-tools
+        uses: ./qflistudio/.github/actions/setup-ohos
+        with:
+          version: ${{ env.OHOS_TOOLS_VERSION }}
+
+      - name: Verify the tools layout and the API level
+        env:
+          TOOLS_SDK_VERSION: ${{ steps.ohos-tools.outputs.sdk-version }}
+          TOOLS_API_VERSION: ${{ steps.ohos-tools.outputs.api-version }}
+        run: |
+          # The project targets SDK 26.0.0. Another API level is another toolchain.
+          if [ "$TOOLS_API_VERSION" != "$OHOS_API_LEVEL" ]; then
+            echo "::error::setup-ohos reported API level '$TOOLS_API_VERSION', expected $OHOS_API_LEVEL"
+            exit 1
+          fi
+          if [ -z "${HOS_SDK_HOME:-}" ] || [ ! -d "$HOS_SDK_HOME" ]; then
+            echo "::error::setup-ohos exported no usable HOS_SDK_HOME ('${HOS_SDK_HOME:-}')"
+            exit 1
+          fi
+          tools_home="$(dirname "$HOS_SDK_HOME")"
+          echo "HOS_SDK_HOME=$HOS_SDK_HOME"
+
+          # setup-ohos appends its bin directory to GITHUB_PATH, so a later
+          # prepend would win. The tools' own Node lives in that directory
+          # too, and hvigorw falls back to it. The RUNNER_TEMP copy of Flutter
+          # goes first so this job runs the resolved version, not the one the
+          # tools ship (it uses Flutter's node resolution order).
+          if [ -z "${QFLI_FLUTTER_ROOT:-}" ]; then
+            echo "QFLI_FLUTTER_ROOT=$RUNNER_TEMP/flutter" >> "$GITHUB_ENV"
+          fi
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+          # The Flutter OHOS tool accepts an SDK only when a child directory holds
+          # sdk-pkg.json with data.apiVersion as a numeric string.
+          sdk_pkg="$HOS_SDK_HOME/default/sdk-pkg.json"
+          if [ ! -f "$sdk_pkg" ]; then
+            echo "::error::Missing $sdk_pkg. The Flutter OHOS tool would find no HarmonyOS SDK."
+            exit 1
+          fi
+          python3 - "$sdk_pkg" "$OHOS_API_LEVEL" <<'PY'
+          import json
+          import sys
+
+          data = json.load(open(sys.argv[1], encoding='utf-8-sig')).get('data', {})
+          api = data.get('apiVersion')
+          if not isinstance(api, str) or api != sys.argv[2]:
+              print(f'::error::sdk-pkg.json data.apiVersion is {api!r}, expected the string {sys.argv[2]!r}', file=sys.stderr)
+              raise SystemExit(1)
+          print(f'PASS sdk-pkg.json apiVersion is {api}, version {data.get("version", "unknown")}')
+          PY
+
+          # ohos/ tracks no hvigor wrapper. The Flutter OHOS tool calls hvigorw
+          # from PATH, and hvigor installs packages with ohpm.
+          failed=0
+          if [ ! -d "$HOS_SDK_HOME/default/openharmony/toolchains" ]; then
+            echo "::error::Missing $HOS_SDK_HOME/default/openharmony/toolchains"
+            failed=1
+          fi
+          for tool in ohpm hvigorw; do
+            if location="$(command -v "$tool")"; then
+              echo "$tool -> $location"
+            else
+              echo "::error::$tool is not on PATH after setup-ohos"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+
+          # Hvigor reads the SDK location from DEVECO_SDK_HOME. The Flutter OHOS
+          # tool checks the same variable before HOS_SDK_HOME.
+          if [ -z "${DEVECO_SDK_HOME:-}" ]; then
+            echo "DEVECO_SDK_HOME=$HOS_SDK_HOME" >> "$GITHUB_ENV"
+          fi
+
+          # The tools must be able to compile what the project declares. The
+          # tracked profile names its target SDK, so it is the authority here.
+          project_api="$(python3 - ohos/build-profile.json5 <<'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding='utf-8-sig').read()
+          # A JSON5 file may hold comments; the field itself is a plain string.
+          found = re.search(r'"targetSdkVersion"\s*:\s*"([^"]+)"', text)
+          if not found:
+              print(f'::error::{sys.argv[1]} declares no targetSdkVersion', file=sys.stderr)
+              raise SystemExit(1)
+          value = found.group(1)
+          # "6.1.1(24)" names the API level in parentheses; "26.0.0" is itself one.
+          bracketed = re.search(r'\((\d+)\)', value)
+          print(bracketed.group(1) if bracketed else value.split('.')[0])
+          PY
+          )"
+          echo "OHOS_PROJECT_API=$project_api" >> "$GITHUB_ENV"
+          echo "project_target_sdk_api=$project_api"
+          if [ "$TOOLS_API_VERSION" -lt "$project_api" ]; then
+            echo "::error::The command-line tools provide API $TOOLS_API_VERSION, but the project targets API $project_api"
+            exit 1
+          fi
+          echo "PASS the command-line tools layout, API level $TOOLS_API_VERSION (project target API $project_api)"
+
+      - name: Set up Flutter and shared core
+        uses: ./qflistudio/.github/actions/app-setup
+        with:
+          flutter-version: ${{ env.OHOS_FLUTTER_VERSION }}
+          flutter-commit: ${{ env.OHOS_FLUTTER_COMMIT }}
+          flutter-mode: ohos
+          core-ref: ${{ inputs.core_ref || env.CORE_REF }}
+          cache-scope: ohos
+          patch-upstream-core: "false"
+
+      # hvigorw resolves its interpreter in this order, read from the wrapper
+      # shipped in the command-line tools and from hvigorw.bat:
+      #   1. $NODE_HOME/bin/node, else $NODE_HOME/node.exe;
+      #   2. otherwise whatever "node" is first on PATH.
+      # The wrapper prepends NODE_HOME only when the variable is set, so PATH
+      # position alone would leave the tools' own Node in charge. setup-ohos
+      # adds its bin directory to GITHUB_PATH, and the tools ship a Node there,
+      # so the bare "node" case is covered by setup-node plus NODE_HOME.
+      # Flutter also copies NODE_HOME into ohos/local.properties as nodejs.dir
+      # (packages/flutter_tools/lib/src/ohos/hvigor_utils.dart:67-69,103-105).
+      - name: Select Node 24 for hvigor
+        id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.OHOS_NODE_VERSION }}
+
+      - name: Pin NODE_HOME and require Node 24.14.1
+        run: |
+          # setup-node prepends its directory to PATH but sets no NODE_HOME.
+          # The hvigorw wrapper needs the variable to stop falling back to the
+          # Node that ships inside the command-line tools.
+          if [ -z "${NODE_HOME:-}" ]; then
+            node_bin="$(command -v node)"
+            NODE_HOME="$(dirname "$(dirname "$node_bin")")"
+          fi
+          if [ ! -x "$NODE_HOME/bin/node" ]; then
+            echo "::error::NODE_HOME '$NODE_HOME' holds no bin/node"
+            exit 1
+          fi
+          echo "NODE_HOME=$NODE_HOME" >> "$GITHUB_ENV"
+          echo "node -> $(command -v node) $(node --version)"
+          echo "NODE_HOME -> $NODE_HOME/bin/node $("$NODE_HOME/bin/node" --version)"
+          node_version="$("$NODE_HOME/bin/node" --version)"
+          if [ "$node_version" != "v$OHOS_NODE_VERSION" ]; then
+            echo "::error::NODE_HOME/bin/node is '$node_version', expected v$OHOS_NODE_VERSION. hvigor would run on another Node."
+            exit 1
+          fi
+          echo "PASS NODE_HOME/bin/node is $node_version"
+
+      - name: Record the OHOS toolchain
+        run: |
+          probe() {
+            # A version probe is evidence, not a gate. Output goes to a file:
+            # a leftover daemon cannot hold a pipe open.
+            local output="$RUNNER_TEMP/ohos-probe.txt"
+            if (cd "$RUNNER_TEMP" && timeout -k 10 120 "$@") > "$output" 2>&1 < /dev/null; then
+              tr -d '\r' < "$output" | sed 's/\x1b\[[0-9;]*m//g' | sed -n '/[0-9]/p' | sed -n '1p'
+            else
+              echo "::warning::Version probe '$*' failed" >&2
+              echo unknown
+            fi
+          }
+          project_api="$(python3 - ohos/build-profile.json5 <<'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding='utf-8-sig').read()
+          found = re.search(r'"targetSdkVersion"\s*:\s*"([^"]+)"', text)
+          print(found.group(1) if found else 'unknown')
+          PY
+          )"
+          {
+            echo "ohos_tools_source=ErBWs/ohos-sdk release, a third-party redistribution of the HarmonyOS command-line tools"
+            echo "ohos_command_line_tools=$OHOS_TOOLS_VERSION"
+            echo "ohos_sdk_api_level=$OHOS_API_LEVEL"
+            echo "ohos_project_target_sdk=$project_api"
+            echo "node=$(node --version)"
+            echo "node_home=${NODE_HOME:-unset}"
+            echo "npm=$(probe npm --version)"
+            echo "ohpm=$(probe ohpm --version)"
+            echo "hvigor=$(probe hvigorw --version)"
+            echo "hvigor_node=$("${NODE_HOME:-}/bin/node" --version 2>/dev/null || echo unknown)"
+          } | tee "$RUNNER_TEMP/ohos-toolchain.txt"
+
+      - name: Require the empty OHOS signing configuration
+        run: |
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --check-profile-only
+
+      - name: Build the unsigned release HAP and APP with identical Flutter properties
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/ohos-package-start"
+          # Pinned fork adaf911 appends TARGET_PLATFORM and all BuildInfo
+          # properties (including encoded DART_DEFINES) to assembleApp.
+          # Bare hvigor assembleApp defaults back to ARM64+x64. Use Flutter's
+          # wrapper for both commands and inspect the final native HAP, not
+          # Flutter's earlier copied HAP from build/ohos/hap/.
+          TARGET_PLATFORM=ohos-arm64
+          build_args=(--release --target lib/main.dart \
+            --target-platform "$TARGET_PLATFORM" --no-codesign \
+            --dart-define="QFLI_GITHUB_CLIENT_ID=$QFLI_GITHUB_CLIENT_ID")
+          bash tool/ci/run_logged.sh "flutter build hap (ARM64 release)" \
+            flutter build hap "${build_args[@]}"
+          bash tool/ci/run_logged.sh "flutter build app (assembleApp, same ARM64 BuildInfo)" \
+            flutter build app "${build_args[@]}"
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --check-profile-only
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          started = Path(os.environ['RUNNER_TEMP'], 'ohos-package-start').stat().st_mtime_ns
+          for key, directory, pattern in (
+              ('HAP_PATH', Path('ohos/entry/build/default/outputs/default'), '*.hap'),
+              ('APP_PATH', Path('ohos/build/outputs/default'), '*.app'),
+          ):
+              expected = Path(os.environ[key])
+              matches = sorted(directory.glob(pattern))
+              if matches != [expected]:
+                  raise SystemExit(f'{key}: expected only {expected}, found {matches}')
+              if expected.is_symlink() or not expected.is_file():
+                  raise SystemExit(f'{key}: missing or linked package: {expected}')
+              info = expected.stat()
+              if info.st_size == 0 or info.st_mtime_ns < started:
+                  raise SystemExit(f'{key}: empty or stale package: {expected}')
+              print(f'Fresh unsigned package: {expected} ({info.st_size} bytes)')
+          PY
+          signed="$(find build/ohos ohos/entry/build ohos/build/outputs \
+            -type f \( -name '*-signed.hap' -o -name '*-signed.app' \) \
+            2> /dev/null | tr '\n' ' ' || true)"
+          if [ -n "$signed" ]; then
+            echo "::error::Unexpected signed OHOS package: $signed"
+            exit 1
+          fi
+
+      - name: Show the hvigor logs after a failed build
+        if: failure()
+        run: |
+          for log in ohos/.hvigor/outputs/build-logs/*.log; do
+            if [ -f "$log" ]; then
+              echo "::group::$log (last 200 lines)"
+              tail -n 200 "$log"
+              echo "::endgroup::"
+            fi
+          done
+
+      - name: Inspect the HAP entries, the bundle name and the libraries
+        run: |
+          python3 - "$HAP_PATH" "$OHOS_BUNDLE_NAME" "$RUNNER_TEMP/hap-inspection.txt" <<'PY'
+          import json
+          import pathlib
+          import sys
+          import zipfile
+
+          hap, expected_bundle, report = sys.argv[1:4]
+          abi = 'arm64-v8a'
+
+
+          def fail(message):
+              print(f'::error::{message}')
+              raise SystemExit(1)
+
+
+          if not zipfile.is_zipfile(hap):
+              fail(f'{hap} is not a ZIP archive')
+          with zipfile.ZipFile(hap) as archive:
+              damaged = archive.testzip()
+              if damaged:
+                  fail(f'HAP entry fails its CRC check: {damaged}')
+              names = set(archive.namelist())
+              libraries = [f'libs/{abi}/{name}' for name in ('libflutter.so', 'libapp.so')]
+              required = ['module.json'] + libraries
+              missing = [name for name in required if name not in names or archive.getinfo(name).file_size == 0]
+              if missing:
+                  fail(f'HAP lacks a non-empty {", ".join(missing)}')
+              for name in required:
+                  print(f'PASS {name} ({archive.getinfo(name).file_size} bytes)')
+
+              abis = sorted({name.split('/')[1] for name in names if name.startswith('libs/') and name.count('/') >= 2})
+              if abis != [abi]:
+                  fail(f'HAP ABI set is {abis}, expected only {abi}')
+              for name in libraries:
+                  header = archive.read(name)[:20]
+                  machine = int.from_bytes(header[18:20], 'little')
+                  if header[:4] != b'\x7fELF' or header[4] != 2 or machine != 183:
+                      fail(f'{name} is not a 64-bit AArch64 ELF library')
+
+              module = json.loads(archive.read('module.json'))
+              bundle = module.get('app', {}).get('bundleName')
+              if bundle != expected_bundle:
+                  fail(f'HAP bundle name is {bundle!r}, expected {expected_bundle}')
+
+          facts = [
+              f'hap_bundle={bundle}',
+              f'hap_abis={" ".join(abis)}',
+              f'hap_entries={len(names)}',
+          ]
+          pathlib.Path(report).write_text('\n'.join(facts) + '\n', encoding='utf-8')
+          print('\n'.join(facts))
+          print('PASS HAP entries, bundle name, ABI set and AArch64 libraries')
+          PY
+
+      - name: Verify qfli_git native payload and provenance
+        run: |
+          python3 tool/ci/plugin_provenance.py --require-release-ready
+          # The OpenHarmony LLVM tools live under the NDK root, not under the
+          # command-line-tools SDK root: OHOS_NDK_HOME is exported by the setup
+          # action as $HOS_SDK_HOME/default/openharmony.
+          llvm_nm="$OHOS_NDK_HOME/native/llvm/bin/llvm-nm"
+          if [ ! -x "$llvm_nm" ]; then
+            echo "::error::llvm-nm is missing or not executable: $llvm_nm"
+            exit 1
+          fi
+          python3 tool/ci/check_git_payload.py \
+            --platform ohos --archive "$HAP_PATH" --abi arm64-v8a \
+            --contract "$QFLI_PLUGIN_ROOT/tool/ci/native_contract.json" \
+            --cacert-sha256 "$QFLI_PLUGIN_CACERT_SHA256" \
+            --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
+            --plugin-root "$QFLI_PLUGIN_ROOT" \
+            --nm "$llvm_nm"
+          python3 tool/ci/check_ohos_app.py \
+            --profile ohos/build-profile.json5 --app-config ohos/AppScope/app.json5 \
+            --hap "$HAP_PATH" --app "$APP_PATH" \
+            --bundle-name "$OHOS_BUNDLE_NAME" --version-name "$APP_VERSION" \
+            --contract "$QFLI_PLUGIN_ROOT/tool/ci/native_contract.json" \
+            --cacert-sha256 "$QFLI_PLUGIN_CACERT_SHA256" \
+            --lock "$QFLI_PLUGIN_ROOT/native_libs.lock.json" \
+            --plugin-root "$QFLI_PLUGIN_ROOT" --nm "$llvm_nm" \
+            --report "$RUNNER_TEMP/ohos-app-inspection.json"
+
+      - name: Stage the OHOS HAP and APP together
+        run: |
+          hap_name="QFLIStudioN-$APP_VERSION-ohos-arm64-unsigned.hap"
+          app_name="QFLIStudioN-$APP_VERSION-ohos-arm64-unsigned.app"
+          mkdir -p "$RUNNER_TEMP/package"
+          cp "$HAP_PATH" "$RUNNER_TEMP/package/$hap_name"
+          cp "$APP_PATH" "$RUNNER_TEMP/package/$app_name"
+          extra="$RUNNER_TEMP/ohos-build-info.txt"
+          cat "$RUNNER_TEMP/ohos-toolchain.txt" "$RUNNER_TEMP/hap-inspection.txt" > "$extra"
+          python3 - "$RUNNER_TEMP/ohos-app-inspection.json" >> "$extra" <<'PY'
+          import json
+          import sys
+
+          facts = json.load(open(sys.argv[1], encoding='utf-8'))
+          for name in ('bundleName', 'versionName', 'versionCode', 'appEntry',
+                       'hapSha256', 'appSha256', 'payloadSha256', 'unsignedZipLayout'):
+              print(f'ohos_pair_{name}={facts[name]}')
+          PY
+          # The helper clears its output directory. Stage both files in one call.
+          QFLI_SIGNING="$SIGNING_STATE" QFLI_BUILD_INFO_EXTRA="$extra" \
+            bash tool/ci/stage_artifact.sh "qflistudio-$APP_VERSION-ohos-arm64" \
+            "$RUNNER_TEMP/package/$hap_name" "$RUNNER_TEMP/package/$app_name"
+          {
+            echo "HAP_PACKAGE_NAME=$hap_name"
+            echo "APP_PACKAGE_NAME=$app_name"
+          } >> "$GITHUB_ENV"
+
+      - name: Upload the OHOS HAP and APP
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # The HarmonyOS fork names no version in the output, so the artifact
+          # name reads the version pinned for this job.
+          name: qflistudio-${{ env.APP_VERSION }}-ohos-arm64
+          path: qflistudio/build/ci-artifacts/qflistudio-${{ env.APP_VERSION }}-ohos-arm64/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize the OHOS HAP and APP
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          {
+            echo "### OHOS unsigned release HAP and APP"
+            echo
+            echo "[Download app-ohos-arm64]($ARTIFACT_URL)"
+            echo
+            echo "Contents: $HAP_PACKAGE_NAME, $APP_PACKAGE_NAME, BUILD_INFO.txt, SHA256SUMS and LICENSE."
+            echo
+            echo "Flutter: $OHOS_FLUTTER_VERSION. Tools: HarmonyOS command-line tools $OHOS_TOOLS_VERSION,"
+            echo 'a third-party redistribution from the ErBWs/ohos-sdk release, not an official Huawei channel.'
+            echo "Signing: $SIGNING_STATE. Both packages require central signing."
+            echo 'Retention: 14 days. These packages are not store-signed releases.'
+            echo 'Validation: safe unique ZIP entries, source bundle/version, one entry HAP and no HSP,'
+            echo 'matching decoded payload digests, ARM64-only ELF libraries and pinned Git exports/CA.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-release:
+    name: Publish verified release or preview
+    if: github.ref == 'refs/tags/v5.0.14' || startsWith(github.ref, 'refs/tags/v5.0.14-remote.') || startsWith(github.ref, 'refs/tags/v5.0.14-git.')
+    needs:
+      - cloud-guard
+      - resolve-flutter
+      - verify-flutter
+      - verify-java-interop
+      - verify-companion
+      - verify-assistant
+      - windows
+      - linux
+      - macos
+      - ios
+      - git-ios-integration
+      - android
+      - ohos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ github.workspace }}
+    steps:
+      - name: Download this run's installer artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: qflistudio-${{ env.APP_VERSION }}-*
+          path: packages
+          merge-multiple: false
+
+      - name: Download this run's portable Windows assistant
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qfli-remote-assistant-${{ env.APP_VERSION }}-windows-x64
+          path: companions/qfli-remote-assistant-${{ env.APP_VERSION }}-windows-x64
+
+      - name: Check all eleven artifacts and package release assets
+        env:
+          OFFICIAL_FLUTTER_VERSION: ${{ needs.resolve-flutter.outputs.version }}
+          OFFICIAL_FLUTTER_COMMIT: ${{ needs.resolve-flutter.outputs.commit }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          version = os.environ['APP_VERSION']
+          targets = {
+              'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64',
+              'macos-x86_64', 'macos-arm64', 'ios-arm64', 'android-x86_64',
+              'android-armeabi-v7a', 'android-arm64-v8a', 'ohos-arm64',
+          }
+          expected = {f'qflistudio-{version}-{target}' for target in targets}
+          directories = {path.name: path for path in Path('packages').iterdir()}
+          if set(directories) != expected:
+              raise SystemExit(f'Artifact set mismatch: {sorted(set(directories) ^ expected)}')
+          plugin_facts: dict[str, str] = {}
+          for name, directory in sorted(directories.items()):
+              report = directory / 'BUILD_INFO.txt'
+              facts = dict(line.split('=', 1) for line in report.read_text().splitlines() if '=' in line)
+              ohos = name.endswith('-ohos-arm64')
+              required = {
+                  'target': name,
+                  'app_version': version,
+                  'app_commit': os.environ['GITHUB_SHA'],
+                  'core_commit': os.environ['CORE_REF'],
+                  'flutter_mode': 'ohos' if ohos else 'upstream',
+                  'flutter_version': os.environ['OHOS_FLUTTER_VERSION' if ohos else 'OFFICIAL_FLUTTER_VERSION'],
+                  'flutter_commit': os.environ['OHOS_FLUTTER_COMMIT' if ohos else 'OFFICIAL_FLUTTER_COMMIT'],
+                  'build_mode': 'release',
+                  'device_validation': 'none',
+                  'run': f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              }
+              for key, value in required.items():
+                  if facts.get(key) != value:
+                      raise SystemExit(f'{name}: {key} is {facts.get(key)!r}, expected {value!r}')
+              if not facts.get('signing'):
+                  raise SystemExit(f'{name}: missing signing state')
+              # Every package must carry a resolved qfli_git: no unknown or
+              # pending facts, API 3 native artifacts, and the same plugin
+              # revision in all eleven targets.
+              plugin = {
+                  'plugin': 'qfli_git',
+                  'plugin_native_api_version': '3',
+                  'plugin_pending': '0',
+              }
+              for key, value in plugin.items():
+                  if facts.get(key) != value:
+                      raise SystemExit(
+                          f'{name}: {key} is {facts.get(key)!r}, expected {value!r}'
+                      )
+              for key in (
+                  'plugin_version', 'plugin_commit', 'plugin_native_source',
+                  'plugin_native_release', 'plugin_cacert_sha256',
+              ):
+                  value = facts.get(key)
+                  if not value or value == 'unknown' or value == 'pending':
+                      raise SystemExit(f'{name}: {key} is unresolved ({value!r})')
+                  if not plugin_facts.setdefault(key, value) == value:
+                      raise SystemExit(
+                          f'{name}: {key} is {value!r}, other packages have '
+                          f'{plugin_facts[key]!r}'
+                      )
+              print(f'Provenance verified: {name}')
+          if len(plugin_facts.get('plugin_native_source', '')) != 40:
+              raise SystemExit('plugin_native_source is not a full commit')
+          if len(plugin_facts.get('plugin_commit', '')) != 40:
+              raise SystemExit('plugin_commit is not a full commit')
+          print(
+              'qfli_git ' + plugin_facts['plugin_version']
+              + ' at ' + plugin_facts['plugin_commit'][:12]
+              + ', native ' + plugin_facts['plugin_native_source'][:12]
+              + ', API 3 in all packages'
+          )
+          PY
+          mkdir -p release-assets
+          for dir in packages/*; do
+            (cd "$dir" && sha256sum --strict --check SHA256SUMS)
+            name="$(basename "$dir")"
+            (cd "$dir" && zip -qr "$GITHUB_WORKSPACE/release-assets/$name.zip" .)
+          done
+          (cd release-assets && sha256sum ./*.zip > SHA256SUMS)
+
+      - name: Check Windows assistant provenance and checksums
+        env:
+          OFFICIAL_FLUTTER_VERSION: ${{ needs.resolve-flutter.outputs.version }}
+          OFFICIAL_FLUTTER_COMMIT: ${{ needs.resolve-flutter.outputs.commit }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          name = f"qfli-remote-assistant-{os.environ['APP_VERSION']}-windows-x64"
+          directories = list(Path('companions').iterdir())
+          if len(directories) != 1 or directories[0].name != name:
+              raise SystemExit('Expected exactly the portable Windows assistant artifact')
+          report = directories[0] / 'BUILD_INFO.txt'
+          facts = dict(line.split('=', 1) for line in report.read_text().splitlines() if '=' in line)
+          required = {
+              'component': 'windows-assistant',
+              'app_version': os.environ['APP_VERSION'],
+              'app_commit': os.environ['GITHUB_SHA'],
+              'core_commit': os.environ['CORE_REF'],
+              'flutter_version': os.environ['OFFICIAL_FLUTTER_VERSION'],
+              'flutter_commit': os.environ['OFFICIAL_FLUTTER_COMMIT'],
+              'node_version': os.environ['COMPANION_NODE_VERSION'],
+              'architecture': 'x64',
+              'build_mode': 'release',
+              'signing': 'unsigned',
+              'packaged_protocol_e2e': 'passed',
+              'packaged_first_run_pairing': 'passed',
+              'device_validation': 'none',
+              'run': f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+          }
+          for key, value in required.items():
+              if facts.get(key) != value:
+                  raise SystemExit(f'Assistant {key} is {facts.get(key)!r}, expected {value!r}')
+          PY
+          name="qfli-remote-assistant-$APP_VERSION-windows-x64"
+          (cd "companions/$name" && sha256sum --strict --check SHA256SUMS)
+          (cd "companions/$name" && zip -qr "$GITHUB_WORKSPACE/release-assets/$name.zip" .)
+          (cd release-assets && sha256sum ./*.zip > SHA256SUMS)
+
+      - name: Publish the verified release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          {
+            printf 'QFLIStudioN %s\n\n' "$APP_VERSION"
+            printf 'App commit: %s\nCore commit: %s\n' "$GITHUB_SHA" "$CORE_REF"
+            printf 'Java receiver commit (contract checks): %s\n\n' "$JAVA_REF"
+            if [[ "$RELEASE_TAG" == "v$APP_VERSION" ]]; then
+              printf '%s\n' 'Release channel: stable.'
+              printf '%s\n' 'QFLIStudioN 5.0.14 reworks the tablet/desktop workbench: one Explorer for projects and files, direct Agents sessions, Material 3 density and navigation, resizable panes, desktop shortcuts and UI zoom (Ctrl+= / Ctrl+- / Ctrl+0). The symbol bar and quick bar no longer appear on large screens. Phone UI is unchanged.'
+            else
+              printf '%s\n' "Release channel: preview ($RELEASE_TAG)."
+              printf '%s\n' 'This preview contains the 5.0.14 release candidate for cloud verification.'
+            fi
+            printf '\n%s\n' 'All installer targets, core/app tests, companion checks and Windows assistant tests passed in this workflow run.'
+            printf '%s\n' 'Companion E2E uses a scripted provider over the real local relay. It does not validate a live Claude account.'
+            printf '%s\n' 'The packaged sidecar passed fresh configuration, a LAN-address pairing link and phone request/reply checks over loopback.'
+            printf '%s\n' 'Every installer records the same pinned qfli_git revision in BUILD_INFO.txt. Android, iOS and OHOS packages are checked for API 3 exports and the CA bundle. Desktop Git uses the installed Git CLI.'
+            printf '%s\n' 'Cloud-built packages. No physical-device validation was performed.'
+            printf '%s\n' 'Android uses a debug certificate. Windows is unsigned. macOS is ad-hoc signed and not notarized.'
+            printf '%s\n' 'iOS and OHOS packages require signing before installation.'
+            printf '%s\n' 'The Windows x64 remote assistant includes Node.js and agent dependencies. Extract its ZIP and open Start-QFLI-Remote.cmd.'
+            printf '%s\n' 'On the assistant Pairing page, read the relay address and short code. In Studio, open Tools > Remote Computer > Enter short code, enter both values, and connect. Camera scanning is not implemented.'
+            printf '\nWorkflow: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > release-notes.md
+          release_args=(--repo "$GH_REPO" --verify-tag --title "QFLIStudioN $APP_VERSION" --notes-file release-notes.md)
+          if [[ "$RELEASE_TAG" == "v$APP_VERSION" ]]; then
+            release_args+=(--latest)
+          else
+            release_args+=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" release-assets/* "${release_args[@]}"
