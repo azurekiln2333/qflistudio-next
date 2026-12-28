@@ -57,8 +57,28 @@ static void my_application_activate(GApplication* application) {
   // right and can query the setting through a platform channel if needed.
   gtk_window_set_title(window, "QFLIStudioN");
   gtk_window_set_decorated(window, FALSE);
-
   gtk_window_set_default_size(window, 1280, 720);
+
+  // Minimum 900x560, clamped to the work area when that is smaller.
+  GdkGeometry hints{};
+  hints.min_width = 900;
+  hints.min_height = 560;
+  GdkRectangle workarea{};
+#if GTK_CHECK_VERSION(3, 22, 0)
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor != nullptr) {
+    gdk_monitor_get_workarea(monitor, &workarea);
+    if (workarea.width > 0 && workarea.width < hints.min_width) {
+      hints.min_width = workarea.width;
+    }
+    if (workarea.height > 0 && workarea.height < hints.min_height) {
+      hints.min_height = workarea.height;
+    }
+  }
+#endif
+  gtk_window_set_geometry_hints(window, nullptr, &hints,
+                                static_cast<GdkWindowHints>(GDK_HINT_MIN_SIZE));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
