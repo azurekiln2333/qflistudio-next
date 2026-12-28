@@ -56,6 +56,10 @@ on:
         description: qflistudio-core branch, tag or commit. Empty uses the pinned release commit.
         required: false
         default: ""
+      platforms:
+        description: Comma-separated installer platforms to build (windows, linux, macos, ios, android, ohos). Empty or "all" builds every platform.
+        required: false
+        default: "all"
 
 permissions:
   contents: read
@@ -124,6 +128,47 @@ jobs:
           test -d "${GITHUB_WORKSPACE:-}"
           test "${GITHUB_WORKSPACE:-}" = "$EXPECTED_WORKSPACE"
           printf 'cloud_run=%s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+
+  # Resolve which installer platforms this run builds. Push and tag events
+  # carry no platforms input, so they build every platform exactly as before.
+  resolve-platforms:
+    needs: cloud-guard
+    name: Resolve the installer platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.pick.outputs.windows }}
+      linux: ${{ steps.pick.outputs.linux }}
+      macos: ${{ steps.pick.outputs.macos }}
+      ios: ${{ steps.pick.outputs.ios }}
+      android: ${{ steps.pick.outputs.android }}
+      ohos: ${{ steps.pick.outputs.ohos }}
+    steps:
+      - name: Resolve the requested platforms
+        id: pick
+        env:
+          REQUESTED: ${{ inputs.platforms || 'all' }}
+        run: |
+          set -euo pipefail
+          requested="$(printf '%s' "$REQUESTED" | tr '[:upper:]' '[:lower:]' | tr -d ' ')"
+          if [ -z "$requested" ] || [ "$requested" = "all" ]; then
+            requested="windows,linux,macos,ios,android,ohos"
+          fi
+          for platform in windows linux macos ios android ohos; do
+            case ",$requested," in
+              *",$platform,"*) echo "$platform=true" >> "$GITHUB_OUTPUT" ;;
+              *) echo "$platform=false" >> "$GITHUB_OUTPUT" ;;
+            esac
+          done
+          {
+            echo "### Installer platforms"
+            echo
+            echo "Requested: \`$REQUESTED\`"
+            echo
+            echo '```'
+            grep -E '^(windows|linux|macos|ios|android|ohos)=' "$GITHUB_OUTPUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # One Flutter version for all ten official packages, so a run is consistent.
   resolve-flutter:
@@ -435,6 +480,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -526,6 +573,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.windows == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -940,6 +989,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.linux == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -1140,6 +1191,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.macos == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     strategy:
@@ -1360,6 +1413,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.ios == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -1608,6 +1663,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.ios == 'true'
     runs-on: macos-15
     timeout-minutes: 25
     defaults:
@@ -1994,6 +2051,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -2117,6 +2176,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -2443,6 +2504,8 @@ jobs:
     needs:
       - cloud-guard
       - resolve-flutter
+      - resolve-platforms
+    if: needs.resolve-platforms.outputs.ohos == 'true'
     # The HarmonyOS fork predates the arm64 desktop targets and is built here only.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
