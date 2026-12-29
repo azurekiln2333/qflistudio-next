@@ -55,7 +55,7 @@ defaults:
 
 env:
   FLUTTER_VERSION: "3.50.0"
-  CORE_REF: "c8f96808c12e1d533a8ecb7c0b9b6b0bc238f53a"
+  CORE_REF: "b68392af2e9cc015e3075cdcecbdab107b6b5fe1"
   ANDROID_NDK_VERSION: "27.0.12077973"
   ANDROID_CMAKE_VERSION: "3.22.1"
   # Gradle dependency downloads fail transiently when Maven Central answers 429.
