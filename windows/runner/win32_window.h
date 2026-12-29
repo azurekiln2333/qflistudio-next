@@ -112,8 +112,9 @@ class Win32Window {
   // Frameless mode with custom hit-testing.
   bool frameless_ = false;
 
-  // Maximize-button rectangle in logical client coordinates, right-aligned.
-  // When the cursor is inside and frameless_ is true, WM_NCHITTEST returns
+  // Maximize-button rectangle in logical client coordinates (scaled to
+  // physical pixels inside SetMaximizeButtonRect), right-aligned. When the
+  // cursor is inside and frameless_ is true, WM_NCHITTEST returns
   // HTMAXBUTTON so Windows 11 shows Snap Layouts on hover.
   RECT maximize_button_rect_ = {0, 0, 0, 0};
   bool maximize_button_set_ = false;
