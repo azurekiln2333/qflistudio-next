@@ -277,12 +277,24 @@ const Size _kMinWindowSize = Size(
 /// 位置落在当前任一屏幕的可用区域内才使用，否则让系统居中。不锁长宽比，
 /// 系统贴边分屏由 runner 的 WM_NCHITTEST / NSWindow / GTK 处理。
 Future<void> _restoreWindowPlacement(SettingsStore settings) async {
-  final displays = await screenRetriever.getAllDisplays();
-  if (displays.isEmpty) return;
-  final primary = displays.firstWhere(
-    (d) => d.primary == true,
-    orElse: () => displays.first,
-  );
+  // screen_retriever 的 Display 没有 primary 标记，主屏要单独问。
+  // macOS / Linux 的 getPrimaryDisplay 没实现时会抛 MissingPluginException，
+  // 退回 getAllDisplays 的第一块屏。
+  Display primary;
+  List<Display> displays = const [];
+  try {
+    primary = await screenRetriever.getPrimaryDisplay();
+  } on MissingPluginException {
+    primary = const Display(id: '', size: Size(1280, 720));
+  }
+  try {
+    displays = await screenRetriever.getAllDisplays();
+  } on MissingPluginException {
+    displays = const [];
+  }
+  if (primary.size.width <= 0 && displays.isNotEmpty) {
+    primary = displays.first;
+  }
   final work = primary.visibleSize ?? primary.size;
   final minW = work.width < _kMinWindowSize.width
       ? work.width
