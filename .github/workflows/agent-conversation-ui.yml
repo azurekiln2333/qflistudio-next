@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CORE_REF: 6403e4a26b09ef13f97aea1b0b8cadff71e24a90
+  CORE_REF: 66c267279b1cc2820ce09526c45e761bebe8c156
   CORE_BASE: bdf86f922eb259f191f4313508ed7156493b0cf1
   JAVA_REF: 60d97c783f29da767fafe503980812101f6aa61f
   FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
