@@ -62,13 +62,14 @@ class Win32Window {
   void SetFrameless(bool frameless);
   void SetMaximizeButtonRect(int right, int top, int width, int height);
 
-  // System backdrop material for Windows 11 22H2+. kMica is the default; on
-  // older Windows the DWM call fails and the window keeps its soft solid
-  // background, so the effect degrades without flashing white or black.
+  // Backdrop material names accepted by SetWindowBackdrop. Transparent
+  // materials (Mica / Acrylic) are intentionally ignored: the window stays
+  // opaque for responsiveness, and only the dark flag takes effect.
   enum class Backdrop { kNone, kMica, kAcrylic };
 
-  // Applies a backdrop material and the effective dark-mode flag. Safe to
-  // call before Create; it takes effect once the window handle exists.
+  // Applies the effective dark-mode flag to the window chrome. Material
+  // requests are accepted so callers never fail, but the window always
+  // stays opaque (no Mica / Acrylic / glass).
   void SetWindowBackdrop(Backdrop backdrop, bool dark);
 
  protected:
@@ -107,11 +108,6 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Applies backdrop_ to |window|: the DWMWA_SYSTEMBACKDROP_TYPE attribute
-  // and the frame margins (full glass when the material is supported, the
-  // frameless 1px strip otherwise).
-  void ApplyWindowBackdrop(HWND window);
-
   // Applies the dark-mode window attribute: the explicit backdrop flag once
   // SetWindowBackdrop has been called, the system app theme before that.
   void UpdateDarkMode(HWND window) const;
@@ -127,16 +123,10 @@ class Win32Window {
   // Frameless mode with custom hit-testing.
   bool frameless_ = false;
 
-  // Backdrop material state. Defaults to Mica so the window gets a soft
-  // native background even before Dart sends setWindowBackdrop.
-  Backdrop backdrop_ = Backdrop::kMica;
+  // Backdrop dark-mode override. The window itself always stays opaque;
+  // only the dark flag from setWindowBackdrop is honored.
   bool backdrop_dark_override_ = false;
   bool backdrop_dark_ = false;
-
-  // True while DwmExtendFrameIntoClientArea uses full-glass margins: WM_ERASEBKGND
-  // must then fill black, because under DWM glass 0x00000000 composits as
-  // transparent while a colored GDI brush would corrupt the glass alpha.
-  bool backdrop_glass_ = false;
 
   // Maximize-button rectangle in logical client coordinates (scaled to
   // physical pixels inside SetMaximizeButtonRect), right-aligned. When the

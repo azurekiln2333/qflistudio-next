@@ -85,8 +85,8 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
 
   // The Flutter title bar reports the maximize-button rectangle so the
-  // runner can return HTMAXBUTTON for Snap Layouts on Windows 11, and picks
-  // the window backdrop material through setWindowBackdrop.
+  // runner can return HTMAXBUTTON for Snap Layouts on Windows 11, and syncs
+  // the dark-mode window chrome through setWindowBackdrop.
   title_bar_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "qflistudio/title_bar",
       &flutter::StandardMethodCodec::GetInstance());

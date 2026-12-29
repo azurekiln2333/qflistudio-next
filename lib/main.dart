@@ -101,18 +101,19 @@ Future<void> main() async {
     if (Platform.isWindows || Platform.isLinux) {
       const options = WindowOptions(
         titleBarStyle: TitleBarStyle.hidden,
-        backgroundColor: Color(0x00000000),
+        // 实色背景：透明色会让 window_manager 在 Windows 开透明合成层，
+        // 实机严重掉帧。窗口始终保持不透明。
+        backgroundColor: Color(0xFFF4F5F7),
       );
       await windowManager.waitUntilReadyToShow(options);
     }
-    // window_manager 的 TitleBarStyle.hidden 在 Windows 上可能重设 DWM
-    // margins。启动时再发一次 backdrop 设置。保证 DWM 全玻璃生效。
+    // 窗口保持不透明。这里只同步系统深浅色到原生窗口边框。
     // core 加载主题后可随时再次覆盖。
     if (Platform.isWindows || Platform.isMacOS) {
       try {
         const titleBarChannel = MethodChannel('qflistudio/title_bar');
         await titleBarChannel.invokeMethod<void>('setWindowBackdrop', {
-          'material': 'mica',
+          'material': 'none',
           'dark': binding.platformDispatcher.platformBrightness ==
               Brightness.dark,
         });

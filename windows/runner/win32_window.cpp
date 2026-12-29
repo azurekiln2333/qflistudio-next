@@ -17,21 +17,6 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
-/// Window attribute for the Windows 11 22H2 system backdrop material.
-///
-/// Redefined in case the developer's machine has a Windows SDK older than
-/// version 10.0.22621.0. DWM rejects the attribute on older OS builds, so
-/// setting it is always safe.
-#ifndef DWMWA_SYSTEMBACKDROP_TYPE
-#define DWMWA_SYSTEMBACKDROP_TYPE 38
-#endif
-
-// DWM_SYSTEMBACKDROP_TYPE values from dwmapi.h (SDK 10.0.22621+). Mirrored
-// as local constants so older SDK headers still compile.
-constexpr DWORD kSystemBackdropNone = 1;     // DWMSBT_NONE
-constexpr DWORD kSystemBackdropMica = 2;     // DWMSBT_MAINWINDOW
-constexpr DWORD kSystemBackdropAcrylic = 3;  // DWMSBT_TRANSIENTWINDOW
-
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 /// Registry key for app theme preference.
@@ -113,9 +98,9 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
-    // 窗口背景刷用柔和底色，替代刺眼纯白：消除引擎首帧渲染前的白屏闪烁，
-    // 同时作为 Mica / Acrylic 不可用时的兜底背景。
-    window_class.hbrBackground = CreateSolidBrush(RGB(244, 247, 246));
+    // 窗口背景刷用干净的中性浅灰底色，替代刺眼纯白：
+    // 消除引擎首帧渲染前的白屏闪烁，窗口始终保持不透明。
+    window_class.hbrBackground = CreateSolidBrush(RGB(244, 245, 247));
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     RegisterClass(&window_class);
@@ -170,11 +155,11 @@ bool Win32Window::Create(const std::wstring& title,
     style &= ~(WS_CAPTION | WS_SYSMENU);
     style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     SetWindowLongPtr(window, GWL_STYLE, style);
-    // ApplyWindowBackdrop calls DwmExtendFrameIntoClientArea itself: full
-    // glass when the OS supports the backdrop material, otherwise the 1px
-    // strip that removes the remaining non-client border so the Flutter
-    // title bar can paint flush to the window edge.
-    ApplyWindowBackdrop(window);
+    // DwmExtendFrameIntoClientArea removes the remaining 1px non-client
+    // border so the Flutter title bar can paint flush to the window edge.
+    // The window stays fully opaque: no Mica / Acrylic glass margins.
+    MARGINS margins = {0, 0, 0, 1};
+    DwmExtendFrameIntoClientArea(window, &margins);
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
   }
@@ -208,37 +193,15 @@ void Win32Window::SetMaximizeButtonRect(int right, int top, int width,
   maximize_button_set_ = true;
 }
 
-void Win32Window::ApplyWindowBackdrop(HWND window) {
-  DWORD type = kSystemBackdropNone;
-  if (backdrop_ == Backdrop::kMica) {
-    type = kSystemBackdropMica;
-  } else if (backdrop_ == Backdrop::kAcrylic) {
-    type = kSystemBackdropAcrylic;
-  }
-  // DWMWA_SYSTEMBACKDROP_TYPE requires Windows 11 22H2 (build 22621+). On
-  // older builds the call fails; the window then keeps the 1px frame strip
-  // and the soft background brush instead of flashing white or black.
-  const HRESULT result = DwmSetWindowAttribute(
-      window, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
-  const bool glass = SUCCEEDED(result) && type != kSystemBackdropNone;
-  // Full-glass margins let DWM paint the material behind the client area.
-  const MARGINS margins =
-      glass ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, 0, 1};
-  backdrop_glass_ = glass;
-  DwmExtendFrameIntoClientArea(window, &margins);
-}
-
-void Win32Window::SetWindowBackdrop(Backdrop backdrop, bool dark) {
-  backdrop_ = backdrop;
+void Win32Window::SetWindowBackdrop(Backdrop /*backdrop*/, bool dark) {
+  // Transparent materials are intentionally ignored: the window stays
+  // opaque for responsiveness. Only the dark flag is honored.
   backdrop_dark_override_ = true;
   backdrop_dark_ = dark;
   if (window_handle_ == nullptr) {
     return;
   }
-  ApplyWindowBackdrop(window_handle_);
   UpdateDarkMode(window_handle_);
-  SetWindowPos(window_handle_, nullptr, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 }
 
 bool Win32Window::Show() {
@@ -317,15 +280,6 @@ Win32Window::MessageHandler(HWND hwnd,
       break;
 
     case WM_ERASEBKGND:
-      // Full glass: a colored GDI brush writes alpha=0 with non-zero RGB and
-      // corrupts DWM composition. Black (0x00000000) is transparent glass.
-      // GetStockObject borrows the brush; no GDI handle is created or leaked.
-      if (backdrop_glass_) {
-        RECT client = GetClientArea();
-        FillRect(reinterpret_cast<HDC>(wparam), &client,
-                 static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-        return 1;
-      }
       // The Flutter view paints every frame; erasing the background first
       // would flash white between frames during a live resize.
       if (frameless_) return 1;
