@@ -321,9 +321,13 @@ Future<void> _restoreWindowPlacement(SettingsStore settings) async {
       return;
     }
   }
-  await windowManager.setSize(
-    Size(minW < 1280 ? 1280 : minW, minH < 720 ? 720 : minH),
-  );
+  final defaultW = work.width >= 1360
+      ? 1360.0
+      : (work.width > minW ? work.width : minW);
+  final defaultH = work.height >= 860
+      ? 860.0
+      : (work.height > minH ? work.height : minH);
+  await windowManager.setSize(Size(defaultW, defaultH));
   await windowManager.center();
 }
 
