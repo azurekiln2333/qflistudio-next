@@ -103,22 +103,24 @@ bool FlutterWindow::OnCreate() {
           const auto material_it = args->find(flutter::EncodableValue("material"));
           const auto* material = material_it == args->end()
               ? nullptr : std::get_if<std::string>(&material_it->second);
-          Win32Window::Backdrop backdrop;
-          if (material && *material == "mica") {
-            backdrop = Win32Window::Backdrop::kMica;
-          } else if (material && *material == "acrylic") {
-            backdrop = Win32Window::Backdrop::kAcrylic;
-          } else if (material && *material == "none") {
-            backdrop = Win32Window::Backdrop::kNone;
-          } else {
+          if (!material || (*material != "mica" && *material != "acrylic" &&
+                            *material != "none")) {
             result->Error("INVALID_ARGUMENT",
                           "material must be mica, acrylic or none.");
+            return;
+          }
+          if (*material != "none") {
+            // Transparent materials are disabled: the window stays opaque.
+            result->Error(
+                "unsupported",
+                "Only material none is supported; the window stays opaque.");
             return;
           }
           const auto dark_it = args->find(flutter::EncodableValue("dark"));
           const auto* dark = dark_it == args->end()
               ? nullptr : std::get_if<bool>(&dark_it->second);
-          SetWindowBackdrop(backdrop, dark != nullptr && *dark);
+          SetWindowBackdrop(Win32Window::Backdrop::kNone,
+                            dark != nullptr && *dark);
           result->Success();
           return;
         }

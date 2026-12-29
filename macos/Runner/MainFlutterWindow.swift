@@ -99,6 +99,15 @@ class MainFlutterWindow: NSWindow {
             details: nil))
         return
       }
+      guard material == "none" else {
+        // Transparent materials are disabled: the window stays opaque.
+        reply(
+          FlutterError(
+            code: "unsupported",
+            message: "Only material none is supported; the window stays opaque.",
+            details: nil))
+        return
+      }
       self.applyWindowBackdrop(material: material, dark: args["dark"] as? Bool ?? false)
       reply(nil)
     }
