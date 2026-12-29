@@ -105,6 +105,23 @@ Future<void> main() async {
       );
       await windowManager.waitUntilReadyToShow(options);
     }
+    // window_manager 的 TitleBarStyle.hidden 在 Windows 上可能重设 DWM
+    // margins。启动时再发一次 backdrop 设置。保证 DWM 全玻璃生效。
+    // core 加载主题后可随时再次覆盖。
+    if (Platform.isWindows || Platform.isMacOS) {
+      try {
+        const titleBarChannel = MethodChannel('qflistudio/title_bar');
+        await titleBarChannel.invokeMethod<void>('setWindowBackdrop', {
+          'material': 'mica',
+          'dark': binding.platformDispatcher.platformBrightness ==
+              Brightness.dark,
+        });
+      } on PlatformException {
+        // 原生拒绝入参或系统不支持时不影响启动。
+      } on MissingPluginException {
+        // 测试环境和没有该通道的平台不影响启动。
+      }
+    }
     // 恢复上次窗口大小和位置，落在屏幕内；关闭时记住。
     await _restoreWindowPlacement(settings);
     windowManager.addListener(_WindowPlacementSaver(settings));

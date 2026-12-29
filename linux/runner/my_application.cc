@@ -59,6 +59,20 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_decorated(window, FALSE);
   gtk_window_set_default_size(window, 1280, 720);
 
+  // Translucent background for the desktop backdrop. Ask for an RGBA visual
+  // only when the screen is composited; plain X11 without a compositor has
+  // no alpha to blend with, so it keeps the default opaque visual instead.
+  gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
+  GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
+  const gboolean composited =
+      screen != nullptr && gdk_screen_is_composited(screen);
+  if (composited) {
+    GdkVisual* rgba_visual = gdk_screen_get_rgba_visual(screen);
+    if (rgba_visual != nullptr) {
+      gtk_widget_set_visual(GTK_WIDGET(window), rgba_visual);
+    }
+  }
+
   // Minimum 900x560, clamped to the work area when that is smaller.
   GdkGeometry hints{};
   hints.min_width = 900;
@@ -86,9 +100,10 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  // Transparent when composited so the desktop shows through translucent
+  // Flutter colors; opaque black on non-composited X11, which has no alpha
+  // to blend and would otherwise show window-content garbage.
+  gdk_rgba_parse(&background_color, composited ? "#00000000" : "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));

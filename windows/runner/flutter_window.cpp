@@ -85,13 +85,43 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
 
   // The Flutter title bar reports the maximize-button rectangle so the
-  // runner can return HTMAXBUTTON for Snap Layouts on Windows 11.
+  // runner can return HTMAXBUTTON for Snap Layouts on Windows 11, and picks
+  // the window backdrop material through setWindowBackdrop.
   title_bar_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "qflistudio/title_bar",
       &flutter::StandardMethodCodec::GetInstance());
   title_bar_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "setWindowBackdrop") {
+          const auto* args = call.arguments()
+              ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+          if (!args) {
+            result->Error("INVALID_ARGUMENT", "A backdrop map is required.");
+            return;
+          }
+          const auto material_it = args->find(flutter::EncodableValue("material"));
+          const auto* material = material_it == args->end()
+              ? nullptr : std::get_if<std::string>(&material_it->second);
+          Win32Window::Backdrop backdrop;
+          if (material && *material == "mica") {
+            backdrop = Win32Window::Backdrop::kMica;
+          } else if (material && *material == "acrylic") {
+            backdrop = Win32Window::Backdrop::kAcrylic;
+          } else if (material && *material == "none") {
+            backdrop = Win32Window::Backdrop::kNone;
+          } else {
+            result->Error("INVALID_ARGUMENT",
+                          "material must be mica, acrylic or none.");
+            return;
+          }
+          const auto dark_it = args->find(flutter::EncodableValue("dark"));
+          const auto* dark = dark_it == args->end()
+              ? nullptr : std::get_if<bool>(&dark_it->second);
+          SetWindowBackdrop(backdrop, dark != nullptr && *dark);
+          result->Success();
+          return;
+        }
         if (call.method_name() != "setMaximizeButtonRect") {
           result->NotImplemented();
           return;

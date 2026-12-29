@@ -3,6 +3,8 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var platformChannel: FlutterMethodChannel?
+  private var titleBarChannel: FlutterMethodChannel?
+  private var backdropView: NSVisualEffectView?
   private var sharePicker: NSSharingServicePicker?
   private let externalFolders = ExternalFolderStore()
   override func awakeFromNib() {
@@ -24,6 +26,23 @@ class MainFlutterWindow: NSWindow {
       width: min(900, screenFrame.width),
       height: min(560, screenFrame.height)
     )
+
+    // Frosted backdrop: make the window and the Flutter view transparent and
+    // park an NSVisualEffectView behind the Flutter content. Dart decides
+    // where the material shows through by painting translucent colors;
+    // opaque pixels look unchanged.
+    self.isOpaque = false
+    self.backgroundColor = .clear
+    flutterViewController.backgroundColor = .clear
+    if let contentView = self.contentView {
+      let blur = NSVisualEffectView(frame: contentView.bounds)
+      blur.autoresizingMask = [.width, .height]
+      blur.material = .underWindowBackground
+      blur.blendingMode = .behindWindow
+      blur.state = .followsWindowActiveState
+      contentView.addSubview(blur, positioned: .below, relativeTo: nil)
+      backdropView = blur
+    }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -66,7 +85,62 @@ class MainFlutterWindow: NSWindow {
       reply(true) // Never unlink: a receiving app may read later.
     }
 
+    // Same channel and method as the Windows runner, so Dart can pick the
+    // backdrop material with one call on every desktop platform.
+    let titleBar = FlutterMethodChannel(
+      name: "qflistudio/title_bar", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    titleBarChannel = titleBar
+    titleBar.setMethodCallHandler { [weak self] call, reply in
+      guard let self = self else {
+        reply(nil)
+        return
+      }
+      guard call.method == "setWindowBackdrop" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      let args = call.arguments as? [String: Any] ?? [:]
+      guard let material = args["material"] as? String,
+        ["mica", "acrylic", "none"].contains(material)
+      else {
+        reply(
+          FlutterError(
+            code: "INVALID_ARGUMENT",
+            message: "material must be mica, acrylic or none.",
+            details: nil))
+        return
+      }
+      self.applyWindowBackdrop(material: material, dark: args["dark"] as? Bool ?? false)
+      reply(nil)
+    }
+
     super.awakeFromNib()
+  }
+
+  /// Applies the cross-platform backdrop setting. macOS has no Mica, so the
+  /// materials map to AppKit vibrancy: mica -> .underWindowBackground,
+  /// acrylic -> .sidebar for a stronger blur, none -> opaque window.
+  private func applyWindowBackdrop(material: String, dark: Bool) {
+    appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    switch material {
+    case "mica":
+      setBackdrop(material: .underWindowBackground, visible: true)
+    case "acrylic":
+      setBackdrop(material: .sidebar, visible: true)
+    default:
+      setBackdrop(material: .underWindowBackground, visible: false)
+    }
+  }
+
+  private func setBackdrop(material: NSVisualEffectView.Material, visible: Bool) {
+    guard let blur = backdropView,
+      let controller = self.contentViewController as? FlutterViewController
+    else { return }
+    blur.material = material
+    blur.isHidden = !visible
+    self.isOpaque = !visible
+    self.backgroundColor = visible ? .clear : .windowBackgroundColor
+    controller.backgroundColor = visible ? .clear : .windowBackgroundColor
   }
 }
 
