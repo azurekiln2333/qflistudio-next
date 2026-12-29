@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -173,13 +174,21 @@ void Win32Window::SetFrameless(bool frameless) {
 
 void Win32Window::SetMaximizeButtonRect(int right, int top, int width,
                                         int height) {
+  // right/top/width/height arrive as logical pixels from the Dart title bar.
+  // The cursor and client area below are physical pixels, so scale once here.
+  const UINT dpi = GetDpiForWindow(window_handle_);
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  const int physical_right = static_cast<int>(right * scale);
+  const int physical_top = static_cast<int>(top * scale);
+  const int physical_width = static_cast<int>(width * scale);
+  const int physical_height = static_cast<int>(height * scale);
   // right is the distance from the right edge of the client area.
   RECT client = GetClientArea();
   const int client_width = client.right - client.left;
-  maximize_button_rect_.left = client_width - right;
-  maximize_button_rect_.right = maximize_button_rect_.left + width;
-  maximize_button_rect_.top = top;
-  maximize_button_rect_.bottom = top + height;
+  maximize_button_rect_.left = client_width - physical_right;
+  maximize_button_rect_.right = maximize_button_rect_.left + physical_width;
+  maximize_button_rect_.top = physical_top;
+  maximize_button_rect_.bottom = physical_top + physical_height;
   maximize_button_set_ = true;
 }
 
@@ -313,16 +322,21 @@ LRESULT Win32Window::HitTestNca(HWND hwnd, WPARAM /*wparam*/,
   const int x = cursor.x;
   const int y = cursor.y;
 
+  // Logical-pixel constants scaled to the physical pixels used here.
+  const UINT dpi = GetDpiForWindow(hwnd);
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
   // Resize border thickness in logical pixels.
-  constexpr int kBorder = 6;
+  const int border = static_cast<int>(6 * scale);
   // Caption height in logical pixels, matching WindowTitleBar.barHeight.
-  constexpr int kCaption = 52;
+  const int caption = static_cast<int>(52 * scale);
 
-  const bool left = x < kBorder;
-  const bool right = x >= width - kBorder;
-  const bool top_edge = y < kBorder;
-  const bool bottom = y >= height - kBorder;
+  const bool left = x < border;
+  const bool right = x >= width - border;
+  const bool top_edge = y < border;
+  const bool bottom = y >= height - border;
 
+  // Edge and corner resize. The frame is removed, so only the runner can map
+  // these zones; Flutter never sees them.
   if (top_edge && left) return HTTOPLEFT;
   if (top_edge && right) return HTTOPRIGHT;
   if (bottom && left) return HTBOTTOMLEFT;
@@ -332,15 +346,16 @@ LRESULT Win32Window::HitTestNca(HWND hwnd, WPARAM /*wparam*/,
   if (top_edge) return HTTOP;
   if (bottom) return HTBOTTOM;
 
-  if (y < kCaption) {
-    if (maximize_button_set_ && x >= maximize_button_rect_.left &&
-        x < maximize_button_rect_.right && y >= maximize_button_rect_.top &&
-        y < maximize_button_rect_.bottom) {
-      // Windows 11 shows Snap Layouts when the cursor hovers the maximize
-      // button. Returning HTMAXBUTTON is what triggers it.
-      return HTMAXBUTTON;
-    }
-    return HTCAPTION;
+  // Only the maximize button returns HTMAXBUTTON so Windows 11 shows Snap
+  // Layouts on hover. Everything else in the caption band must stay client
+  // area: the Flutter child window paints the search field and the minimize
+  // / maximize / close buttons there, and a HTCAPTION here would swallow
+  // their mouse input. Empty-space dragging is handled by Flutter
+  // windowManager.startDragging, not by HTCAPTION.
+  if (y < caption && maximize_button_set_ &&
+      x >= maximize_button_rect_.left && x < maximize_button_rect_.right &&
+      y >= maximize_button_rect_.top && y < maximize_button_rect_.bottom) {
+    return HTMAXBUTTON;
   }
   return HTCLIENT;
 }
