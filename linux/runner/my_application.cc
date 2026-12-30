@@ -28,6 +28,17 @@ static void platform_method_call(FlMethodChannel* channel, FlMethodCall* call,
   if (g_strcmp0(method, "shareFile") == 0) {
     g_autoptr(FlValue) supported = fl_value_new_bool(FALSE);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(supported));
+  } else if (g_strcmp0(method, "windowButtonLayout") == 0) {
+    // Report the desktop's gtk-decoration-layout so the Dart title bar can
+    // place minimize / maximize / close on the correct side. The setting
+    // looks like "menu:minimize,maximize,close" (left of the colon is the
+    // left side). Default: buttons on the right.
+    g_autoptr(GtkSettings) settings = gtk_settings_get_default();
+    g_autofree gchar* layout = nullptr;
+    g_object_get(settings, "gtk-decoration-layout", &layout, nullptr);
+    const gchar* value = layout != nullptr ? layout : "menu:minimize,maximize,close";
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_string(value)));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -40,34 +51,34 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
+  // The Flutter title bar draws its own caption buttons (window_manager
+  // setAsFrameless removes the WM decoration). Button placement follows the
+  // desktop's gtk-decoration-layout setting; the Dart side defaults to the
+  // right and can query the setting through a platform channel if needed.
+  gtk_window_set_title(window, "QFLIStudioN");
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_default_size(window, 1280, 720);
+
+  // Minimum 900x560, clamped to the work area when that is smaller.
+  GdkGeometry hints{};
+  hints.min_width = 900;
+  hints.min_height = 560;
+  GdkRectangle workarea{};
+#if GTK_CHECK_VERSION(3, 22, 0)
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor != nullptr) {
+    gdk_monitor_get_workarea(monitor, &workarea);
+    if (workarea.width > 0 && workarea.width < hints.min_width) {
+      hints.min_width = workarea.width;
+    }
+    if (workarea.height > 0 && workarea.height < hints.min_height) {
+      hints.min_height = workarea.height;
     }
   }
 #endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "QFLIStudioN");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "QFLIStudioN");
-  }
-
-  gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_set_geometry_hints(window, nullptr, &hints,
+                                static_cast<GdkWindowHints>(GDK_HINT_MIN_SIZE));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -75,8 +86,7 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
+  // Opaque background: the window stays non-transparent for responsiveness.
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));

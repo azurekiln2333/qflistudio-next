@@ -55,6 +55,23 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // When true the window is frameless: no system title bar, edge resize and
+  // Snap Layouts still work because WM_NCHITTEST maps the caption and button
+  // zones. The Flutter title bar calls SetMaximizeButtonRect so the runner
+  // can answer HTMAXBUTTON for that rectangle.
+  void SetFrameless(bool frameless);
+  void SetMaximizeButtonRect(int right, int top, int width, int height);
+
+  // Backdrop material names accepted by SetWindowBackdrop. Transparent
+  // materials (Mica / Acrylic) are intentionally ignored: the window stays
+  // opaque for responsiveness, and only the dark flag takes effect.
+  enum class Backdrop { kNone, kMica, kAcrylic };
+
+  // Applies the effective dark-mode flag to the window chrome. Material
+  // requests are accepted so callers never fail, but the window always
+  // stays opaque (no Mica / Acrylic / glass).
+  void SetWindowBackdrop(Backdrop backdrop, bool dark);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -70,6 +87,10 @@ class Win32Window {
 
   // Called when Destroy is called.
   virtual void OnDestroy();
+
+  // Hit-test helper used by MessageHandler when frameless_. Returns the
+  // HT* code for the point, or HTNOWHERE to let DefWindowProc decide.
+  LRESULT HitTestNca(HWND window, WPARAM wparam, LPARAM lparam) noexcept;
 
  private:
   friend class WindowClassRegistrar;
@@ -87,8 +108,9 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Applies the dark-mode window attribute: the explicit backdrop flag once
+  // SetWindowBackdrop has been called, the system app theme before that.
+  void UpdateDarkMode(HWND window) const;
 
   bool quit_on_close_ = false;
 
@@ -97,6 +119,21 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Frameless mode with custom hit-testing.
+  bool frameless_ = false;
+
+  // Backdrop dark-mode override. The window itself always stays opaque;
+  // only the dark flag from setWindowBackdrop is honored.
+  bool backdrop_dark_override_ = false;
+  bool backdrop_dark_ = false;
+
+  // Maximize-button rectangle in logical client coordinates (scaled to
+  // physical pixels inside SetMaximizeButtonRect), right-aligned. When the
+  // cursor is inside and frameless_ is true, WM_NCHITTEST returns
+  // HTMAXBUTTON so Windows 11 shows Snap Layouts on hover.
+  RECT maximize_button_rect_ = {0, 0, 0, 0};
+  bool maximize_button_set_ = false;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

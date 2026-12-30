@@ -37,6 +37,9 @@ class FlutterWindow : public Win32Window {
 
   // Sends queued directory drops to Dart and reports rejected input.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> drop_channel_;
+  // Reports the maximize-button rectangle so WM_NCHITTEST can return
+  // HTMAXBUTTON for Snap Layouts on Windows 11.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> title_bar_channel_;
   Microsoft::WRL::ComPtr<class FolderDrop> drop_target_;
   // False when RegisterDragDrop failed; takePending then reports UNAVAILABLE.
   bool drop_registered_ = false;

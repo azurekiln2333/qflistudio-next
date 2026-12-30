@@ -100,11 +100,15 @@ void main() {
       final l10n = StudioLocalizations.of(tester.element(find.byType(HomeTab)));
       final scopes = find.byType(TabBar);
       expect(scopes, findsOneWidget);
+      // The offline tier drops only the server-backed cloud scope. Workspaces
+      // are local, so the order is history, all, favorite, agents. The
+      // workspace list moved out of the tab bar into the projects/workspaces
+      // segment switcher (key home-segment-switcher).
       for (final label in [
         l10n.allProjects,
         l10n.historyProjects,
         l10n.favoriteProjects,
-        '工作区',
+        l10n.agentsTab,
       ]) {
         expect(
           find.descendant(of: scopes, matching: find.text(label)),
@@ -113,11 +117,11 @@ void main() {
       }
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(5),
+        findsNWidgets(4),
       );
       expect(
-        find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
-        findsOneWidget,
+        find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
+        findsNothing,
       );
       expect(find.text(l10n.cloudProjects), findsNothing);
       expect(_visibleProjects(tester), ['Local release project']);
@@ -143,15 +147,15 @@ void main() {
       await tester.binding.handlePopRoute();
       await _settle(tester);
 
-      final workspaceTab = find.descendant(
-        of: scopes,
-        matching: find.text('工作区'),
+      final workspaceSegment = find.descendant(
+        of: find.byKey(const ValueKey('home-segment-switcher')),
+        matching: find.text(l10n.isEnglish ? 'Workspaces' : '工作区'),
       );
-      await tester.ensureVisible(workspaceTab);
-      await tester.tap(workspaceTab);
+      await tester.ensureVisible(workspaceSegment);
+      await tester.tap(workspaceSegment);
       await _waitFor(
         tester,
-        () => find.text('还没有保存的工作区').evaluate().isNotEmpty,
+        () => find.text('把几个一起改的项目放成一个工作区').evaluate().isNotEmpty,
         'saved-workspaces empty state',
       );
       expect(find.byType(SavedWorkspacesTab), findsOneWidget);
@@ -174,21 +178,33 @@ void main() {
         find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
         findsOneWidget,
       );
+      // History, all, favorite, cloud, agents: workspaces live in the
+      // projects/workspaces segment switcher, not in the tab bar.
       expect(
         find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(6),
+        findsNWidgets(5),
       );
       expect(
         find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
         findsOneWidget,
       );
-      // The creation entry moved from the overflow menu to the FAB (R1): on
-      // the cloud scope the FAB opens the cloud dialog, and the menu no longer
-      // carries a cloud item.
+      // The creation entry moved from the FAB to the overflow menu (the FAB is
+      // now the say sheet). On the cloud scope the menu's create item opens the
+      // cloud dialog, and the menu no longer carries a cloud item.
       await tester.ensureVisible(find.text(l10n.cloudProjects));
       await tester.tap(find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)));
       await _settle(tester);
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(HomeTab),
+            matching: find.byType(AppBar),
+          ),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text(l10n.createProject));
       await _settle(tester);
       expect(find.text(l10n.newCloudProject), findsWidgets);
       await tester.binding.handlePopRoute();

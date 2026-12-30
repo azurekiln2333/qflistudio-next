@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var platformChannel: FlutterMethodChannel?
+  private var titleBarChannel: FlutterMethodChannel?
   private var sharePicker: NSSharingServicePicker?
   private let externalFolders = ExternalFolderStore()
   override func awakeFromNib() {
@@ -10,6 +11,27 @@ class MainFlutterWindow: NSWindow {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+
+    // Keep the system traffic-light buttons but let the Flutter content extend
+    // under the title bar. The Dart title bar reserves 28pt at the top for the
+    // buttons and paints the rest of the bar itself.
+    self.styleMask.insert(.fullSizeContentView)
+    self.titlebarAppearsTransparent = true
+    self.titleVisibility = .hidden
+
+    // Minimum 900x560, clamped to the visible screen when that is smaller.
+    let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 560)
+    self.minSize = NSSize(
+      width: min(900, screenFrame.width),
+      height: min(560, screenFrame.height)
+    )
+
+    // The window stays fully opaque: no transparency and no
+    // NSVisualEffectView blur, so rendering stays fast and free of
+    // compositing artifacts.
+    self.isOpaque = true
+    self.backgroundColor = .windowBackgroundColor
+    flutterViewController.backgroundColor = .windowBackgroundColor
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -52,7 +74,52 @@ class MainFlutterWindow: NSWindow {
       reply(true) // Never unlink: a receiving app may read later.
     }
 
+    // Same channel and method as the Windows runner. The window stays
+    // opaque; the call only syncs the dark-mode window appearance.
+    let titleBar = FlutterMethodChannel(
+      name: "qflistudio/title_bar", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    titleBarChannel = titleBar
+    titleBar.setMethodCallHandler { [weak self] call, reply in
+      guard let self = self else {
+        reply(nil)
+        return
+      }
+      guard call.method == "setWindowBackdrop" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      let args = call.arguments as? [String: Any] ?? [:]
+      guard let material = args["material"] as? String,
+        ["mica", "acrylic", "none"].contains(material)
+      else {
+        reply(
+          FlutterError(
+            code: "INVALID_ARGUMENT",
+            message: "material must be mica, acrylic or none.",
+            details: nil))
+        return
+      }
+      guard material == "none" else {
+        // Transparent materials are disabled: the window stays opaque.
+        reply(
+          FlutterError(
+            code: "unsupported",
+            message: "Only material none is supported; the window stays opaque.",
+            details: nil))
+        return
+      }
+      self.applyWindowBackdrop(material: material, dark: args["dark"] as? Bool ?? false)
+      reply(nil)
+    }
+
     super.awakeFromNib()
+  }
+
+  /// Applies the cross-platform backdrop setting. Transparent materials are
+  /// intentionally ignored: the window stays opaque, and only the dark flag
+  /// is honored by syncing the window appearance.
+  private func applyWindowBackdrop(material _: String, dark: Bool) {
+    appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
   }
 }
 

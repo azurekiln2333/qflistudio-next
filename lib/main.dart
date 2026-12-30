@@ -15,6 +15,7 @@ import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/interop/interop_runner.dart';
 import 'package:qfli_studio_core/interop/interop_background_transport.dart';
+import 'package:qfli_studio_core/layout/breakpoints.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/share/share_inbox.dart';
 import 'package:qfli_studio_core/share/share_inbox_store.dart';
@@ -26,6 +27,8 @@ import 'package:qfli_studio_core/sync/placeholder_project.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'content/studio_content_repository.dart';
 import 'studio_tools_tab.dart';
@@ -88,6 +91,42 @@ Future<void> main() async {
   final store = ProjectStore();
   final auth = AuthStore();
   final settings = SettingsStore();
+  await settings.load();
+
+  // 桌面用自绘标题栏：Windows / Linux 由 window_manager 去边框，macOS 保留
+  // 系统红黄绿。Windows runner 原生侧已处理 Snap Layouts 与边缘拉伸。
+  final isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+  if (isDesktop) {
+    await windowManager.ensureInitialized();
+    if (Platform.isWindows || Platform.isLinux) {
+      const options = WindowOptions(
+        titleBarStyle: TitleBarStyle.hidden,
+        // 实色背景：透明色会让 window_manager 在 Windows 开透明合成层，
+        // 实机严重掉帧。窗口始终保持不透明。
+        backgroundColor: Color(0xFFF4F5F7),
+      );
+      await windowManager.waitUntilReadyToShow(options);
+    }
+    // 窗口保持不透明。这里只同步系统深浅色到原生窗口边框。
+    // core 加载主题后可随时再次覆盖。
+    if (Platform.isWindows || Platform.isMacOS) {
+      try {
+        const titleBarChannel = MethodChannel('qflistudio/title_bar');
+        await titleBarChannel.invokeMethod<void>('setWindowBackdrop', {
+          'material': 'none',
+          'dark': binding.platformDispatcher.platformBrightness ==
+              Brightness.dark,
+        });
+      } on PlatformException {
+        // 原生拒绝入参或系统不支持时不影响启动。
+      } on MissingPluginException {
+        // 测试环境和没有该通道的平台不影响启动。
+      }
+    }
+    // 恢复上次窗口大小和位置，落在屏幕内；关闭时记住。
+    await _restoreWindowPlacement(settings);
+    windowManager.addListener(_WindowPlacementSaver(settings));
+  }
   // 工具页的 Agents 卡片需要账号与设置才能打开编辑器，签名的限制见
   // studio_tools_tab.dart 里的说明。
   studioAppServices = (auth: auth, settings: settings);
@@ -242,4 +281,100 @@ Future<void> main() async {
   binding.addPostFrameCallback((_) {
     unawaited(completeStartup());
   });
+}
+
+/// 桌面窗口最小值来自 Breakpoints.windowMinWidth / windowMinHeight；
+/// 屏幕可用区域更小时以屏幕为准。见 design.md 窗口一节。
+const Size _kMinWindowSize = Size(
+  Breakpoints.windowMinWidth,
+  Breakpoints.windowMinHeight,
+);
+
+/// 启动时恢复上次窗口大小和位置。
+///
+/// 位置落在当前任一屏幕的可用区域内才使用，否则让系统居中。不锁长宽比，
+/// 系统贴边分屏由 runner 的 WM_NCHITTEST / NSWindow / GTK 处理。
+Future<void> _restoreWindowPlacement(SettingsStore settings) async {
+  // screen_retriever 的 Display 没有 primary 标记，主屏要单独问。
+  // macOS / Linux 的 getPrimaryDisplay 没实现时会抛 MissingPluginException，
+  // 退回 getAllDisplays 的第一块屏。
+  Display primary;
+  List<Display> displays = const [];
+  try {
+    primary = await screenRetriever.getPrimaryDisplay();
+  } on MissingPluginException {
+    primary = const Display(id: '', size: Size(1280, 720));
+  }
+  try {
+    displays = await screenRetriever.getAllDisplays();
+  } on MissingPluginException {
+    displays = const [];
+  }
+  if (primary.size.width <= 0 && displays.isNotEmpty) {
+    primary = displays.first;
+  }
+  final work = primary.visibleSize ?? primary.size;
+  final minW = work.width < _kMinWindowSize.width
+      ? work.width
+      : _kMinWindowSize.width;
+  final minH = work.height < _kMinWindowSize.height
+      ? work.height
+      : _kMinWindowSize.height;
+  await windowManager.setMinimumSize(Size(minW, minH));
+
+  final w = settings.windowWidth;
+  final h = settings.windowHeight;
+  final l = settings.windowLeft;
+  final t = settings.windowTop;
+  if (w != null && h != null && l != null && t != null) {
+    // 窗口右上角要在某块屏幕的可用区域内，避免显示器拔掉后窗口丢到屏外。
+    final onScreen = displays.any((d) {
+      final pos = d.visiblePosition ?? Offset.zero;
+      final size = d.visibleSize ?? d.size;
+      final area = pos & size;
+      return area.contains(Offset(l + w / 2, t + 24));
+    });
+    if (onScreen) {
+      await windowManager.setBounds(Rect.fromLTWH(l, t, w, h));
+      return;
+    }
+  }
+  final defaultW = work.width >= 1360
+      ? 1360.0
+      : (work.width > minW ? work.width : minW);
+  final defaultH = work.height >= 860
+      ? 860.0
+      : (work.height > minH ? work.height : minH);
+  await windowManager.setSize(Size(defaultW, defaultH));
+  await windowManager.center();
+}
+
+/// 窗口移动或缩放时把当前位置写进 settings.json。
+class _WindowPlacementSaver extends WindowListener {
+  _WindowPlacementSaver(this._settings);
+
+  final SettingsStore _settings;
+
+  Future<void> _save() async {
+    if (await windowManager.isMaximized() ||
+        await windowManager.isMinimized()) {
+      return;
+    }
+    final bounds = await windowManager.getBounds();
+    await _settings.setWindowPlacement(
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+    );
+  }
+
+  @override
+  void onWindowMoved() => unawaited(_save());
+
+  @override
+  void onWindowResized() => unawaited(_save());
+
+  @override
+  void onWindowClose() => unawaited(_save());
 }

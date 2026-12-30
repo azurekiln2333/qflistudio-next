@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -97,9 +98,9 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
-    // 窗口背景刷使用纯白（亮色启动页同色），
-    // 消除引擎首帧渲染前的白屏闪烁。
-    window_class.hbrBackground = CreateSolidBrush(RGB(255, 255, 255));
+    // 窗口背景刷用干净的中性浅灰底色，替代刺眼纯白：
+    // 消除引擎首帧渲染前的白屏闪烁，窗口始终保持不透明。
+    window_class.hbrBackground = CreateSolidBrush(RGB(244, 245, 247));
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     RegisterClass(&window_class);
@@ -146,9 +147,61 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
-  UpdateTheme(window);
+  if (frameless_) {
+    // Borderless but resizable: keep WS_THICKFRAME so edge resize works,
+    // remove the caption and system menu. WM_NCHITTEST maps the caption and
+    // button zones manually.
+    LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+    style &= ~(WS_CAPTION | WS_SYSMENU);
+    style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    SetWindowLongPtr(window, GWL_STYLE, style);
+    // DwmExtendFrameIntoClientArea removes the remaining 1px non-client
+    // border so the Flutter title bar can paint flush to the window edge.
+    // The window stays fully opaque: no Mica / Acrylic glass margins.
+    MARGINS margins = {0, 0, 0, 1};
+    DwmExtendFrameIntoClientArea(window, &margins);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+  }
+
+  UpdateDarkMode(window);
 
   return OnCreate();
+}
+
+void Win32Window::SetFrameless(bool frameless) {
+  frameless_ = frameless;
+}
+
+void Win32Window::SetMaximizeButtonRect(int right, int top, int width,
+                                        int height) {
+  // right/top/width/height arrive as logical pixels from the Dart title bar.
+  // The cursor and client area below are physical pixels, so scale once here.
+  const UINT dpi = GetDpiForWindow(window_handle_);
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  const int physical_right = static_cast<int>(right * scale);
+  const int physical_top = static_cast<int>(top * scale);
+  const int physical_width = static_cast<int>(width * scale);
+  const int physical_height = static_cast<int>(height * scale);
+  // right is the distance from the right edge of the client area.
+  RECT client = GetClientArea();
+  const int client_width = client.right - client.left;
+  maximize_button_rect_.left = client_width - physical_right;
+  maximize_button_rect_.right = maximize_button_rect_.left + physical_width;
+  maximize_button_rect_.top = physical_top;
+  maximize_button_rect_.bottom = physical_top + physical_height;
+  maximize_button_set_ = true;
+}
+
+void Win32Window::SetWindowBackdrop(Backdrop /*backdrop*/, bool dark) {
+  // Transparent materials are intentionally ignored: the window stays
+  // opaque for responsiveness. Only the dark flag is honored.
+  backdrop_dark_override_ = true;
+  backdrop_dark_ = dark;
+  if (window_handle_ == nullptr) {
+    return;
+  }
+  UpdateDarkMode(window_handle_);
 }
 
 bool Win32Window::Show() {
@@ -216,11 +269,107 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
-      UpdateTheme(hwnd);
+      UpdateDarkMode(hwnd);
       return 0;
+
+    case WM_NCPAINT:
+      // Frameless: the client area already covers the whole window, so the
+      // non-client area has nothing to paint. Skipping the default border
+      // paint avoids the white flash at the edges while dragging.
+      if (frameless_) return 0;
+      break;
+
+    case WM_ERASEBKGND:
+      // The Flutter view paints every frame; erasing the background first
+      // would flash white between frames during a live resize.
+      if (frameless_) return 1;
+      break;
+
+    case WM_GETMINMAXINFO: {
+      if (!frameless_) break;
+      // Keep the maximized window inside the work area so the taskbar and
+      // the auto-hide taskbar are not covered.
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      if (!monitor) break;
+      MONITORINFO info{};
+      info.cbSize = sizeof(info);
+      if (!GetMonitorInfo(monitor, &info)) break;
+      auto* minmax = reinterpret_cast<MINMAXINFO*>(lparam);
+      minmax->ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+      minmax->ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+      minmax->ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+      minmax->ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+      // Minimum 900x560 logical pixels. When the work area is smaller than
+      // that, clamp to the work area so the window still fits the screen.
+      const int work_w = info.rcWork.right - info.rcWork.left;
+      const int work_h = info.rcWork.bottom - info.rcWork.top;
+      UINT dpi = GetDpiForWindow(hwnd);
+      const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+      const long min_w = static_cast<long>(900 * scale);
+      const long min_h = static_cast<long>(560 * scale);
+      minmax->ptMinTrackSize.x = min_w < work_w ? min_w : work_w;
+      minmax->ptMinTrackSize.y = min_h < work_h ? min_h : work_h;
+      return 0;
+    }
+
+    case WM_NCHITTEST: {
+      if (!frameless_) break;
+      const LRESULT hit = HitTestNca(hwnd, wparam, lparam);
+      if (hit != HTNOWHERE) return hit;
+      break;
+    }
   }
 
   return DefWindowProc(window_handle_, message, wparam, lparam);
+}
+
+LRESULT Win32Window::HitTestNca(HWND hwnd, WPARAM /*wparam*/,
+                                LPARAM lparam) noexcept {
+  POINT cursor = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  if (!ScreenToClient(hwnd, &cursor)) return HTNOWHERE;
+
+  RECT client = GetClientArea();
+  const int width = client.right - client.left;
+  const int height = client.bottom - client.top;
+  const int x = cursor.x;
+  const int y = cursor.y;
+
+  // Logical-pixel constants scaled to the physical pixels used here.
+  const UINT dpi = GetDpiForWindow(hwnd);
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  // Resize border thickness in logical pixels.
+  const int border = static_cast<int>(6 * scale);
+  // Caption height in logical pixels, matching WindowTitleBar.barHeight.
+  const int caption = static_cast<int>(52 * scale);
+
+  const bool left = x < border;
+  const bool right = x >= width - border;
+  const bool top_edge = y < border;
+  const bool bottom = y >= height - border;
+
+  // Edge and corner resize. The frame is removed, so only the runner can map
+  // these zones; Flutter never sees them.
+  if (top_edge && left) return HTTOPLEFT;
+  if (top_edge && right) return HTTOPRIGHT;
+  if (bottom && left) return HTBOTTOMLEFT;
+  if (bottom && right) return HTBOTTOMRIGHT;
+  if (left) return HTLEFT;
+  if (right) return HTRIGHT;
+  if (top_edge) return HTTOP;
+  if (bottom) return HTBOTTOM;
+
+  // Only the maximize button returns HTMAXBUTTON so Windows 11 shows Snap
+  // Layouts on hover. Everything else in the caption band must stay client
+  // area: the Flutter child window paints the search field and the minimize
+  // / maximize / close buttons there, and a HTCAPTION here would swallow
+  // their mouse input. Empty-space dragging is handled by Flutter
+  // windowManager.startDragging, not by HTCAPTION.
+  if (y < caption && maximize_button_set_ &&
+      x >= maximize_button_rect_.left && x < maximize_button_rect_.right &&
+      y >= maximize_button_rect_.top && y < maximize_button_rect_.bottom) {
+    return HTMAXBUTTON;
+  }
+  return HTCLIENT;
 }
 
 void Win32Window::Destroy() {
@@ -274,17 +423,24 @@ void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
 }
 
-void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
-  DWORD light_mode_size = sizeof(light_mode);
-  LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
-                               kGetPreferredBrightnessRegValue,
-                               RRF_RT_REG_DWORD, nullptr, &light_mode,
-                               &light_mode_size);
+void Win32Window::UpdateDarkMode(HWND window) const {
+  BOOL enable_dark_mode = FALSE;
+  if (backdrop_dark_override_) {
+    // The Dart title bar reports the effective app theme; once it does, it
+    // wins over the system setting.
+    enable_dark_mode = backdrop_dark_ ? TRUE : FALSE;
+  } else {
+    DWORD light_mode;
+    DWORD light_mode_size = sizeof(light_mode);
+    LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
+                                 kGetPreferredBrightnessRegValue,
+                                 RRF_RT_REG_DWORD, nullptr, &light_mode,
+                                 &light_mode_size);
 
-  if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
+    if (result == ERROR_SUCCESS) {
+      enable_dark_mode = light_mode == 0;
+    }
   }
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &enable_dark_mode, sizeof(enable_dark_mode));
 }
