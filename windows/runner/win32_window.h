@@ -55,10 +55,13 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
-  // When true the window is frameless: no system title bar, edge resize and
-  // Snap Layouts still work because WM_NCHITTEST maps the caption and button
-  // zones. The Flutter title bar calls SetMaximizeButtonRect so the runner
-  // can answer HTMAXBUTTON for that rectangle.
+  // When true the window is frameless: the standard WS_OVERLAPPEDWINDOW
+  // styles stay on (DWM, Alt-Tab, the taskbar and the hung-window ghost
+  // manager rely on them), while WM_NCCALCSIZE reports a zero non-client
+  // area so the Flutter title bar paints the whole top. Edge resize and
+  // Snap Layouts still work because WM_NCHITTEST maps the caption and
+  // button zones. The Flutter title bar calls SetMaximizeButtonRect so the
+  // runner can answer HTMAXBUTTON for that rectangle.
   void SetFrameless(bool frameless);
   void SetMaximizeButtonRect(int right, int top, int width, int height);
 
