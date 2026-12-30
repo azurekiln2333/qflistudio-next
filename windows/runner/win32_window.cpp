@@ -148,16 +148,17 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   if (frameless_) {
-    // Borderless but resizable: keep WS_THICKFRAME so edge resize works,
-    // remove the caption and system menu. WM_NCHITTEST maps the caption and
-    // button zones manually.
-    LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
-    style &= ~(WS_CAPTION | WS_SYSMENU);
-    style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    SetWindowLongPtr(window, GWL_STYLE, style);
-    // DwmExtendFrameIntoClientArea removes the remaining 1px non-client
-    // border so the Flutter title bar can paint flush to the window edge.
-    // The window stays fully opaque: no Mica / Acrylic glass margins.
+    // Borderless but resizable. Keep the full WS_OVERLAPPEDWINDOW style
+    // (WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX |
+    // WS_MAXIMIZEBOX): DWM, the hung-window ghost manager, Alt-Tab and the
+    // taskbar all key off the standard styles to activate and switch to the
+    // window. The frame is removed visually in WM_NCCALCSIZE instead of by
+    // stripping styles (the VS Code / Chromium / Windows Terminal approach).
+    //
+    // DwmExtendFrameIntoClientArea with a 1px bottom glass margin keeps the
+    // DWM shadow and the Windows 11 rounded corners while the client area
+    // covers the rest of the window. The window stays fully opaque:
+    // no Mica / Acrylic glass margins.
     MARGINS margins = {0, 0, 0, 1};
     DwmExtendFrameIntoClientArea(window, &margins);
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
