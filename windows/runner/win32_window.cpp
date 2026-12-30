@@ -264,10 +264,42 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      // Forward activation to the Flutter child only when this window gains
+      // activation. Grabbing focus while being deactivated (WA_INACTIVE)
+      // fights the window that is supposed to come to the foreground, and
+      // swallowing the message (return 0) breaks the normal activation
+      // sequence used by Alt-Tab and the taskbar. Always fall through to
+      // DefWindowProc.
+      if (LOWORD(wparam) != WA_INACTIVE && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
+      break;
+
+    case WM_NCCALCSIZE: {
+      // Frameless: keep the standard styles but report no non-client area,
+      // so the client rect covers the whole window and the Flutter title
+      // bar paints flush to the top edge. wparam == TRUE delivers an
+      // NCCALCSIZE_PARAMS whose rgrc[0] we adjust in place and return 0.
+      if (!frameless_ || wparam != TRUE) break;
+      if (IsZoomed(hwnd)) {
+        // Maximized frameless windows overhang the monitor by the invisible
+        // frame borders; clamp the client rect to the work area so the
+        // taskbar (including auto-hide) is never covered. Multi-monitor and
+        // mixed-DPI setups are resolved through the window's own monitor.
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor != nullptr) {
+          MONITORINFO info{};
+          info.cbSize = sizeof(info);
+          if (GetMonitorInfo(monitor, &info)) {
+            auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+            params->rgrc[0] = info.rcWork;
+          }
+        }
+      }
+      // Not maximized: keep rgrc[0] as proposed (0 inset on every edge, so
+      // the title bar stays flush with the window top).
       return 0;
+    }
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateDarkMode(hwnd);
