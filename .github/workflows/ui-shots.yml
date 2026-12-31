@@ -76,7 +76,24 @@ jobs:
           git diff --cached --name-only --diff-filter=ACMR -z HEAD -- '*.dart' | xargs -0 dart format > "$RUNNER_TEMP/out/format.log" 2>&1
           git diff --binary -- '*.dart' > "$RUNNER_TEMP/out/format.patch"
           flutter analyze --no-pub --no-fatal-infos > "$RUNNER_TEMP/out/analyze.log" 2>&1
-          flutter test --no-pub test/screenshots/home_sample_shots_test.dart --name 'tools|project' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
+          flutter test --no-pub --reporter expanded \
+            test/project_icons_test.dart \
+            test/project_avatar_test.dart \
+            test/project_detail_sheet_test.dart \
+            test/project_detail_entry_test.dart \
+            test/project_card_visual_test.dart \
+            test/project_card_tap_test.dart \
+            test/project_card_git_test.dart \
+            test/project_card_cloud_actions_test.dart \
+            test/project_row_test.dart \
+            test/project_store_batch_import_test.dart \
+            test/home_search_archive_test.dart \
+            test/picker_service_test.dart \
+            test/shell \
+            test/theme \
+            > "$RUNNER_TEMP/out/focused.log" 2>&1 &
+          flutter test --no-pub test/screenshots/home_sample_shots_test.dart --name 'home samples|icon samples' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
+          wait
           find build/screenshots -name 'sample-*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
           ls -la "$RUNNER_TEMP/out"
           exit 0

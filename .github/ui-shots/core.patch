@@ -1,1449 +1,1972 @@
-diff --git a/lib/pages/local_content_pages.dart b/lib/pages/local_content_pages.dart
-index 99dbc07..a4fbd9d 100644
---- a/lib/pages/local_content_pages.dart
-+++ b/lib/pages/local_content_pages.dart
-@@ -18,6 +18,7 @@ import '../services/example_code_store.dart';
- import '../widgets/code_snippet.dart';
- import '../widgets/collapsed_search_field.dart';
- import '../widgets/language_badge.dart';
-+import '../widgets/page_styles.dart';
- import '../widgets/workbench_tokens.dart';
- import '../theme/qfli_tokens.dart';
+diff --git a/lib/models/project.dart b/lib/models/project.dart
+index 35accd6..6856d06 100644
+--- a/lib/models/project.dart
++++ b/lib/models/project.dart
+@@ -20,6 +20,7 @@ class Project {
+     this.language = '',
+     this.type = '',
+     this.externalFolderId,
++    this.iconPath,
+     this.deviceHostId,
+     this.deviceSessionId,
+     this.deviceRoot,
+@@ -63,6 +64,12 @@ class Project {
+   /// 项目位于用户选择的外部文件夹，随时可能被其它应用改动。
+   bool get isExternalFolder => externalFolderId != null;
  
-@@ -651,7 +652,6 @@ class _TutorialListState extends State<_TutorialList> {
++  /// 用户给项目选的图标，是应用私有目录里的一份图片；没选过为 null。
++  ///
++  /// 注册表只存文件名，目录由 `ProjectStore` 读取时补上，应用换了数据目录
++  /// 或从备份恢复后仍找得到。
++  String? iconPath;
++
+   bool get isCloud => cloudId != null;
  
-   @override
-   Widget build(BuildContext context) {
--    final theme = Theme.of(context);
-     final presentation = _resolvePresentation();
-     final rows = presentation.rows;
-     final labels = _ContentLabels(context);
-@@ -685,9 +685,7 @@ class _TutorialListState extends State<_TutorialList> {
-                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
-                   child: Text(
-                     entry.chapter.title,
--                    style: theme.textTheme.titleSmall?.copyWith(
--                      color: theme.colorScheme.primary,
--                    ),
-+                    style: PageText.group(context),
-                   ),
-                 ),
-               ),
-@@ -737,15 +735,18 @@ class _TutorialListState extends State<_TutorialList> {
-         if (lesson == null) {
-           return Padding(
-             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-+            // 章名和课名常常一样，用说明的字号，不抢下面那行的标题。
-             child: Text(
-               row.chapter.title,
--              style: theme.textTheme.titleSmall?.copyWith(
--                color: theme.colorScheme.primary,
--              ),
-+              style: PageText.caption(
-+                context,
-+              )?.copyWith(fontWeight: FontWeight.w600),
-             ),
-           );
-         }
-         return _ContentRowTile(
-+          first: rows[index - 2].lesson == null,
-+          last: index == rows.length || rows[index].lesson == null,
-           leading: const Icon(Icons.menu_book_outlined),
-           title: _ContentTitle(
-             title: lesson.title,
-@@ -992,6 +993,8 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
-         if (items.isEmpty) return _emptyResults(context);
-         final example = items[index - 1];
-         return _ContentRowTile(
-+          first: index == 1,
-+          last: index == items.length,
-           leading: const Icon(Icons.code_outlined),
-           title: _ContentTitle(
-             title: example.title,
-@@ -1251,7 +1254,7 @@ class _ContentFilterBar extends StatelessWidget {
-             mainAxisSize: MainAxisSize.min,
-             children: [
-               for (final (index, chip) in levelChips.indexed) ...[
--                if (index > 0) const SizedBox(width: 8),
-+                if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
-                 chip,
-               ],
-             ],
-@@ -1365,7 +1368,7 @@ class _ContentFilterBar extends StatelessWidget {
-             spacing: 8,
-             overflowSpacing: 4,
-             children: [
--              Text(resultLabel, style: Theme.of(context).textTheme.bodyMedium),
-+              Text(resultLabel, style: PageText.caption(context)),
-               if (selection.active)
-                 TextButton.icon(
-                   key: const ValueKey('content-reset'),
-@@ -1384,8 +1387,7 @@ class _ContentFilterBar extends StatelessWidget {
-   }
- }
- 
--/// 低噪过滤芯片：选中态用柔和 tonal 底与 onTonal 字，未选中透明底加 1px
--/// 细边框，不显示选中勾，圆角统一 8。
-+/// 语言和难度的筛选条，样子跟首页一致（[PageChipStyle]）。
- ChoiceChip _filterChip(
-   BuildContext context, {
-   required Key key,
-@@ -1393,25 +1395,23 @@ ChoiceChip _filterChip(
-   required bool selected,
-   required ValueChanged<bool> onSelected,
- }) {
--  final tokens = qfliTokens(context);
--  final theme = Theme.of(context);
-+  final style = PageChipStyle.of(context, selected: selected);
-   return ChoiceChip(
-     key: key,
-     label: Text(label),
-     selected: selected,
-     onSelected: onSelected,
--    showCheckmark: false,
-+    showCheckmark: style.showCheckmark,
-+    checkmarkColor: style.checkmarkColor,
-     elevation: 0,
-     pressElevation: 0,
--    labelStyle: theme.textTheme.labelLarge?.copyWith(
--      color: selected ? tokens.onTonal : tokens.mute,
--    ),
--    selectedColor: tokens.tonal,
--    backgroundColor: Colors.transparent,
-+    labelStyle: style.label,
-+    labelPadding: const EdgeInsets.symmetric(horizontal: 7),
-+    padding: style.padding,
-+    selectedColor: style.selectedColor,
-+    backgroundColor: style.background,
-     surfaceTintColor: Colors.transparent,
--    side: selected
--        ? const BorderSide(color: Colors.transparent)
--        : BorderSide(color: tokens.outline),
-+    side: style.side,
-     shape: QfliTokens.shape,
-     visualDensity: VisualDensity.compact,
-   );
-@@ -1434,7 +1434,7 @@ class _SingleLineChipRow extends StatelessWidget {
-       crossAxisAlignment: CrossAxisAlignment.center,
-       children: [
-         for (final (index, child) in children.indexed) ...[
--          if (index > 0) const SizedBox(width: 8),
-+          if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
-           child,
-         ],
-       ],
-@@ -1448,10 +1448,12 @@ Widget _emptyResults(BuildContext context) => Padding(
-   child: Text(_ContentLabels(context).noResults, textAlign: TextAlign.center),
- );
- 
--/// One row of the mint list block: rounded 8 surface with a 2px gap between
--/// rows, replacing bare ListTiles on a plain background.
-+/// One row of the list block: only the block's outer corners are rounded, with
-+/// a 2px gap between rows.
- class _ContentRowTile extends StatelessWidget {
-   const _ContentRowTile({
-+    required this.first,
-+    required this.last,
-     required this.leading,
-     required this.title,
-     required this.subtitle,
-@@ -1459,6 +1461,8 @@ class _ContentRowTile extends StatelessWidget {
-     required this.onTap,
-   });
- 
-+  final bool first;
-+  final bool last;
-   final Widget leading;
-   final Widget title;
-   final Widget subtitle;
-@@ -1467,14 +1471,22 @@ class _ContentRowTile extends StatelessWidget {
- 
-   @override
-   Widget build(BuildContext context) {
-+    final theme = Theme.of(context);
-     return Padding(
--      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
-+      padding: const EdgeInsets.symmetric(
-+        horizontal: 16,
-+        vertical: PageListBlock.gap / 2,
-+      ),
-       child: Material(
--        color: Theme.of(context).colorScheme.surfaceContainerLow,
--        borderRadius: QfliTokens.radiusAll,
-+        color: theme.colorScheme.surfaceContainerLow,
-+        borderRadius: PageListBlock.radius(first: first, last: last),
-         clipBehavior: Clip.antiAlias,
-         child: ListTile(
-           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-+          titleTextStyle: theme.textTheme.titleMedium?.copyWith(
-+            color: theme.colorScheme.onSurface,
-+          ),
-+          subtitleTextStyle: PageText.caption(context),
-           leading: leading,
-           title: title,
-           subtitle: subtitle,
-@@ -1881,7 +1893,7 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
-     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
-     child: Row(
-       children: [
--        Text(title, style: Theme.of(context).textTheme.headlineSmall),
-+        Text(title, style: PageText.title(context)),
-         const SizedBox(width: 16),
-         _SectionCapsule(
-           tutorialLabel: tutorialLabel,
-@@ -1898,8 +1910,8 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
- 
- /// The two-section capsule switcher of the merged tutorial page.
- ///
--/// A sunk track with two segments; the selected segment reads from the soft
--/// tonal container. It drives the same selection callback as the phone tab
-+/// An outlined track with two segments; the selected one is sunk with ink text,
-+/// like the home filters. It drives the same selection callback as the phone tab
- /// row, so both keep-alive sections stay untouched.
- class _SectionCapsule extends StatelessWidget {
-   const _SectionCapsule({
-@@ -1921,7 +1933,6 @@ class _SectionCapsule extends StatelessWidget {
-       height: 32,
-       padding: const EdgeInsets.all(3),
-       decoration: BoxDecoration(
--        color: tokens.sunk,
-         border: Border.all(color: tokens.line),
-         borderRadius: QfliTokens.radiusAll,
-       ),
-@@ -1956,7 +1967,6 @@ class _SectionCapsule extends StatelessWidget {
-     required VoidCallback onTap,
-   }) {
-     final tokens = qfliTokens(context);
--    final theme = Theme.of(context);
-     return InkWell(
-       key: key,
-       borderRadius: QfliTokens.radiusAll,
-@@ -1966,16 +1976,14 @@ class _SectionCapsule extends StatelessWidget {
-         padding: const EdgeInsets.symmetric(horizontal: 14),
-         alignment: Alignment.center,
-         decoration: BoxDecoration(
--          color: selected ? tokens.tonal : Colors.transparent,
-+          color: selected ? tokens.sunk : Colors.transparent,
-           borderRadius: QfliTokens.radiusAll,
-         ),
-         child: Text(
-           label,
-           maxLines: 1,
-           softWrap: false,
--          style: theme.textTheme.labelLarge?.copyWith(
--            color: selected ? tokens.onTonal : tokens.mute,
--          ),
-+          style: PageChipStyle.of(context, selected: selected).label,
-         ),
-       ),
-     );
-@@ -1990,7 +1998,7 @@ class _LargeScreenPageHeader extends StatelessWidget {
-   @override
-   Widget build(BuildContext context) => Padding(
-     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
--    child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-+    child: Text(title, style: PageText.title(context)),
-   );
- }
- 
-@@ -2072,7 +2080,11 @@ class _LargeScreenContentGridCard extends StatelessWidget {
-                       child: Row(
-                         children: [
-                           if (language.isNotEmpty)
--                            LanguageBadge(language: language, size: 20),
-+                            LanguageBadge(
-+                              language: language,
-+                              size: 20,
-+                              filled: false,
-+                            ),
-                           if (levelLabel.isNotEmpty) ...[
-                             const SizedBox(width: 8),
-                             _LevelTag(label: levelLabel),
-@@ -2096,6 +2108,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
-                 overflow: TextOverflow.ellipsis,
-                 style: theme.textTheme.titleSmall?.copyWith(
-                   fontWeight: FontWeight.w600,
-+                  color: tokens.ink,
-                 ),
-               ),
-               const SizedBox(height: 4),
-@@ -2141,7 +2154,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
-   }
- }
- 
--/// 难度标签：1px 细边框小标签，与语言徽标并排，不抢视觉。
-+/// 难度标签：高度不到 24 的小标签不画底和边框，只用字的颜色。
- class _LevelTag extends StatelessWidget {
-   const _LevelTag({required this.label});
- 
-@@ -2150,22 +2163,19 @@ class _LevelTag extends StatelessWidget {
-   @override
-   Widget build(BuildContext context) {
-     final tokens = qfliTokens(context);
--    return Container(
-+    return SizedBox(
-       height: 20,
--      padding: const EdgeInsets.symmetric(horizontal: 6),
--      decoration: BoxDecoration(
--        border: Border.all(color: tokens.outline),
--        borderRadius: QfliTokens.radiusAll,
--      ),
--      alignment: Alignment.center,
--      child: Text(
--        label,
--        maxLines: 1,
--        softWrap: false,
--        style: Theme.of(context).textTheme.labelSmall?.copyWith(
--          fontSize: LanguageBadge.labelFontSize,
--          height: 1.1,
--          color: tokens.mute,
-+      child: Center(
-+        widthFactor: 1,
-+        child: Text(
-+          label,
-+          maxLines: 1,
-+          softWrap: false,
-+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-+            fontSize: LanguageBadge.labelFontSize,
-+            height: 1.1,
-+            color: tokens.mute,
-+          ),
-         ),
-       ),
-     );
-@@ -2266,8 +2276,9 @@ class _LessonTryButton extends StatelessWidget {
-   }
- }
- 
--/// 示例卡片的「导入新建项目」按钮：品牌色主 CTA，直接复用详情页的
--/// 导入流程（与 [CodeSnippet] 同一条验证过的路径）。
-+/// 示例卡片的「导入新建项目」按钮：一屏里有很多个，所以用次按钮的薄荷
-+/// 底，不用实心绿。直接复用详情页的导入流程（与 [CodeSnippet] 同一条
-+/// 验证过的路径）。
- class _ImportExampleButton extends StatefulWidget {
-   const _ImportExampleButton({
-     required this.example,
-@@ -2317,8 +2328,8 @@ class _ImportExampleButtonState extends State<_ImportExampleButton> {
-           : const Icon(Icons.drive_file_move_outlined, size: 16),
-       label: Text(StudioLocalizations.of(context).importExampleProject),
-       style: FilledButton.styleFrom(
--        backgroundColor: tokens.brand,
--        foregroundColor: tokens.onBrand,
-+        backgroundColor: tokens.tonal,
-+        foregroundColor: tokens.onTonal,
-         minimumSize: const Size(0, 30),
-         padding: const EdgeInsets.symmetric(horizontal: 12),
-         textStyle: Theme.of(context).textTheme.labelLarge,
-diff --git a/lib/pages/quick_tools_page.dart b/lib/pages/quick_tools_page.dart
-index d14a488..9441ce9 100644
---- a/lib/pages/quick_tools_page.dart
-+++ b/lib/pages/quick_tools_page.dart
-@@ -4,6 +4,7 @@ import '../i18n/studio_localizations.dart';
+   // -------------------------------------------------------------------------
+@@ -137,6 +144,7 @@ class Project {
+     'language': language,
+     'type': type,
+     'externalFolderId': externalFolderId,
++    if (iconPath != null) 'icon': p.basename(iconPath!),
+     // 设备字段仅在有时写出，旧版读到未知键会忽略。
+     if (deviceHostId != null) 'deviceHostId': deviceHostId,
+     if (deviceSessionId != null) 'deviceSessionId': deviceSessionId,
+@@ -167,6 +175,7 @@ class Project {
+       language: json['language'] as String? ?? '',
+       type: json['type'] as String? ?? '',
+       externalFolderId: json['externalFolderId'] as String?,
++      iconPath: json['icon'] as String?,
+       deviceHostId: json['deviceHostId'] as String?,
+       deviceSessionId: json['deviceSessionId'] as String?,
+       deviceRoot: json['deviceRoot'] as String?,
+diff --git a/lib/pages/home_page.dart b/lib/pages/home_page.dart
+index 77892c7..4ee994a 100644
+--- a/lib/pages/home_page.dart
++++ b/lib/pages/home_page.dart
+@@ -35,6 +35,7 @@ import '../services/git_clone_service.dart';
+ import '../services/project_templates.dart';
+ import '../services/path_key.dart';
+ import '../services/picker_service.dart';
++import '../services/project_icons.dart';
+ import '../services/project_zip_service.dart';
  import '../services/studio_profile.dart';
- import '../shell/large_screen_controller.dart';
- import '../store/project_store.dart';
-+import '../widgets/page_styles.dart';
- import 'content_tools_pages.dart';
- import 'terminax_terminal_page.dart';
- import 'tools_grid.dart';
-@@ -93,10 +94,7 @@ class FunctionsTab extends StatelessWidget {
-               children: [
-                 Padding(
-                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
--                  child: Text(
--                    l10n.tools,
--                    style: Theme.of(context).textTheme.headlineSmall,
--                  ),
-+                  child: Text(l10n.tools, style: PageText.title(context)),
-                 ),
-                 Expanded(child: body),
-               ],
-diff --git a/lib/pages/tools_grid.dart b/lib/pages/tools_grid.dart
-index c9e8827..f644372 100644
---- a/lib/pages/tools_grid.dart
-+++ b/lib/pages/tools_grid.dart
-@@ -3,6 +3,7 @@ import 'dart:async';
- import 'package:flutter/material.dart';
- 
- import '../tools/tool_state_store.dart';
-+import '../widgets/page_styles.dart';
- import '../widgets/tool_widgets.dart';
- import '../widgets/tools_browser.dart';
- import 'content_tools_pages.dart';
-@@ -263,8 +264,8 @@ class ToolsGridSliver extends StatelessWidget {
-     // Each card has one title line and up to two description lines. Preserve
-     // normal geometry and reserve the extra line height requested by the user.
-     final extraTextHeight =
--        extraLineHeight(textTheme.titleSmall, 14) +
--        2 * extraLineHeight(textTheme.bodySmall, 12);
-+        extraLineHeight(textTheme.titleMedium, 16) +
-+        2 * extraLineHeight(PageText.caption(context), 14);
-     return SliverGrid(
-       delegate: SliverChildBuilderDelegate((context, index) {
-         final tool = tools[index];
-diff --git a/lib/widgets/page_styles.dart b/lib/widgets/page_styles.dart
-new file mode 100644
-index 0000000..0174a36
---- /dev/null
-+++ b/lib/widgets/page_styles.dart
-@@ -0,0 +1,121 @@
-+import 'package:flutter/material.dart';
-+
-+import '../shell/large_screen_controller.dart';
-+import '../theme/qfli_tokens.dart';
-+
-+/// 教程页和工具页跟首页共用的字号（design.md 的字体表）。
-+///
-+/// 电脑的数写全：平板也用大屏布局，但它的主题还是手机字号。
-+abstract final class PageText {
-+  static bool _desktop(BuildContext context) =>
-+      LargeScreenScope.maybeOf(context) != null;
-+
-+  /// 页面标题：电脑 23/28，跟首页的「项目」一样。
-+  static TextStyle? title(BuildContext context) {
-+    final text = Theme.of(context).textTheme;
-+    return text.titleLarge?.copyWith(color: qfliTokens(context).ink);
-+  }
-+
-+  /// 分组标题：手机 22/28，电脑是 12/17 的灰字。
-+  static TextStyle? group(BuildContext context) {
-+    final text = Theme.of(context).textTheme;
-+    final tokens = qfliTokens(context);
-+    if (_desktop(context)) {
-+      return text.labelSmall?.copyWith(
-+        fontSize: 12,
-+        height: 17 / 12,
-+        fontWeight: FontWeight.w500,
-+        color: tokens.mute,
-+      );
-+    }
-+    return text.titleLarge?.copyWith(color: tokens.ink);
-+  }
-+
-+  /// 说明：手机 14/20，电脑 12.5/18，都是灰字。
-+  static TextStyle? caption(BuildContext context) {
-+    final desktop = _desktop(context);
-+    return Theme.of(context).textTheme.bodyMedium?.copyWith(
-+      fontSize: desktop ? 12.5 : 14,
-+      height: desktop ? 18 / 12.5 : 20 / 14,
-+      color: qfliTokens(context).mute,
-+    );
-+  }
-+}
-+
-+/// 筛选条的样子，跟首页一致。
-+///
-+/// 手机：选中是薄荷底加勾，没选中是一圈细边框。电脑：选中是灰底深字，
-+/// 没选中只有字。
-+@immutable
-+class PageChipStyle {
-+  const PageChipStyle._({
-+    required this.label,
-+    required this.background,
-+    required this.selectedColor,
-+    required this.side,
-+    required this.padding,
-+    required this.showCheckmark,
-+    required this.checkmarkColor,
-+  });
-+
-+  factory PageChipStyle.of(BuildContext context, {required bool selected}) {
-+    final tokens = qfliTokens(context);
-+    final base = Theme.of(context).textTheme.labelLarge;
-+    if (LargeScreenScope.maybeOf(context) != null) {
-+      return PageChipStyle._(
-+        label: base?.copyWith(
-+          fontSize: 13.5,
-+          height: 20 / 13.5,
-+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-+          color: selected ? tokens.ink : tokens.mute,
-+        ),
-+        background: tokens.card,
-+        selectedColor: tokens.sunk,
-+        side: BorderSide.none,
-+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-+        showCheckmark: false,
-+        checkmarkColor: tokens.ink,
-+      );
-+    }
-+    return PageChipStyle._(
-+      label: base?.copyWith(
-+        fontSize: 14,
-+        height: 20 / 14,
-+        fontWeight: FontWeight.w600,
-+        color: selected ? tokens.onTonal : tokens.mute,
-+      ),
-+      background: tokens.bg,
-+      selectedColor: tokens.tonal,
-+      side: BorderSide(color: selected ? Colors.transparent : tokens.outline),
-+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-+      showCheckmark: selected,
-+      checkmarkColor: tokens.onTonal,
-+    );
-+  }
-+
-+  /// 两个筛选条之间的距离。
-+  static double gap(BuildContext context) =>
-+      LargeScreenScope.maybeOf(context) != null ? 2 : 8;
-+
-+  final TextStyle? label;
-+
-+  /// 页面自己的底色。写成透明的话，芯片会露出主题的画布色，电脑白卡上就
-+  /// 多出一块灰底。
-+  final Color background;
-+  final Color selectedColor;
-+  final BorderSide side;
-+  final EdgeInsets padding;
-+  final bool showCheckmark;
-+  final Color checkmarkColor;
-+}
-+
-+/// 一组列表是一整块：外面四个角是统一的圆角，行之间只留 2 的缝。
-+abstract final class PageListBlock {
-+  static const double gap = 2;
-+
-+  static BorderRadius radius({required bool first, required bool last}) =>
-+      BorderRadius.vertical(
-+        top: first ? const Radius.circular(QfliTokens.radius) : Radius.zero,
-+        bottom: last ? const Radius.circular(QfliTokens.radius) : Radius.zero,
-+      );
-+}
-diff --git a/lib/widgets/tool_widgets.dart b/lib/widgets/tool_widgets.dart
-index 7026040..06ae066 100644
---- a/lib/widgets/tool_widgets.dart
-+++ b/lib/widgets/tool_widgets.dart
-@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
- 
- import '../shell/large_screen_controller.dart';
- import '../theme/qfli_tokens.dart';
-+import 'page_styles.dart';
- 
- /// Design tokens shared by offline tool cards and detail pages.
- ///
--/// Mirrors the visual language of the sibling `netrix` tool app: Material 3
--/// `ColorScheme`, flat cards with a hairline outline, 12 px radii, and a
--/// section heading built from a primary-coloured icon plus a title/subtitle
--/// pair. Kept in one place so the grid and the details cannot drift apart.
-+/// Card heights follow the sibling `netrix` tool app; colours, type, spacing
-+/// and the single corner follow the workbench design. Kept in one place so the
-+/// grid and the details cannot drift apart.
- abstract final class ToolsTheme {
-   /// Horizontal page padding: tight on phones, wider on tablets.
-   static double horizontalPadding(double width) =>
-@@ -22,24 +22,27 @@ abstract final class ToolsTheme {
-   static const double contentMaxWidth = 1000;
- 
-   /// Maximum card width for standalone inline grids. The tools browser uses
--  /// the user's saved column count instead. Height and spacing match netrix.
-+  /// the user's saved column count instead. The height matches netrix; the
-+  /// phone gap and padding are the design's 8 and 16.
-   static const double cardMaxWidth = 360;
-   static const double cardHeight = 176;
--  static const double cardSpacing = 14;
-+  static const double cardSpacing = 8;
- 
-   /// 桌面卡片间距与最小卡宽（design.md 间距表：卡片间距 12；网格 2–4 列自适应）。
-   static const double desktopCardSpacing = 12;
-   static const double desktopCardMinWidth = 280;
-   static const int desktopMaxColumns = 4;
- 
--  static const double cardRadius = 12;
--  static const double cardPadding = 14;
-+  static const double cardPadding = 16;
-+
-+  /// Height of one row in the compact list.
-+  static const double rowHeight = 72;
- 
-   /// The card surface: flat, outlined, and tinted from the scheme so it works
-   /// in light and dark without hard-coded colours.
-   static BoxDecoration cardDecoration(ColorScheme scheme) => BoxDecoration(
-     color: scheme.surfaceContainerLow,
--    borderRadius: BorderRadius.circular(cardRadius),
-+    borderRadius: QfliTokens.radiusAll,
-     border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
-   );
- }
-@@ -62,28 +65,27 @@ class ToolsSectionHeading extends StatelessWidget {
- 
-   @override
-   Widget build(BuildContext context) {
--    final theme = Theme.of(context);
-+    final desktop = LargeScreenScope.maybeOf(context) != null;
-     return Row(
-       crossAxisAlignment: CrossAxisAlignment.start,
-       children: [
-         Padding(
--          padding: const EdgeInsets.only(top: 2),
--          child: Icon(icon, size: 20, color: theme.colorScheme.primary),
-+          padding: EdgeInsets.only(top: desktop ? 0 : 4),
-+          child: Icon(
-+            icon,
-+            size: desktop ? 16 : 20,
-+            color: qfliTokens(context).mute,
-+          ),
-         ),
-         const SizedBox(width: 8),
-         Expanded(
-           child: Column(
-             crossAxisAlignment: CrossAxisAlignment.start,
-             children: [
--              Text(title, style: theme.textTheme.titleMedium),
-+              Text(title, style: PageText.group(context)),
-               if (subtitle != null) ...[
-                 const SizedBox(height: 2),
--                Text(
--                  subtitle!,
--                  style: theme.textTheme.bodySmall?.copyWith(
--                    color: theme.colorScheme.onSurfaceVariant,
--                  ),
--                ),
-+                Text(subtitle!, style: PageText.caption(context)),
-               ],
+ import '../services/task_activity_service.dart';
+@@ -68,6 +69,7 @@ import '../widgets/project_card.dart';
+ import '../widgets/project_card_action.dart';
+ import '../widgets/project_detail_sheet.dart';
+ import '../widgets/project_dialogs.dart';
++import '../widgets/project_icon_menu.dart';
+ import '../widgets/project_list_view.dart';
+ import '../widgets/retained_page.dart';
+ import '../widgets/scan_projects_dialog.dart';
+@@ -2595,6 +2597,7 @@ class _HomeTabState extends State<HomeTab>
+     final actions = _cloudActions;
+     try {
+       await widget.store.refresh();
++      ProjectIcons.instance.recheck();
+       if (scope == ProjectScope.workspace) {
+         await _workspaces.load(force: true);
+       }
+@@ -2912,6 +2915,8 @@ class _HomeTabState extends State<HomeTab>
+       onOpen: () => _openProject(context, project),
+       onRemove: () => _deleteProject(context, project),
+       onToggleFavorite: (value) => widget.store.setFavorite(project, value),
++      onChangeIcon: () => unawaited(_changeProjectIcon(project)),
++      onResetIcon: () => unawaited(widget.store.setIcon(project, null)),
+       onExport: project.isCloud
+           ? null
+           : () => unawaited(_exportProjectArchive(project)),
+@@ -3003,6 +3008,7 @@ class _HomeTabState extends State<HomeTab>
              ],
            ),
-@@ -95,9 +97,9 @@ class ToolsSectionHeading extends StatelessWidget {
+         ),
++        ...projectIconMenuEntries(project, isEnglish: l10n.isEnglish),
+         if (AppPaths.isDesktop && !project.isCloud)
+           PopupMenuItem(
+             value: ProjectCardAction.reveal,
+@@ -3096,11 +3102,38 @@ class _HomeTabState extends State<HomeTab>
+         unawaited(_cacheProject(project));
+       case ProjectCardAction.clearCache:
+         unawaited(_clearProjectCache(project));
++      case ProjectCardAction.changeIcon:
++        unawaited(_changeProjectIcon(project));
++      case ProjectCardAction.resetIcon:
++        unawaited(widget.store.setIcon(project, null));
+       case ProjectCardAction.detail:
+         break;
+     }
+   }
  
- /// One tool tile: icon, name and a one-line description.
- ///
--/// Layout copied from netrix's `_ToolCard`: a 14 px padded `Card`, a header row
--/// with the category icon, the favourite toggle and the open button, then the
--/// title (`titleMedium`) and a two-line description (`bodySmall`).
-+/// Layout copied from netrix's `_ToolCard`: a padded `Card`, a header row with
-+/// the category icon, the favourite toggle and the open button, then the title
-+/// and a two-line description.
- ///
- /// The whole tile is the tap target, and it is deliberately flat rather than
- /// Material-elevated so a grid of them reads as a single surface.
-@@ -182,16 +184,16 @@ class ToolCard extends StatelessWidget {
-                   title,
-                   maxLines: 1,
-                   overflow: TextOverflow.ellipsis,
--                  style: theme.textTheme.titleMedium,
-+                  style: theme.textTheme.titleMedium?.copyWith(
-+                    color: theme.colorScheme.onSurface,
-+                  ),
-                 ),
-                 const SizedBox(height: 4),
-                 Text(
-                   description,
-                   maxLines: 2,
-                   overflow: TextOverflow.ellipsis,
--                  style: theme.textTheme.bodySmall?.copyWith(
--                    color: theme.colorScheme.onSurfaceVariant,
--                  ),
-+                  style: PageText.caption(context),
-                 ),
-               ],
-             ),
-@@ -287,16 +289,16 @@ class _DesktopToolCard extends StatelessWidget {
-                   title,
-                   maxLines: 1,
-                   overflow: TextOverflow.ellipsis,
--                  style: theme.textTheme.titleMedium,
-+                  style: theme.textTheme.titleSmall?.copyWith(
-+                    color: theme.colorScheme.onSurface,
-+                  ),
-                 ),
-                 const SizedBox(height: 4),
-                 Text(
-                   description,
-                   maxLines: 2,
-                   overflow: TextOverflow.ellipsis,
--                  style: theme.textTheme.bodySmall?.copyWith(
--                    color: theme.colorScheme.onSurfaceVariant,
--                  ),
-+                  style: PageText.caption(context),
-                 ),
-               ],
-             ),
-@@ -310,8 +312,8 @@ class _DesktopToolCard extends StatelessWidget {
- /// 紧密显示（compact）下的一行工具。
- ///
- /// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
--/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 68，外面再留
--/// 10 的间距（由调用方给出），与 netrix 的 78 槽位相同。
-+/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 72，一组行连成
-+/// 一整块：[first] 和 [last] 决定哪几个角是圆的，行间的缝由调用方留。
- class ToolRow extends StatelessWidget {
-   const ToolRow({
-     super.key,
-@@ -323,7 +325,8 @@ class ToolRow extends StatelessWidget {
-     this.onToggleFavorite,
-     this.favoriteTooltip,
-     this.openTooltip,
--    this.margin = EdgeInsets.zero,
-+    this.first = true,
-+    this.last = true,
-   });
- 
-   final IconData icon;
-@@ -336,16 +339,22 @@ class ToolRow extends StatelessWidget {
-   final VoidCallback? onToggleFavorite;
-   final String? favoriteTooltip;
-   final String? openTooltip;
--  final EdgeInsetsGeometry margin;
++  /// 选一张图当项目图标。图存在这台设备上，项目文件夹不动。
++  Future<void> _changeProjectIcon(Project project) async {
++    final messenger = ScaffoldMessenger.maybeOf(context);
++    final english = StudioLocalizations.of(context).isEnglish;
++    void say(String text) =>
++        messenger?.showSnackBar(SnackBar(content: Text(text)));
++    try {
++      final picked = await PickerService.pickImage();
++      if (picked == null) return;
++      await widget.store.setIcon(project, await ProjectIcons.prepare(picked));
++    } on MissingPluginException {
++      say(
++        english ? 'This device cannot pick a picture yet' : '这台设备上还不能选图片',
++      );
++    } on Object {
++      say(
++        english
++            ? 'That picture could not be used as an icon'
++            : '这张图用不了，换一张试试',
++      );
++    }
++  }
 +
-+  /// 是不是这一组的第一行和最后一行。
-+  final bool first;
-+  final bool last;
+   // R5/R6: capture the account generation before download/ZIP/native handoff.
+   Future<void> _shareProject(Project project) async {
+     if (_archiveBusyLabel != null) return;
+diff --git a/lib/services/picker_service.dart b/lib/services/picker_service.dart
+index 3167e08..1319fe0 100644
+--- a/lib/services/picker_service.dart
++++ b/lib/services/picker_service.dart
+@@ -1,6 +1,9 @@
++import 'dart:io';
++
+ import 'package:file_selector/file_selector.dart';
+ import 'package:flutter/services.dart';
+ 
++import '../config/ohos_platform.dart';
+ import 'app_paths.dart';
+ 
+ class PickedDocument {
+@@ -78,6 +81,46 @@ abstract final class PickerService {
+     return documents;
+   }
+ 
++  /// 选一张图片并读出内容，没选返回 null。
++  ///
++  /// file_selector 在电脑、Android 和 iOS 上都有实现；HarmonyOS 走原生通道，
++  /// 通道还没接上时抛出 [MissingPluginException]。
++  static Future<Uint8List?> pickImage() async {
++    if (isOhosPlatform || forcePlatformChannel) {
++      final photos = await pickPhotos();
++      if (photos.isEmpty) return null;
++      final path = photos.first.path;
++      if (path != null && path.isNotEmpty) return File(path).readAsBytes();
++      final uri = photos.first.uri;
++      if (uri != null && uri.isNotEmpty) return readUri(uri);
++      throw const FileSystemException('系统未返回可读图片');
++    }
++    final file = await openFile(
++      acceptedTypeGroups: const [
++        XTypeGroup(
++          label: 'Images',
++          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
++          mimeTypes: [
++            'image/png',
++            'image/jpeg',
++            'image/gif',
++            'image/webp',
++            'image/bmp',
++          ],
++          uniformTypeIdentifiers: ['public.image'],
++        ),
++      ],
++    );
++    if (file == null) return null;
++    if (await file.length() > maxImageBytes) {
++      throw const FormatException('图片不能超过 20 MB');
++    }
++    return file.readAsBytes();
++  }
++
++  /// [pickImage] 接受的最大图片。
++  static const int maxImageBytes = 20 * 1024 * 1024;
++
+   static Future<Uint8List> readUri(String uri) async {
+     final raw = await _channel.invokeMethod<Object?>('readUri', {'uri': uri});
+     if (raw is Uint8List) return raw;
+diff --git a/lib/services/project_icons.dart b/lib/services/project_icons.dart
+new file mode 100644
+index 0000000..023dd2d
+--- /dev/null
++++ b/lib/services/project_icons.dart
+@@ -0,0 +1,391 @@
++// 项目头像上画的图：用户选的图标，或项目文件里自己的应用图标。
++//
++// 找图标要读清单文件，全部放在后台 isolate，一帧里的多个项目合成一批，
++// 结果留在内存里；图片由引擎在 UI 线程之外解码（用户反馈过卡顿）。
++
++import 'dart:async';
++import 'dart:convert';
++import 'dart:io';
++import 'dart:isolate';
++import 'dart:math' as math;
++import 'dart:ui' as ui;
++
++import 'package:flutter/foundation.dart';
++import 'package:path/path.dart' as p;
++
++import '../models/project.dart';
++
++/// 一张可以画的图标。[version] 是文件改动时间：同一路径换了内容，图片缓存
++/// 也跟着换。
++typedef ProjectIconImage = ({String path, int version});
++
++/// 查一个项目的图标要的两样东西。
++typedef ProjectIconQuery = ({String root, String? chosen});
++
++/// 应用里所有项目图标的查找与缓存。
++class ProjectIcons extends ChangeNotifier {
++  ProjectIcons({
++    Future<List<ProjectIconImage?>> Function(List<ProjectIconQuery>)? find,
++  }) : _find = find ?? _findInBackground;
++
++  /// 头像共用的一份。测试可以换掉。
++  static ProjectIcons instance = ProjectIcons();
++
++  /// 用户选的图标在应用数据目录里的文件夹。
++  static const String folderName = 'project_icons';
++
++  /// 存下来的图标长边上限。头像最大 56，够三倍屏用。
++  static const int storedEdge = 512;
++
++  final Future<List<ProjectIconImage?>> Function(List<ProjectIconQuery>) _find;
++  final Map<ProjectIconQuery, ProjectIconImage?> _found = {};
++  final Set<ProjectIconQuery> _waiting = {};
++  bool _running = false;
++
++  /// [project] 的图标。还没查过时先返回 null 并排队，查到后通知。
++  ProjectIconImage? of(Project project) {
++    final query = (root: project.path, chosen: project.iconPath);
++    if (!_found.containsKey(query) && _waiting.add(query)) _start();
++    return _found[query];
++  }
++
++  /// 刚存好的图直接能用，不必再查一次，换图标时不会闪一下文件夹。
++  void remember(Project project, DateTime modified) {
++    final chosen = project.iconPath;
++    if (chosen == null) return;
++    _found[(root: project.path, chosen: chosen)] = (
++      path: chosen,
++      version: modified.millisecondsSinceEpoch,
++    );
++  }
++
++  /// 用户刷新列表时重查一遍。查完之前继续用原来的图，不闪。
++  void recheck() {
++    _waiting.addAll(_found.keys);
++    _start();
++  }
++
++  void _start() {
++    if (_running || _waiting.isEmpty) return;
++    _running = true;
++    // 不跟着发起的那一帧所在的 zone 走，测试的假时钟停了也不会卡住。
++    Zone.root.run(() => unawaited(_drain()));
++  }
++
++  Future<void> _drain() async {
++    try {
++      // 等这一帧的行都排进来，合成一批。
++      await Future<void>.delayed(Duration.zero);
++      while (_waiting.isNotEmpty) {
++        final batch = _waiting.toList();
++        _waiting.clear();
++        var images = List<ProjectIconImage?>.filled(batch.length, null);
++        try {
++          images = await _find(batch);
++        } on Object {
++          // 读不了就当没有图标，用文件夹占位。
++        }
++        var changed = false;
++        for (final (index, query) in batch.indexed) {
++          if (_found[query] != images[index]) changed = true;
++          _found[query] = images[index];
++        }
++        if (changed) notifyListeners();
++      }
++    } finally {
++      _running = false;
++    }
++  }
++
++  static Future<List<ProjectIconImage?>> _findInBackground(
++    List<ProjectIconQuery> batch,
++  ) => Isolate.run(() => [for (final query in batch) findProjectIcon(query)]);
++
++  /// 把用户选的图片转成一份不大的 PNG。打不开时抛出异常。
++  static Future<Uint8List> prepare(Uint8List source) async {
++    final codec = await ui.instantiateImageCodecWithSize(
++      await ui.ImmutableBuffer.fromUint8List(source),
++      getTargetSize: (width, height) {
++        if (math.max(width, height) <= storedEdge) {
++          return const ui.TargetImageSize();
++        }
++        return width >= height
++            ? const ui.TargetImageSize(width: storedEdge)
++            : const ui.TargetImageSize(height: storedEdge);
++      },
++    );
++    try {
++      final image = (await codec.getNextFrame()).image;
++      try {
++        final data = await image.toByteData(format: ui.ImageByteFormat.png);
++        if (data == null) throw const FormatException('图片无法转换');
++        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
++      } finally {
++        image.dispose();
++      }
++    } finally {
++      codec.dispose();
++    }
++  }
++}
++
++/// 同步查一个项目的图标：先用户选的，再项目自己的，都没有返回 null。
++///
++/// 只认明确写着是图标的地方：Android、HarmonyOS、iOS、macOS、网页清单和
++/// 网页的 icon 链接、Expo、Tauri，以及根目录或 assets 里叫 icon、logo 的
++/// 图片。SVG 和 ICO 引擎解不了，跳过。会读磁盘，只在后台 isolate 里调。
++ProjectIconImage? findProjectIcon(ProjectIconQuery query) {
++  final chosen = query.chosen;
++  if (chosen != null) {
++    final image = _imageAt(chosen);
++    if (image != null) return image;
++  }
++  if (query.root.trim().isEmpty) return null;
++  final finder = _ProjectIconFinder(p.normalize(query.root));
++  for (final source in [
++    finder.android,
++    finder.harmony,
++    finder.apple,
++    finder.web,
++    finder.expo,
++    finder.named,
++  ]) {
++    try {
++      final image = source();
++      if (image != null) return image;
++    } on Object {
++      // 一处清单写坏了，接着看下一处。
++    }
++  }
++  return null;
++}
++
++const Set<String> _imageExtensions = {
++  '.png',
++  '.webp',
++  '.jpg',
++  '.jpeg',
++  '.gif',
++  '.bmp',
++};
++const int _maxImageBytes = 8 * 1024 * 1024;
++const int _maxManifestBytes = 512 * 1024;
++
++ProjectIconImage? _imageAt(String path) {
++  if (!_imageExtensions.contains(p.extension(path).toLowerCase())) return null;
++  final stat = FileStat.statSync(path);
++  if (stat.type != FileSystemEntityType.file) return null;
++  if (stat.size <= 0 || stat.size > _maxImageBytes) return null;
++  return (path: path, version: stat.modified.millisecondsSinceEpoch);
++}
++
++class _ProjectIconFinder {
++  const _ProjectIconFinder(this.root);
++
++  final String root;
++
++  /// 清单里写的路径可能指到项目外面，那种不要。
++  ProjectIconImage? _image(String path) {
++    final full = p.normalize(p.join(root, path));
++    return p.isWithin(root, full) ? _imageAt(full) : null;
++  }
++
++  ProjectIconImage? _anyExtension(String path) {
++    for (final extension in const ['.png', '.webp', '.jpg']) {
++      final image = _image('$path$extension');
++      if (image != null) return image;
++    }
++    return null;
++  }
++
++  String? _text(String path) {
++    final file = File(p.join(root, path));
++    final stat = file.statSync();
++    if (stat.type != FileSystemEntityType.file) return null;
++    if (stat.size > _maxManifestBytes) return null;
++    return file.readAsStringSync();
++  }
++
++  /// `android:icon="@mipmap/ic_launcher"`，取最清楚的一档。
++  ProjectIconImage? android() {
++    for (final base in const ['android/app/src/main', 'app/src/main']) {
++      final manifest = _text('$base/AndroidManifest.xml');
++      if (manifest == null) continue;
++      final icon = RegExp(
++        r'android:icon\s*=\s*"@(mipmap|drawable)/(\w+)"',
++      ).firstMatch(manifest);
++      if (icon == null) continue;
++      for (final density in const [
++        '-xxxhdpi',
++        '-xxhdpi',
++        '-xhdpi',
++        '-hdpi',
++        '-mdpi',
++        '',
++      ]) {
++        final image = _anyExtension(
++          '$base/res/${icon[1]}$density/${icon[2]}',
++        );
++        if (image != null) return image;
++      }
++    }
++    return null;
++  }
++
++  /// `AppScope/app.json5` 里的 `icon: "$media:app_icon"`。
++  ProjectIconImage? harmony() {
++    for (final base in const ['ohos/AppScope', 'AppScope']) {
++      final manifest = _text('$base/app.json5');
++      if (manifest == null) continue;
++      final icon = RegExp(
++        r'''["']?icon["']?\s*:\s*["']\$media:(\w+)["']''',
++      ).firstMatch(manifest);
++      if (icon == null) continue;
++      final image = _anyExtension('$base/resources/base/media/${icon[1]}');
++      if (image != null) return image;
++    }
++    return null;
++  }
++
++  /// `AppIcon.appiconset` 里最大的一张。
++  ProjectIconImage? apple() {
++    const set = 'Assets.xcassets/AppIcon.appiconset';
++    final folders = [
++      'ios/Runner/$set',
++      'macos/Runner/$set',
++      // Xcode 项目的应用目录跟项目同名，看根目录下一层。
++      for (final entry in Directory(root).listSync(followLinks: false))
++        if (entry is Directory) '${p.basename(entry.path)}/$set',
++    ];
++    for (final folder in folders) {
++      final directory = Directory(p.join(root, folder));
++      if (!directory.existsSync()) continue;
++      File? largest;
++      for (final entry in directory.listSync(followLinks: false)) {
++        if (entry is! File || _imageAt(entry.path) == null) continue;
++        if (largest == null || entry.lengthSync() > largest.lengthSync()) {
++          largest = entry;
++        }
++      }
++      if (largest != null) return _imageAt(largest.path);
++    }
++    return null;
++  }
++
++  /// 网页清单（浏览器扩展也是它）和页面里的 icon 链接。
++  ProjectIconImage? web() {
++    const folders = ['web', 'public', 'static', 'src', ''];
++    for (final folder in folders) {
++      for (final name in const [
++        'manifest.json',
++        'manifest.webmanifest',
++        'site.webmanifest',
++      ]) {
++        final text = _text(p.join(folder, name));
++        if (text == null) continue;
++        final image = _largestOf(folder, _manifestIcons(text));
++        if (image != null) return image;
++      }
++    }
++    for (final folder in folders) {
++      final page = _text(p.join(folder, 'index.html'));
++      if (page == null) continue;
++      final links = [
++        for (final link in RegExp(
++          '<link\\b[^>]*>',
++          caseSensitive: false,
++        ).allMatches(page))
++          (rel: _attribute(link[0]!, 'rel'), href: _attribute(link[0]!, 'href')),
++      ];
++      for (final wanted in const ['apple-touch-icon', 'icon']) {
++        for (final link in links) {
++          if (!link.rel.toLowerCase().split(' ').contains(wanted)) continue;
++          final image = _linked(folder, link.href);
++          if (image != null) return image;
++        }
++      }
++    }
++    return null;
++  }
++
++  static String _attribute(String tag, String name) {
++    final value = RegExp(
++      '\\b$name\\s*=\\s*["\']([^"\']*)["\']',
++      caseSensitive: false,
++    ).firstMatch(tag);
++    return value?[1]?.trim() ?? '';
++  }
++
++  /// 清单里的图标，每项是边长和路径。网页写成列表，扩展写成按边长的表。
++  static List<({int edge, String src})> _manifestIcons(String text) {
++    final manifest = jsonDecode(text);
++    final icons = manifest is Map ? manifest['icons'] : null;
++    int edgeOf(Object? value) => RegExp(r'\d+')
++        .allMatches('$value')
++        .map((match) => int.tryParse(match[0]!) ?? 0)
++        .fold(0, math.max);
++    return [
++      if (icons is List)
++        for (final icon in icons)
++          if (icon is Map && icon['src'] is String)
++            (edge: edgeOf(icon['sizes']), src: icon['src'] as String),
++      if (icons is Map)
++        for (final icon in icons.entries)
++          if (icon.value is String)
++            (edge: edgeOf(icon.key), src: icon.value as String),
++    ];
++  }
++
++  ProjectIconImage? _largestOf(
++    String folder,
++    List<({int edge, String src})> icons,
++  ) {
++    icons.sort((a, b) => b.edge.compareTo(a.edge));
++    for (final icon in icons) {
++      final image = _linked(folder, icon.src);
++      if (image != null) return image;
++    }
++    return null;
++  }
++
++  /// 网页里写的地址：只认项目里的文件，去掉开头的斜杠和问号后面的部分。
++  ProjectIconImage? _linked(String folder, String href) {
++    if (href.isEmpty || href.contains(':') || href.startsWith('//')) {
++      return null;
++    }
++    final path = href.split(RegExp('[?#]')).first;
++    final relative = path.replaceFirst(RegExp('^/+'), '');
++    // Vite 一类的项目，页面在根目录，文件在 public 里。
++    return _image(p.join(folder, relative)) ??
++        (folder.isEmpty ? _image(p.join('public', relative)) : null);
++  }
++
++  /// Expo 的 `app.json`。
++  ProjectIconImage? expo() {
++    final text = _text('app.json');
++    if (text == null) return null;
++    final config = jsonDecode(text);
++    if (config is! Map) return null;
++    final expo = config['expo'];
++    final icon = (expo is Map ? expo : config)['icon'];
++    return icon is String ? _linked('', icon) : null;
++  }
++
++  /// 没有清单时，约定好的几个名字。
++  ProjectIconImage? named() {
++    for (final path in const [
++      'src-tauri/icons/icon',
++      'build/icon',
++      'resources/icon',
++      'assets/icon/icon',
++      'assets/icon',
++      'assets/logo',
++      'icon',
++      'logo',
++    ]) {
++      final image = _anyExtension(path);
++      if (image != null) return image;
++    }
++    return null;
++  }
++}
+diff --git a/lib/shell/desktop_project_table.dart b/lib/shell/desktop_project_table.dart
+index d1a759c..4247fe0 100644
+--- a/lib/shell/desktop_project_table.dart
++++ b/lib/shell/desktop_project_table.dart
+@@ -691,6 +691,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
+                               ProjectAvatar(
+                                 projectId: project.id,
+                                 name: project.name,
++                                project: project,
+                                 size: 26,
+                                 steps: loopStepsForSession(session?.status),
+                                 repaint: widget.ringPulse,
+diff --git a/lib/shell/desktop_waiting_row.dart b/lib/shell/desktop_waiting_row.dart
+index ed0fade..72dd8cb 100644
+--- a/lib/shell/desktop_waiting_row.dart
++++ b/lib/shell/desktop_waiting_row.dart
+@@ -168,6 +168,7 @@ class _WaitingCardTile extends StatelessWidget {
+       leading: ProjectAvatar(
+         projectId: project?.id ?? session.id,
+         name: project?.name ?? projectLabel ?? title,
++        project: project,
+         size: 36,
+         steps: loopStepsForSession(session.status),
+       ),
+diff --git a/lib/shell/project_workbench_view.dart b/lib/shell/project_workbench_view.dart
+index 6f68fc4..99cbc72 100644
+--- a/lib/shell/project_workbench_view.dart
++++ b/lib/shell/project_workbench_view.dart
+@@ -296,6 +296,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
+           ProjectAvatar(
+             projectId: widget.project.id,
+             name: widget.project.name,
++            project: widget.project,
+             size: 28,
+           ),
+           const SizedBox(width: 10),
+diff --git a/lib/shell/workbench_sidebar.dart b/lib/shell/workbench_sidebar.dart
+index 466b1e0..bb94bd8 100644
+--- a/lib/shell/workbench_sidebar.dart
++++ b/lib/shell/workbench_sidebar.dart
+@@ -504,6 +504,7 @@ class WorkbenchSidebar extends StatelessWidget {
+               child: ProjectAvatar(
+                 projectId: project.id,
+                 name: project.name,
++                project: project,
+                 size: 24,
+                 steps: loopStepsForSession(projectSessions[project.id]),
+               ),
+diff --git a/lib/store/project_store.dart b/lib/store/project_store.dart
+index e66c049..dc48536 100644
+--- a/lib/store/project_store.dart
++++ b/lib/store/project_store.dart
+@@ -16,6 +16,7 @@ import '../services/file_service.dart';
+ import '../services/ios_sandbox_paths.dart';
+ import '../services/path_key.dart';
+ import '../services/project_config.dart';
++import '../services/project_icons.dart';
+ import '../services/project_templates.dart';
+ import '../services/project_zip_service.dart';
+ import '../services/recycle_bin.dart';
+@@ -183,6 +184,14 @@ _readProjectRegistry(({String path, IosSandboxPaths? iosPaths}) input) {
+         project.language = metadata.language ?? project.language;
+         project.type = metadata.type ?? project.type;
+       }
++      final icon = project.iconPath;
++      if (icon != null) {
++        project.iconPath = p.join(
++          p.dirname(input.path),
++          ProjectIcons.folderName,
++          p.basename(icon),
++        );
++      }
+       projects.add(project);
+     } catch (_) {
+       // 单条损坏不影响其他项目。
+@@ -1186,6 +1195,40 @@ class ProjectStore extends ChangeNotifier {
+     notifyListeners();
+   }
+ 
++  /// 换项目图标。[png] 存进应用私有目录，不动项目文件夹；传 null 改回默认。
++  Future<void> setIcon(Project project, Uint8List? png) async {
++    // 选图期间列表可能刷新过，改列表里现在的那一个。
++    final target = projectById(project.id) ?? project;
++    final previous = target.iconPath;
++    String? next;
++    DateTime? modified;
++    if (png != null) {
++      final storage = _storage ??=
++          _storageOverride ?? await _resolveStorageFile();
++      final directory = Directory(
++        p.join(p.dirname(storage.path), ProjectIcons.folderName),
++      );
++      await directory.create(recursive: true);
++      final id = target.id.replaceAll(RegExp('[^A-Za-z0-9_-]'), '_');
++      final stamp = DateTime.now().microsecondsSinceEpoch;
++      final file = File(p.join(directory.path, '$id-$stamp.png'));
++      await file.writeAsBytes(png, flush: true);
++      next = file.path;
++      modified = await file.lastModified();
++    }
++    target.iconPath = next;
++    await _persist(onFailure: () => target.iconPath = previous);
++    if (modified != null) ProjectIcons.instance.remember(target, modified);
++    notifyListeners();
++    if (previous == null) return;
++    try {
++      // 只清掉应用自己存的旧图，用户选的原图不在这里。
++      await File(previous).delete();
++    } on FileSystemException {
++      // 旧图删不掉不影响新图标。
++    }
++  }
++
+   /// 目录语言检测：按扩展名统计，取出现最多的一类。
+   static String detectLanguage(String dirPath) {
+     const extToLang = {
+diff --git a/lib/widgets/material_symbols.dart b/lib/widgets/material_symbols.dart
+index f8a49b5..0dd2e96 100644
+--- a/lib/widgets/material_symbols.dart
++++ b/lib/widgets/material_symbols.dart
+@@ -51,6 +51,7 @@ abstract final class MaterialSymbols {
+   static const String mobile = 'mobile';
+   static const String cloudDone = 'cloud_done';
+   static const String folder = 'folder';
++  static const String folderFill = 'folder-fill';
+   static const String folderOpen = 'folder_open';
+   static const String star = 'star';
+   static const String starFill = 'star-fill';
+@@ -140,6 +141,8 @@ abstract final class MaterialSymbols {
+         'm413-360-80-80q-8-8-20.5-7.5T292-439q-8 8-8 20.5t8 20.5l99 98q9 9 21 9t21-9l189-189q8-8 8-20t-8-20q-8-8-20-8t-20 8L413-360ZM251-160q-88 0-149.5-61.5T40-371q0-78 50-137t127-71q20-97 94-158.5T482-799q112 0 189 81.5T748-522v24q72-2 122 46.5T920-329q0 69-50 119t-119 50H251Zm0-60h500q45 0 77-32t32-77q0-45-32-77t-77-32h-63v-84q0-91-61-154t-149-63q-88 0-149.5 63T267-522h-19q-62 0-105 43.5T100-371q0 63 44 107t107 44Zm229-260Z',
+     'folder':
+         'M140-160q-24 0-42-18.5T80-220v-520q0-23 18-41.5t42-18.5h256q12.44 0 23.72 5t19.37 13.09L481-740h339q23 0 41.5 18.5T880-680v460q0 23-18.5 41.5T820-160H140Zm0-60h680v-460H456l-60-60H140v520Zm0 0v-520 520Z',
++    'folder-fill':
++        'M140-160q-24 0-42-18.5T80-220v-520q0-23 18-41.5t42-18.5h256q12.44 0 23.72 5t19.37 13.09L481-740h339q23 0 41.5 18.5T880-680v460q0 23-18.5 41.5T820-160H140Z',
+     'folder_open':
+         'M140-160q-23 0-41.5-18.5T80-220v-520q0-23 18.5-41.5T140-800h256q12.44 0 23.72 5t19.37 13.09L481-740h369q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H455l-60-60H140v520l90-355q5-20 21.83-32.5Q268.65-620 289-620h574q29 0 47.5 23t10.5 52l-88 339q-6 24-22 35t-41 11H140Zm63-60h572l84-340H287l-84 340Zm-63-353v-167 167Zm63 353 84-340-84 340Z',
+     'star':
+diff --git a/lib/widgets/project_activity_sections.dart b/lib/widgets/project_activity_sections.dart
+index 5d79997..cc88e60 100644
+--- a/lib/widgets/project_activity_sections.dart
++++ b/lib/widgets/project_activity_sections.dart
+@@ -312,6 +312,7 @@ ProjectAvatar _avatarOf(
+   // 命中项目就用项目的头像，跟「其他」里那一行是同一个。
+   projectId: project?.id ?? session.id,
+   name: name,
++  project: project,
+   size: size,
+   steps: loopStepsForSession(session.status),
+ );
+diff --git a/lib/widgets/project_avatar.dart b/lib/widgets/project_avatar.dart
+index 8d03a8a..c4c96bb 100644
+--- a/lib/widgets/project_avatar.dart
++++ b/lib/widgets/project_avatar.dart
+@@ -2,11 +2,14 @@
+ // design.md § 核心组件 1（用户 2026-12-26 已定）。
+ //
+ // 结构：
+-// - 不带环：方形（统一圆角），字母 + 色相底。
++// - 不带环：方形（统一圆角），图标 + 色相底。
+ // - 带环：环形画布内放一个方形（环外径的 66%），外径减线宽的一半。
+-// - 整体小于 30 时：静态仍只画方块；有环的只留字和环，不画方块，
++// - 整体小于 30 时：静态仍只画方块；有环的文件夹图标不带方块，
+ //   线宽按画布 56 取 5。
+ //
++// 图标不放文字（用户 2026-12-31 已定）：先用用户给项目选的，再用项目文件
++// 里自己的应用图标，都没有就画一个文件夹。查找见 `project_icons.dart`。
++//
+ // 线宽和半径都以画布 56 为单位，随头像等比缩放（preview app.js 的 ring()
+ // 用 viewBox 56 画，26 大的头像上线宽约 2.3）。
+ //
+@@ -16,12 +19,16 @@
+ // 统一驱动一屏里所有在动的环，并负责 reduce motion 与超过 20 个在动时
+ // 停驱动。不传 [repaint] 时进行中那段恒为实色。
+ 
++import 'dart:io';
+ import 'dart:math' as math;
+ 
+ import 'package:flutter/material.dart';
+ 
++import '../models/project.dart';
++import '../services/project_icons.dart';
+ import '../theme/qfli_motion.dart';
+ import '../theme/qfli_tokens.dart';
++import 'material_symbols.dart';
+ import 'workbench_tokens.dart';
+ 
+ /// 环的五个工步，顺时针从十二点钟方向开始。
+@@ -107,6 +114,7 @@ class ProjectAvatar extends StatelessWidget {
+     super.key,
+     required this.projectId,
+     required this.name,
++    this.project,
+     this.size = RingGeometry.canvas,
+     this.steps,
+     this.downloadProgress,
+@@ -117,9 +125,12 @@ class ProjectAvatar extends StatelessWidget {
+   /// 项目编号：只用来散列取色相。
+   final String projectId;
+ 
+-  /// 项目名：头像取首字符。
++  /// 项目名：只给读屏用，头像上不写字。
+   final String name;
+ 
++  /// 头像对应的项目，用来找图标。会话还没对上项目时为 null，画文件夹。
++  final Project? project;
++
+   /// 头像边长。带环时是环的外接画布边长。
+   final double size;
+ 
+@@ -137,8 +148,8 @@ class ProjectAvatar extends StatelessWidget {
+   /// 测试用的色相覆写。产品代码传 null。
+   final QfliAvatarHue? hueOverride;
+ 
+-  /// 小尺寸阈值。小于此值时：静态只画方块；有环的只留字和环，
+-  /// 不画内部方块，线宽取 [RingGeometry.smallStroke]。
++  /// 小尺寸阈值。小于此值时：静态只画方块；有环的文件夹图标不带方块，
++  /// 线宽取 [RingGeometry.smallStroke]。
+   static const double smallSize = 30;
+ 
+   /// 带环时线宽随尺寸等比缩放：小于 [smallSize] 用
+@@ -147,23 +158,18 @@ class ProjectAvatar extends StatelessWidget {
+       (size < smallSize ? RingGeometry.smallStroke : RingGeometry.stroke) *
+       (size / RingGeometry.canvas);
+ 
+-  /// 首字的字号：preview app.css .av b 取边长的 36%，26 大的小头像取 11.5。
+-  static double letterSizeFor(double size) =>
+-      size < smallSize ? size * 11.5 / 26 : size * 0.36;
++  /// 文件夹图标占方块边长的比例。
++  static const double glyphRatio = 0.56;
  
    @override
    Widget build(BuildContext context) {
-     final theme = Theme.of(context);
-     return SizedBox(
--      height: 68,
-+      height: ToolsTheme.rowHeight,
-       child: Card(
-         clipBehavior: Clip.antiAlias,
--        margin: margin,
-+        margin: EdgeInsets.zero,
-+        shape: RoundedRectangleBorder(
-+          borderRadius: PageListBlock.radius(first: first, last: last),
-+        ),
-         child: InkWell(
-           onTap: onTap,
-           child: Padding(
-@@ -366,14 +375,16 @@ class ToolRow extends StatelessWidget {
-                         title,
-                         maxLines: 1,
-                         overflow: TextOverflow.ellipsis,
--                        style: theme.textTheme.titleSmall,
-+                        style: theme.textTheme.titleMedium?.copyWith(
-+                          color: theme.colorScheme.onSurface,
-+                        ),
-                       ),
-                       const SizedBox(height: 2),
-                       Text(
-                         subtitle,
-                         maxLines: 1,
-                         overflow: TextOverflow.ellipsis,
--                        style: theme.textTheme.bodySmall,
-+                        style: PageText.caption(context),
-                       ),
-                     ],
-                   ),
-@@ -619,7 +630,7 @@ class ToolResultCard extends StatelessWidget {
-       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-       decoration: BoxDecoration(
-         color: theme.colorScheme.surfaceContainerLow,
--        borderRadius: BorderRadius.circular(ToolsTheme.cardRadius),
-+        borderRadius: QfliTokens.radiusAll,
-         border: Border.all(
-           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+     final colors = workbenchColors(context);
+     final small = size < smallSize;
+     final showRing = !_isStatic;
+-    // 小于 30 且有环：只留字，不画方块。
+     final avatar = _AvatarFace(
+       projectId: projectId,
+-      name: name,
+-      size: small && showRing
+-          ? size
+-          : (showRing ? size * RingGeometry.innerRatio : size * 0.9),
+-      letterSize: letterSizeFor(size),
++      project: project,
++      size: showRing ? size * RingGeometry.innerRatio : size * 0.9,
+       hueOverride: hueOverride,
+       faceless: small && showRing,
+     );
+@@ -178,6 +184,7 @@ class ProjectAvatar extends StatelessWidget {
+         excludeSemantics: true,
+         child: showRing
+             ? CustomPaint(
++                key: const ValueKey('project-avatar-ring'),
+                 painter: _RingPainter(
+                   steps: _effectiveSteps,
+                   downloadProgress: downloadProgress,
+@@ -207,66 +214,110 @@ class ProjectAvatar extends StatelessWidget {
+ class _AvatarFace extends StatelessWidget {
+   const _AvatarFace({
+     required this.projectId,
+-    required this.name,
++    required this.project,
+     required this.size,
+-    required this.letterSize,
+     this.hueOverride,
+     this.faceless = false,
+   });
+ 
+   final String projectId;
+-  final String name;
++  final Project? project;
+   final double size;
+-  final double letterSize;
+   final QfliAvatarHue? hueOverride;
+ 
+-  /// 只留字不画方块（小尺寸有环头像）。
++  /// 文件夹图标不带方块（小尺寸有环头像）。
+   final bool faceless;
+ 
+   @override
+   Widget build(BuildContext context) {
+     // 色值唯一来源是主题 QfliTokens：当前主题的 token 已给出当前亮度
+-    // 正确的底/字色（浅底深字、深底浅字），不再按 brightness 选。
++    // 正确的底/图标色（浅底深色、深底浅色），不再按 brightness 选。
+     final tokens = qfliTokens(context);
+     final hue = hueOverride ?? avatarHueFor(tokens, projectId);
+-    final trimmed = name.trim();
+-    final letter = trimmed.isEmpty ? '?' : trimmed.characters.first;
+-    final text = Text(
+-      letter,
+-      key: const ValueKey('project-avatar-letter'),
+-      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+-        color: hue.ink,
+-        fontSize: letterSize,
+-        height: 1.2,
+-        letterSpacing: 0,
+-        fontWeight: FontWeight.w600,
+-      ),
++    final project = this.project;
++    if (project == null) return _folder(hue);
++    final icons = ProjectIcons.instance;
++    return ListenableBuilder(
++      listenable: icons,
++      builder: (context, _) {
++        final icon = icons.of(project);
++        return icon == null ? _folder(hue) : _image(context, hue, icon);
++      },
+     );
+-    if (faceless) {
+-      return SizedBox(
+-        key: const ValueKey('project-avatar-face'),
+-        width: size,
+-        height: size,
+-        child: Center(
+-          child: FittedBox(
+-            fit: BoxFit.scaleDown,
+-            child: Padding(padding: const EdgeInsets.all(2), child: text),
+-          ),
+-        ),
+-      );
+-    }
+-    return Container(
++  }
++
++  Widget _folder(QfliAvatarHue hue) {
++    final glyph = SymbolIcon(
++      MaterialSymbols.folderFill,
++      key: const ValueKey('project-avatar-folder'),
++      // 不带方块时放大一点，跟环内的空当相称。
++      size: size * (faceless ? 0.76 : ProjectAvatar.glyphRatio),
++      color: hue.ink,
++    );
++    if (!faceless) return _tile(hue, glyph);
++    return SizedBox(
+       key: const ValueKey('project-avatar-face'),
+       width: size,
+       height: size,
+-      alignment: Alignment.center,
+-      decoration: BoxDecoration(
+-        color: hue.bg,
+-        borderRadius: QfliTokens.radiusAll,
++      child: Center(child: glyph),
++    );
++  }
++
++  Widget _image(
++    BuildContext context,
++    QfliAvatarHue hue,
++    ProjectIconImage icon,
++  ) {
++    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
++    return Image(
++      key: const ValueKey('project-avatar-image'),
++      image: ResizeImage(
++        _ProjectIconProvider(icon),
++        width: pixels,
++        height: pixels,
++        policy: ResizeImagePolicy.fit,
+       ),
+-      child: FittedBox(fit: BoxFit.scaleDown, child: text),
++      width: size,
++      height: size,
++      fit: BoxFit.cover,
++      filterQuality: FilterQuality.medium,
++      gaplessPlayback: true,
++      excludeFromSemantics: true,
++      // 图没解出来之前和解不出来时都是文件夹，不留空方块。
++      frameBuilder: (_, child, frame, synchronous) =>
++          synchronous || frame != null ? _tile(hue, child) : _folder(hue),
++      errorBuilder: (_, _, _) => _folder(hue),
+     );
+   }
++
++  Widget _tile(QfliAvatarHue hue, Widget child) => Container(
++    key: const ValueKey('project-avatar-face'),
++    width: size,
++    height: size,
++    alignment: Alignment.center,
++    clipBehavior: Clip.antiAlias,
++    decoration: BoxDecoration(
++      color: hue.bg,
++      borderRadius: QfliTokens.radiusAll,
++    ),
++    child: child,
++  );
++}
++
++/// 图标文件。改动时间也算进缓存键，同一路径换了图能看到新的。
++class _ProjectIconProvider extends FileImage {
++  _ProjectIconProvider(ProjectIconImage icon)
++    : version = icon.version,
++      super(File(icon.path));
++
++  final int version;
++
++  @override
++  bool operator ==(Object other) =>
++      other is _ProjectIconProvider && other.version == version && super == other;
++
++  @override
++  int get hashCode => Object.hash(super.hashCode, version);
+ }
+ 
+ class _RingPainter extends CustomPainter {
+diff --git a/lib/widgets/project_card.dart b/lib/widgets/project_card.dart
+index a67c1b6..2b77323 100644
+--- a/lib/widgets/project_card.dart
++++ b/lib/widgets/project_card.dart
+@@ -18,10 +18,11 @@ import 'material_symbols.dart';
+ import 'project_row.dart';
+ import 'project_card_action.dart';
+ import 'project_detail_sheet.dart';
++import 'project_icon_menu.dart';
+ 
+ export 'project_card_action.dart' show ProjectCardAction;
+ 
+-/// 主页的项目行：名称、收藏、语言、本机状态与八个操作。
++/// 主页的项目行：名称、收藏、语言、本机状态与各项操作。
+ ///
+ /// 视觉上是「整块列表」里的一行，不是独立卡片：没有自己的描边、阴影或
+ /// 外边距，圆角由外层 `ProjectListView` 的整块裁出（见 design.md「一组列表
+@@ -34,6 +35,8 @@ class ProjectCard extends StatefulWidget {
+     required this.onOpen,
+     required this.onRemove,
+     this.onToggleFavorite,
++    this.onChangeIcon,
++    this.onResetIcon,
+     this.onExport,
+     this.onShare,
+     this.cacheStatus,
+@@ -102,6 +105,10 @@ class ProjectCard extends StatefulWidget {
+   final VoidCallback? onCache;
+   final VoidCallback? onClearCache;
+ 
++  /// 选图换图标、改回默认图标。[onChangeIcon] 为 null 时菜单里没有这两项。
++  final VoidCallback? onChangeIcon;
++  final VoidCallback? onResetIcon;
++
+   /// 收藏切换回调（null 时隐藏收藏菜单项）。
+   final ValueChanged<bool>? onToggleFavorite;
+ 
+@@ -235,6 +242,8 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
+           ],
          ),
-diff --git a/lib/widgets/tools_browser.dart b/lib/widgets/tools_browser.dart
-index a434a17..260bb52 100644
---- a/lib/widgets/tools_browser.dart
-+++ b/lib/widgets/tools_browser.dart
-@@ -1,6 +1,7 @@
- import 'package:flutter/material.dart';
+       ),
++      if (widget.onChangeIcon != null)
++        ...projectIconMenuEntries(project, isEnglish: l10n.isEnglish),
+       if (AppPaths.isDesktop && !project.isCloud)
+         const PopupMenuItem(
+           value: ProjectCardAction.reveal,
+@@ -326,7 +335,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
+     ];
+   }
  
- import '../shell/large_screen_controller.dart';
-+import '../theme/qfli_tokens.dart';
- import '../tools/ported/models.dart' as netrix;
- import '../tools/ported/netrix_localizations.dart';
- import '../tools/ported/netrix_tool_page.dart';
-@@ -8,6 +9,7 @@ import '../tools/ported_tool.dart';
- import '../tools/ported_tools.dart';
- import '../tools/tool_audience.dart';
- import '../tools/tool_state_store.dart';
-+import 'page_styles.dart';
- import 'tool_widgets.dart';
+-  /// Routes one of the eight real actions to its callback. `detail` never
++  /// Routes one of the real actions to its callback. `detail` never
+   /// arrives here from the dispatch path; it is handled by [_openDetails].
+   void _dispatch(ProjectCardAction action) {
+     final project = widget.project;
+@@ -347,6 +356,10 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
+         widget.onCache?.call();
+       case ProjectCardAction.clearCache:
+         widget.onClearCache?.call();
++      case ProjectCardAction.changeIcon:
++        widget.onChangeIcon?.call();
++      case ProjectCardAction.resetIcon:
++        widget.onResetIcon?.call();
+       case ProjectCardAction.detail:
+         unawaited(_openDetails());
+     }
+@@ -639,6 +652,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
+     return ProjectRow(
+       projectId: project.id,
+       name: project.name,
++      project: project,
+       statusLabel: '',
+       metrics: _metrics,
+       subtitle: widget.home
+diff --git a/lib/widgets/project_card_action.dart b/lib/widgets/project_card_action.dart
+index 8400b10..b7586d0 100644
+--- a/lib/widgets/project_card_action.dart
++++ b/lib/widgets/project_card_action.dart
+@@ -1,4 +1,4 @@
+-/// The eight real row actions plus the menu-only detail entry.
++/// The real row actions plus the menu-only detail entry.
+ ///
+ /// Extracted from `project_card.dart` so `project_card.dart` and
+ /// `project_detail_sheet.dart` both import it instead of importing each other.
+@@ -14,10 +14,16 @@ enum ProjectCardAction {
+   cache,
+   clearCache,
  
- /// 工具页的一行内容，既有工具和移植工具共用。
-@@ -320,7 +322,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
-     final scaler = MediaQuery.textScalerOf(context);
-     final extraTextHeight =
-         _extraLineHeight(scaler, textTheme.titleMedium, 16) +
--        2 * _extraLineHeight(scaler, textTheme.bodySmall, 12);
-+        2 * _extraLineHeight(scaler, PageText.caption(context), 14);
-     final workbench = LargeScreenScope.maybeOf(context) != null;
-     final delegate = SliverChildBuilderDelegate((context, index) {
-       final entry = entries[index];
-@@ -373,23 +375,25 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
++  /// Picks a picture for the project's avatar.
++  changeIcon,
++
++  /// Drops the picked picture. Offered only while the project has one.
++  resetIcon,
++
+   /// Menu-only entry that opens the detail sheet. It never reaches the row's
+   /// action dispatch: selecting it shows the sheet, and the sheet pops one of
+-  /// the eight real actions above. Kept out of the eight so the original
+-  /// semantics stay untouched. The detail sheet's own 「更多」 list excludes it,
++  /// the real actions above. Kept out of them so the original semantics stay
++  /// untouched. The detail sheet's own 「更多」 list excludes it,
+   /// so picking 更多 inside the sheet cannot stack a second sheet.
+   detail,
+ }
+diff --git a/lib/widgets/project_detail_sheet.dart b/lib/widgets/project_detail_sheet.dart
+index dc00cf2..3b7553f 100644
+--- a/lib/widgets/project_detail_sheet.dart
++++ b/lib/widgets/project_detail_sheet.dart
+@@ -127,14 +127,19 @@ class _ProjectDetailBody extends StatelessWidget {
+             // ── 头像、名字、一句本机状态、收藏星 ──
+             Row(
+               children: [
+-                // 头像是第 2 步共用件 ProjectAvatar（字母 + 色相）。外层套上
++                // 头像是第 2 步共用件 ProjectAvatar。外层套上
+                 // project-detail-avatar 的 key，保持详情头部的既有定位契约。
++                // 菜单里有「更换图标」时，点头像也能换。
+                 KeyedSubtree(
+                   key: const ValueKey('project-detail-avatar'),
+-                  child: ProjectAvatar(
+-                    projectId: project.id,
+-                    name: project.name,
+-                    size: 48,
++                  child: _iconButton(
++                    context,
++                    ProjectAvatar(
++                      projectId: project.id,
++                      name: project.name,
++                      project: project,
++                      size: 48,
++                    ),
+                   ),
+                 ),
+                 const SizedBox(width: 14),
+@@ -355,6 +360,18 @@ class _ProjectDetailBody extends StatelessWidget {
      );
    }
  
--  /// 紧密显示：每行一个工具，与 netrix 的紧凑行一致。
-+  /// 紧密显示：每行一个工具，一组连成一整块。
-   Widget _rowsSliver(List<ToolsBrowserEntry> entries) {
-     final strings = NetrixLocalizations.of(context);
-     final textTheme = Theme.of(context).textTheme;
-     final scaler = MediaQuery.textScalerOf(context);
-     final extraTextHeight =
--        _extraLineHeight(scaler, textTheme.titleSmall, 14) +
--        _extraLineHeight(scaler, textTheme.bodySmall, 12);
-+        _extraLineHeight(scaler, textTheme.titleMedium, 16) +
-+        _extraLineHeight(scaler, PageText.caption(context), 14);
-     return SliverList(
-       delegate: SliverChildBuilderDelegate((context, index) {
-         final entry = entries[index];
-         final isFavorite = _state.favorites.contains(entry.id);
-         return SizedBox(
--          height: 78 + extraTextHeight,
-+          height: ToolsTheme.rowHeight + PageListBlock.gap + extraTextHeight,
-           child: Padding(
--            padding: const EdgeInsets.only(bottom: 10),
-+            padding: const EdgeInsets.only(bottom: PageListBlock.gap),
-             child: ToolRow(
-+              first: index == 0,
-+              last: index == entries.length - 1,
-               icon: entry.icon,
-               title: entry.title,
-               subtitle: entry.subtitle,
-@@ -456,13 +460,66 @@ class _ToolsBrowserHeader extends StatelessWidget {
- 
-   @override
-   Widget build(BuildContext context) {
-+    final theme = Theme.of(context);
-+    final tokens = qfliTokens(context);
-+    // 搜索框是一块 container 底色，手机高 48，电脑高 34。
-+    final height = automaticGrid ? 34.0 : 48.0;
-     final search = TextField(
-       controller: searchController,
-+      style: theme.textTheme.bodyLarge,
-       decoration: InputDecoration(
--        prefixIcon: const Icon(Icons.search),
-+        filled: true,
-+        fillColor: tokens.container,
-+        isDense: true,
-+        contentPadding: EdgeInsets.symmetric(
-+          horizontal: 12,
-+          vertical: automaticGrid ? 7 : 12,
-+        ),
-+        prefixIcon: Icon(
-+          Icons.search,
-+          size: automaticGrid ? 18 : 24,
-+          color: tokens.mute,
-+        ),
-+        prefixIconConstraints: BoxConstraints(
-+          minWidth: automaticGrid ? 38 : 48,
-+          minHeight: height,
-+        ),
-         hintText: strings.searchTools,
-+        hintStyle: theme.textTheme.bodyLarge?.copyWith(color: tokens.mute),
-+        enabledBorder: const OutlineInputBorder(
-+          borderRadius: QfliTokens.radiusAll,
-+          borderSide: BorderSide.none,
-+        ),
-       ),
-     );
-+    Widget chip({
-+      required String label,
-+      required bool selected,
-+      required VoidCallback onSelected,
-+      IconData? icon,
-+    }) {
-+      final style = PageChipStyle.of(context, selected: selected);
-+      return FilterChip(
-+        // 选中的勾占图标的位置，两个不叠在一起。
-+        avatar: icon == null || style.showCheckmark
-+            ? null
-+            : Icon(icon, size: 17, color: style.label?.color),
-+        label: Text(label),
-+        selected: selected,
-+        onSelected: (_) => onSelected(),
-+        showCheckmark: style.showCheckmark,
-+        checkmarkColor: style.checkmarkColor,
-+        labelStyle: style.label,
-+        labelPadding: const EdgeInsets.symmetric(horizontal: 7),
-+        padding: style.padding,
-+        selectedColor: style.selectedColor,
-+        backgroundColor: style.background,
-+        side: style.side,
-+        shape: QfliTokens.shape,
-+        visualDensity: VisualDensity.compact,
-+      );
-+    }
-+
-     return Column(
-       crossAxisAlignment: CrossAxisAlignment.start,
-       children: <Widget>[
-@@ -482,20 +539,20 @@ class _ToolsBrowserHeader extends StatelessWidget {
-             scrollDirection: Axis.horizontal,
-             child: Row(
-               children: <Widget>[
--                FilterChip(
--                  label: Text(strings.all),
-+                chip(
-+                  label: strings.all,
-                   selected: category == null,
--                  onSelected: (_) => onCategoryChanged(null),
-+                  onSelected: () => onCategoryChanged(null),
-                 ),
--                const SizedBox(width: 8),
-+                SizedBox(width: PageChipStyle.gap(context)),
-                 for (final item in categories) ...<Widget>[
--                  FilterChip(
--                    avatar: Icon(item.icon, size: 17),
--                    label: Text(strings.category(item.key)),
-+                  chip(
-+                    icon: item.icon,
-+                    label: strings.category(item.key),
-                     selected: category == item,
--                    onSelected: (_) => onCategoryChanged(item),
-+                    onSelected: () => onCategoryChanged(item),
-                   ),
--                  const SizedBox(width: 8),
-+                  SizedBox(width: PageChipStyle.gap(context)),
-                 ],
-               ],
-             ),
-@@ -612,9 +669,7 @@ class _OfflineNote extends StatelessWidget {
-         Expanded(
-           child: Text(
-             '通用工具均在本机离线计算，不会上传任何内容。',
--            style: theme.textTheme.bodySmall?.copyWith(
--              color: theme.colorScheme.onSurfaceVariant,
--            ),
-+            style: PageText.caption(context),
-           ),
-         ),
-       ],
-diff --git a/test/page_styles_test.dart b/test/page_styles_test.dart
-new file mode 100644
-index 0000000..cc9c799
---- /dev/null
-+++ b/test/page_styles_test.dart
-@@ -0,0 +1,105 @@
-+import 'package:flutter/material.dart';
-+import 'package:flutter_test/flutter_test.dart';
-+import 'package:qfli_studio_core/shell/large_screen_controller.dart';
-+import 'package:qfli_studio_core/theme/app_theme.dart';
-+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
-+import 'package:qfli_studio_core/widgets/page_styles.dart';
-+import 'package:qfli_studio_core/widgets/tool_widgets.dart';
-+
-+/// The tutorial and tools pages follow the home page's type and filter states.
-+void main() {
-+  Future<BuildContext> pump(
-+    WidgetTester tester, {
-+    required bool desktop,
-+    ThemeData? theme,
-+    Widget child = const SizedBox.expand(key: ValueKey('page')),
-+  }) async {
-+    Widget body = child;
-+    if (desktop) {
-+      final controller = LargeScreenController();
-+      addTearDown(controller.dispose);
-+      body = LargeScreenScope(controller: controller, child: child);
-+    }
-+    await tester.pumpWidget(
-+      MaterialApp(
-+        theme: theme ?? AppTheme.light,
-+        home: Material(child: body),
++  Widget _iconButton(BuildContext context, Widget avatar) {
++    if (_actionEnabled(ProjectCardAction.changeIcon) != true) return avatar;
++    return Tooltip(
++      message: '更换图标',
++      child: InkWell(
++        borderRadius: QfliTokens.radiusAll,
++        onTap: () => _pop(context, ProjectCardAction.changeIcon),
++        child: avatar,
 +      ),
 +    );
-+    return tester.element(find.byWidget(child));
 +  }
 +
-+  for (final theme in [AppTheme.light, AppTheme.dark]) {
-+    final name = theme.brightness.name;
+   /// 按状态变的主按钮：云端项目且调用方菜单里真的有缓存项时给「下载」。
+   /// 从 [actions] 反查，保证弹层显示的条件和 ProjectCard 菜单完全一致，
+   /// 不凭 `isCloud` 单独猜。第四位是该项的 enabled：忙时为 false，主按钮
+diff --git a/lib/widgets/project_icon_menu.dart b/lib/widgets/project_icon_menu.dart
+new file mode 100644
+index 0000000..3183426
+--- /dev/null
++++ b/lib/widgets/project_icon_menu.dart
+@@ -0,0 +1,32 @@
++import 'package:flutter/material.dart';
 +
-+    testWidgets('phone text and filters match the home, $name', (tester) async {
-+      final context = await pump(tester, desktop: false, theme: theme);
-+      final tokens = qfliTokens(context);
-+      expect(PageText.group(context)?.fontSize, 22);
-+      expect(PageText.group(context)?.color, tokens.ink);
-+      expect(PageText.caption(context)?.fontSize, 14);
-+      expect(PageText.caption(context)?.color, tokens.mute);
++import '../models/project.dart';
++import 'project_card_action.dart';
 +
-+      final on = PageChipStyle.of(context, selected: true);
-+      expect(on.selectedColor, tokens.tonal);
-+      expect(on.label?.color, tokens.onTonal);
-+      expect(on.showCheckmark, isTrue);
-+      final off = PageChipStyle.of(context, selected: false);
-+      expect(off.background, tokens.bg);
-+      expect(off.side.color, tokens.outline);
-+      expect(off.label?.color, tokens.mute);
-+      expect(off.showCheckmark, isFalse);
-+    });
++/// 项目菜单里换图标的两项。「恢复默认图标」只在换过之后出现。
++List<PopupMenuEntry<ProjectCardAction>> projectIconMenuEntries(
++  Project project, {
++  required bool isEnglish,
++}) => [
++  PopupMenuItem(
++    value: ProjectCardAction.changeIcon,
++    child: Row(
++      children: [
++        const Icon(Icons.image_outlined, size: 20),
++        const SizedBox(width: 12),
++        Text(isEnglish ? 'Change icon' : '更换图标'),
++      ],
++    ),
++  ),
++  if (project.iconPath != null)
++    PopupMenuItem(
++      value: ProjectCardAction.resetIcon,
++      child: Row(
++        children: [
++          const Icon(Icons.restart_alt, size: 20),
++          const SizedBox(width: 12),
++          Text(isEnglish ? 'Use default icon' : '恢复默认图标'),
++        ],
++      ),
++    ),
++];
+diff --git a/lib/widgets/project_row.dart b/lib/widgets/project_row.dart
+index 02f3d11..09a0387 100644
+--- a/lib/widgets/project_row.dart
++++ b/lib/widgets/project_row.dart
+@@ -1,5 +1,6 @@
+ import 'package:flutter/material.dart';
+ 
++import '../models/project.dart';
+ import '../theme/qfli_tokens.dart';
+ import 'pressable_scale.dart';
+ import 'project_avatar.dart';
+@@ -80,6 +81,7 @@ class ProjectRow extends StatelessWidget {
+     required this.projectId,
+     required this.name,
+     required this.statusLabel,
++    this.project,
+     this.steps,
+     this.downloadProgress,
+     this.pulseRepaint,
+@@ -100,6 +102,9 @@ class ProjectRow extends StatelessWidget {
+   final String projectId;
+   final String name;
+ 
++  /// 头像用它找项目图标；null 时画文件夹。
++  final Project? project;
 +
-+    testWidgets('desktop text and filters match the home, $name', (
-+      tester,
-+    ) async {
-+      final context = await pump(tester, desktop: true, theme: theme);
-+      final tokens = qfliTokens(context);
-+      expect(PageText.group(context)?.fontSize, 12);
-+      expect(PageText.group(context)?.color, tokens.mute);
-+      expect(PageText.caption(context)?.fontSize, 12.5);
+   /// 状态字。必填；空态传空串。截断成一行。
+   final String statusLabel;
+ 
+@@ -208,6 +213,7 @@ class ProjectRow extends StatelessWidget {
+                                 child: ProjectAvatar(
+                                   projectId: projectId,
+                                   name: name,
++                                  project: project,
+                                   size: metrics.avatarSize,
+                                   steps: steps,
+                                   downloadProgress: downloadProgress,
+diff --git a/test/project_avatar_test.dart b/test/project_avatar_test.dart
+index 8ef5e54..11c8e10 100644
+--- a/test/project_avatar_test.dart
++++ b/test/project_avatar_test.dart
+@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:qfli_studio_core/theme/app_theme.dart';
+ import 'package:qfli_studio_core/theme/qfli_tokens.dart';
++import 'package:qfli_studio_core/widgets/material_symbols.dart';
+ import 'package:qfli_studio_core/widgets/project_avatar.dart';
+ import 'package:qfli_studio_core/widgets/workbench_tokens.dart';
+ 
++final _folder = find.byKey(const ValueKey('project-avatar-folder'));
 +
-+      final on = PageChipStyle.of(context, selected: true);
-+      expect(on.selectedColor, tokens.sunk);
-+      expect(on.label?.color, tokens.ink);
-+      expect(on.showCheckmark, isFalse);
-+      final off = PageChipStyle.of(context, selected: false);
-+      expect(off.background, tokens.card);
-+      expect(off.side, BorderSide.none);
-+      expect(off.label?.color, tokens.mute);
-+    });
-+  }
-+
-+  testWidgets('compact tool rows round only the corners of the block', (
+ /// 项目头像与五段状态环（design.md § 核心组件 1）。
+ void main() {
+   Future<void> pump(
+@@ -24,7 +27,7 @@ void main() {
+     );
+   }
+ 
+-  testWidgets('方形头像取项目名首字符，背景用色相底', (tester) async {
++  testWidgets('方形头像不写字，没有图标时是文件夹，背景用色相底', (tester) async {
+     await pump(
+       tester,
+       const ProjectAvatar(projectId: 'alpha', name: 'Alpha', size: 44),
+@@ -38,7 +41,15 @@ void main() {
+       decoration.color,
+       avatarHueFor(const QfliTokens.light(), 'alpha').bg,
+     );
+-    expect(find.text('A'), findsOneWidget);
++    expect(find.byType(Text), findsNothing);
++    final folder = tester.widget<SymbolIcon>(
++      find.byKey(const ValueKey('project-avatar-folder')),
++    );
++    expect(folder.symbol, MaterialSymbols.folderFill);
++    expect(
++      folder.color,
++      avatarHueFor(const QfliTokens.light(), 'alpha').ink,
++    );
+   });
+ 
+   testWidgets('色相按项目编号散列，同编号在任何主题下取同一档', (tester) async {
+@@ -92,10 +103,7 @@ void main() {
+       ),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsNothing,
+     );
+ 
+@@ -115,10 +123,7 @@ void main() {
+       ),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsNothing,
+     );
+   });
+@@ -141,10 +146,7 @@ void main() {
+       ),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsOneWidget,
+     );
+     final face = tester.widget<Container>(
+@@ -160,10 +162,7 @@ void main() {
+       const ProjectAvatar(projectId: 'smallstatic', name: 'S', size: 24),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsNothing,
+     );
+     final face = tester.widget<Container>(
+@@ -173,7 +172,7 @@ void main() {
+     expect(face.constraints!.maxWidth, closeTo(24 * 0.9, 0.01));
+   });
+ 
+-  testWidgets('小于 30 的有环头像：保留环和首字，不画方块', (tester) async {
++  testWidgets('小于 30 的有环头像：保留环和文件夹，不画方块', (tester) async {
+     await pump(
+       tester,
+       const ProjectAvatar(
+@@ -191,14 +190,12 @@ void main() {
+     );
+     // 环还在。
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsOneWidget,
+     );
+-    // 首字还在。
+-    expect(find.text('R'), findsOneWidget);
++    // 文件夹还在，没有字。
++    expect(_folder, findsOneWidget);
++    expect(find.byType(Text), findsNothing);
+     // 不画方块：faceless 模式下 project-avatar-face 是 SizedBox 而非 Container。
+     expect(
+       tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
+@@ -211,7 +208,7 @@ void main() {
+     );
+   });
+ 
+-  testWidgets('小于 30 的下载头像：保留环进度和首字，不画方块', (tester) async {
++  testWidgets('小于 30 的下载头像：保留环进度和文件夹，不画方块', (tester) async {
+     await pump(
+       tester,
+       const ProjectAvatar(
+@@ -222,13 +219,11 @@ void main() {
+       ),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsOneWidget,
+     );
+-    expect(find.text('D'), findsOneWidget);
++    expect(_folder, findsOneWidget);
++    expect(find.byType(Text), findsNothing);
+     expect(
+       tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
+       isA<SizedBox>(),
+@@ -246,10 +241,7 @@ void main() {
+       ),
+     );
+     expect(
+-      find.descendant(
+-        of: find.byType(ProjectAvatar),
+-        matching: find.byType(CustomPaint),
+-      ),
++      find.byKey(const ValueKey('project-avatar-ring')),
+       findsOneWidget,
+     );
+     expect(tester.takeException(), isNull);
+diff --git a/test/project_card_visual_test.dart b/test/project_card_visual_test.dart
+index cf9e232..53f78d1 100644
+--- a/test/project_card_visual_test.dart
++++ b/test/project_card_visual_test.dart
+@@ -53,8 +53,8 @@ void main() {
+     await tester.pump();
+ 
+     // 非多选态头像是第 2 步共用件 ProjectAvatar：外层 SizedBox 的 key 是
+-    // project-avatar，内部字母方块的 key 是 project-avatar-face，圆角来自
+-    // 唯一的 QfliTokens.radius（8）。验证字母方块的圆角，锁单一圆角。
++    // project-avatar，内部方块的 key 是 project-avatar-face，圆角来自
++    // 唯一的 QfliTokens.radius（8）。验证方块的圆角，锁单一圆角。
+     final avatar = tester.widget<Container>(
+       find.byKey(const ValueKey('project-avatar-face')),
+     );
+diff --git a/test/project_detail_sheet_test.dart b/test/project_detail_sheet_test.dart
+index 5e2d21e..8579df3 100644
+--- a/test/project_detail_sheet_test.dart
++++ b/test/project_detail_sheet_test.dart
+@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
+ import 'package:qfli_studio_core/models/project.dart';
+ import 'package:qfli_studio_core/widgets/project_card.dart';
+ import 'package:qfli_studio_core/widgets/project_detail_sheet.dart';
++import 'package:qfli_studio_core/widgets/project_icon_menu.dart';
+ 
+ void main() {
+   TestWidgetsFlutterBinding.ensureInitialized();
+@@ -408,6 +409,41 @@ void main() {
+     expect(tester.takeException(), isNull);
+   });
+ 
++  testWidgets('tapping the avatar changes the icon when the row offers it', (
 +    tester,
 +  ) async {
-+    Widget row(String title, {bool first = false, bool last = false}) =>
-+        ToolRow(
-+          icon: Icons.tag,
-+          title: title,
-+          subtitle: 'subtitle',
-+          onTap: () {},
-+          first: first,
-+          last: last,
-+        );
-+    await pump(
++    final avatar = find.byKey(const ValueKey('project-detail-avatar'));
++    var result = await mounted(tester, project: local(), menu: actions());
++    await tester.tap(avatar);
++    await tester.pumpAndSettle();
++    expect(result(), isNull);
++    expect(avatar, findsOneWidget, reason: 'nothing to pop without the entry');
++    await tester.pumpWidget(const SizedBox.shrink());
++
++    result = await mounted(
 +      tester,
-+      desktop: false,
-+      child: Column(
-+        children: [row('a', first: true), row('b'), row('c', last: true)],
++      project: local(),
++      menu: projectIconMenuEntries(local(), isEnglish: false),
++    );
++    await tester.tap(avatar);
++    await tester.pumpAndSettle();
++    expect(result(), ProjectCardAction.changeIcon);
++  });
++
++  test('the default icon entry shows only after a change', () {
++    List<ProjectCardAction?> values(Project project) => [
++      for (final entry in projectIconMenuEntries(project, isEnglish: false))
++        (entry as PopupMenuItem<ProjectCardAction>).value,
++    ];
++    final project = local();
++    expect(values(project), [ProjectCardAction.changeIcon]);
++    project.iconPath = 'icon.png';
++    expect(values(project), [
++      ProjectCardAction.changeIcon,
++      ProjectCardAction.resetIcon,
++    ]);
++  });
++
+   testWidgets('more menu preserves every caller action value', (tester) async {
+     // Drive the menu once per action and confirm each enum comes back whole.
+     const full = [
+@@ -419,6 +455,8 @@ void main() {
+       ProjectCardAction.share,
+       ProjectCardAction.cache,
+       ProjectCardAction.clearCache,
++      ProjectCardAction.changeIcon,
++      ProjectCardAction.resetIcon,
+     ];
+     for (final action in full) {
+       final result = await mounted(
+diff --git a/test/project_icons_test.dart b/test/project_icons_test.dart
+new file mode 100644
+index 0000000..9f4ec10
+--- /dev/null
++++ b/test/project_icons_test.dart
+@@ -0,0 +1,364 @@
++@TestOn('vm')
++library;
++
++import 'dart:convert';
++import 'dart:io';
++import 'dart:ui' as ui;
++
++import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:path/path.dart' as p;
++import 'package:qfli_studio_core/models/project.dart';
++import 'package:qfli_studio_core/services/picker_service.dart';
++import 'package:qfli_studio_core/services/project_icons.dart';
++import 'package:qfli_studio_core/store/project_store.dart';
++import 'package:qfli_studio_core/theme/app_theme.dart';
++import 'package:qfli_studio_core/widgets/project_avatar.dart';
++
++/// 项目图标：在哪找、怎么存、头像怎么画。
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++  late Directory root;
++
++  setUp(() {
++    root = Directory.systemTemp.createTempSync('qfli-project-icons-');
++  });
++  tearDown(() {
++    if (root.existsSync()) root.deleteSync(recursive: true);
++  });
++
++  void write(String path, Object content) {
++    final file = File(p.join(root.path, path))
++      ..parent.createSync(recursive: true);
++    if (content is List<int>) {
++      file.writeAsBytesSync(content);
++    } else {
++      file.writeAsStringSync(content is String ? content : jsonEncode(content));
++    }
++  }
++
++  /// 找到的图相对项目根目录的路径。
++  String? found({String? chosen}) {
++    final image = findProjectIcon((root: root.path, chosen: chosen));
++    if (image == null) return null;
++    return p.split(p.relative(image.path, from: root.path)).join('/');
++  }
++
++  group('在项目文件里找图标', () {
++    test('没有图标、目录不存在时返回 null', () {
++      write('main.dart', 'void main() {}');
++      expect(found(), isNull);
++      expect(
++        findProjectIcon((root: p.join(root.path, 'gone'), chosen: null)),
++        isNull,
++      );
++      expect(findProjectIcon((root: '', chosen: null)), isNull);
++    });
++
++    test('Android 按清单里的名字取最清楚的一档', () {
++      write(
++        'android/app/src/main/AndroidManifest.xml',
++        '<application android:icon="@mipmap/launcher" />',
++      );
++      const res = 'android/app/src/main/res';
++      write('$res/mipmap-hdpi/launcher.png', [1]);
++      write('$res/mipmap-xxhdpi/launcher.webp', [1]);
++      write('$res/mipmap-xxxhdpi/other.png', [1]);
++      expect(found(), '$res/mipmap-xxhdpi/launcher.webp');
++    });
++
++    test('HarmonyOS 读 app.json5', () {
++      write('AppScope/app.json5', '{ app: { icon: "\$media:mark", } }');
++      write('AppScope/resources/base/media/mark.png', [1]);
++      expect(found(), 'AppScope/resources/base/media/mark.png');
++    });
++
++    test('iOS 取图标集里最大的一张', () {
++      const set = 'Notes/Assets.xcassets/AppIcon.appiconset';
++      write('$set/small.png', [1]);
++      write('$set/large.png', [1, 2, 3]);
++      write('$set/Contents.json', '{ "images": [] }');
++      expect(found(), '$set/large.png');
++    });
++
++    test('网页清单取最大的位图，跳过 SVG', () {
++      write('web/manifest.json', {
++        'icons': [
++          {'src': 'icons/mark.svg', 'sizes': '1024x1024'},
++          {'src': 'icons/192.png', 'sizes': '192x192'},
++          {'src': '/icons/512.png?v=2', 'sizes': '512x512'},
++        ],
++      });
++      write('web/icons/mark.svg', '<svg/>');
++      write('web/icons/192.png', [1]);
++      write('web/icons/512.png', [1]);
++      expect(found(), 'web/icons/512.png');
++    });
++
++    test('浏览器扩展的清单按边长写', () {
++      write('manifest.json', {
++        'icons': {'16': 'a16.png', '128': 'a128.png'},
++      });
++      write('a16.png', [1]);
++      write('a128.png', [1]);
++      expect(found(), 'a128.png');
++    });
++
++    test('页面里的 icon 链接，根目录的页面也找 public', () {
++      write(
++        'index.html',
++        '<link rel="stylesheet" href="/a.png">'
++            "<link href='/mark.png' rel='shortcut icon'>",
++      );
++      write('a.png', [1]);
++      write('public/mark.png', [1]);
++      expect(found(), 'public/mark.png');
++    });
++
++    test('Expo 和约定好的文件名', () {
++      write('icon.png', [1]);
++      expect(found(), 'icon.png');
++      write('app.json', {
++        'expo': {'icon': './art/app.png'},
++      });
++      write('art/app.png', [1]);
++      expect(found(), 'art/app.png');
++    });
++
++    test('不取项目外面的、空的和联网的图，写坏的清单不影响后面', () {
++      final outside = File('${root.path}-outside.png')
++        ..writeAsBytesSync([1]);
++      addTearDown(outside.deleteSync);
++      write('web/manifest.json', '{ broken');
++      write('manifest.json', {
++        'icons': [
++          {'src': '../${p.basename(outside.path)}', 'sizes': '512x512'},
++          {'src': 'https://example.invalid/a.png', 'sizes': '256x256'},
++          {'src': 'empty.png', 'sizes': '128x128'},
++        ],
++      });
++      write('empty.png', <int>[]);
++      expect(found(), isNull);
++      write('logo.png', [1]);
++      expect(found(), 'logo.png');
++    });
++
++    test('用户选的图优先，文件没了就回到项目自己的', () {
++      write('icon.png', [1]);
++      write('mine/chosen.png', [1]);
++      final chosen = p.join(root.path, 'mine', 'chosen.png');
++      expect(found(chosen: chosen), 'mine/chosen.png');
++      File(chosen).deleteSync();
++      expect(found(chosen: chosen), 'icon.png');
++    });
++  });
++
++  Project project(String id, {String? path}) => Project(
++    id: id,
++    name: id,
++    path: path ?? p.join(root.path, id),
++    createdAt: DateTime(2026),
++    lastOpenedAt: DateTime(2026),
++  );
++
++  Future<Uint8List> picture(int width, int height) async {
++    final recorder = ui.PictureRecorder();
++    Canvas(recorder).drawColor(const Color(0xFF2F6BEA), BlendMode.src);
++    final drawing = recorder.endRecording();
++    final image = await drawing.toImage(width, height);
++    final data = await image.toByteData(format: ui.ImageByteFormat.png);
++    image.dispose();
++    drawing.dispose();
++    return data!.buffer.asUint8List();
++  }
++
++  Future<(int, int)> sizeOf(Uint8List bytes) async {
++    final codec = await ui.instantiateImageCodec(bytes);
++    final image = (await codec.getNextFrame()).image;
++    final size = (image.width, image.height);
++    image.dispose();
++    codec.dispose();
++    return size;
++  }
++
++  group('查找与缓存', () {
++    test('一帧里的项目合成一批，只查一次，重查不丢旧图', () async {
++      final batches = <int>[];
++      var version = 1;
++      final icons = ProjectIcons(
++        find: (batch) async {
++          batches.add(batch.length);
++          return [for (final query in batch) (path: query.root, version: version)];
++        },
++      );
++      addTearDown(icons.dispose);
++      var notified = 0;
++      icons.addListener(() => notified++);
++      final a = project('a');
++      final b = project('b');
++      expect(icons.of(a), isNull);
++      expect(icons.of(b), isNull);
++      expect(icons.of(a), isNull);
++      await pumpEventQueue();
++      expect(batches, [2]);
++      expect(notified, 1);
++      expect(icons.of(a)?.path, a.path);
++
++      icons.recheck();
++      expect(icons.of(a)?.version, 1);
++      await pumpEventQueue();
++      expect(batches, [2, 2]);
++      expect(notified, 1, reason: '没变就不通知');
++
++      version = 2;
++      icons.recheck();
++      await pumpEventQueue();
++      expect(notified, 2);
++      expect(icons.of(b)?.version, 2);
++    });
++
++    test('查找出错时当作没有图标', () async {
++      final icons = ProjectIcons(find: (_) => throw StateError('disk'));
++      addTearDown(icons.dispose);
++      expect(icons.of(project('a')), isNull);
++      await pumpEventQueue();
++      expect(icons.of(project('a')), isNull);
++    });
++  });
++
++  group('用户选的图标', () {
++    test('大图缩到存储上限，小图保持原样，坏图报错', () async {
++      expect(await sizeOf(await ProjectIcons.prepare(await picture(2048, 1024))), (
++        ProjectIcons.storedEdge,
++        ProjectIcons.storedEdge ~/ 2,
++      ));
++      expect(await sizeOf(await ProjectIcons.prepare(await picture(40, 60))), (
++        40,
++        60,
++      ));
++      await expectLater(
++        ProjectIcons.prepare(Uint8List.fromList([1, 2, 3])),
++        throwsA(anything),
++      );
++    });
++
++    test('存进数据目录，重开应用还在，改回默认后清掉', () async {
++      final registry = File(p.join(root.path, 'data', 'projects.json'))
++        ..parent.createSync();
++      registry.writeAsStringSync(
++        jsonEncode({
++          'projects': [project('cloud:a').toJson()],
++        }),
++      );
++      final store = ProjectStore(storageFile: registry);
++      addTearDown(store.dispose);
++      await store.load();
++      final png = await picture(8, 8);
++      await store.setIcon(store.projects.single, png);
++      final first = store.projects.single.iconPath!;
++      expect(p.dirname(first), p.join(root.path, 'data', 'project_icons'));
++      expect(File(first).readAsBytesSync(), png);
++      expect(ProjectIcons.instance.of(store.projects.single)?.path, first);
++      final entry =
++          (jsonDecode(registry.readAsStringSync()) as Map)['projects'] as List;
++      expect((entry.single as Map)['icon'], p.basename(first));
++
++      final reopened = ProjectStore(storageFile: registry);
++      addTearDown(reopened.dispose);
++      await reopened.load();
++      expect(reopened.projects.single.iconPath, first);
++
++      await reopened.setIcon(reopened.projects.single, png);
++      final second = reopened.projects.single.iconPath!;
++      expect(second, isNot(first));
++      expect(File(first).existsSync(), isFalse);
++
++      await reopened.setIcon(reopened.projects.single, null);
++      expect(reopened.projects.single.iconPath, isNull);
++      expect(File(second).existsSync(), isFalse);
++      expect(registry.readAsStringSync(), isNot(contains('"icon"')));
++    });
++
++    test('HarmonyOS 走原生通道选图', () async {
++      PickerService.forcePlatformChannel = true;
++      addTearDown(() => PickerService.forcePlatformChannel = false);
++      const channel = MethodChannel('qflistudio/platform');
++      final messenger =
++          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
++      Object? photos = [
++        {'uri': 'file://media/1.png'},
++      ];
++      messenger.setMockMethodCallHandler(
++        channel,
++        (call) async => call.method == 'pickPhotos'
++            ? photos
++            : Uint8List.fromList([4, 5]),
++      );
++      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
++      expect(await PickerService.pickImage(), [4, 5]);
++      photos = <Object?>[];
++      expect(await PickerService.pickImage(), isNull);
++      messenger.setMockMethodCallHandler(channel, null);
++      await expectLater(
++        PickerService.pickImage(),
++        throwsA(isA<MissingPluginException>()),
++      );
++    });
++  });
++
++  testWidgets('有图标的项目画图，大小两种头像都是同一个圆角', (tester) async {
++    final file = File(p.join(root.path, 'mark.png'));
++    await tester.runAsync(() async {
++      file.writeAsBytesSync(await picture(16, 16));
++    });
++    final previous = ProjectIcons.instance;
++    ProjectIcons.instance = ProjectIcons(
++      find: (batch) async => [for (final _ in batch) (path: file.path, version: 1)],
++    );
++    addTearDown(() => ProjectIcons.instance = previous);
++    final sample = project('sample');
++    const steps = [
++      StepStatus.done,
++      StepStatus.running,
++      StepStatus.pending,
++      StepStatus.pending,
++      StepStatus.pending,
++    ];
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: AppTheme.light,
++        home: Row(
++          children: [
++            for (final size in const [48.0, 24.0])
++              ProjectAvatar(
++                projectId: sample.id,
++                name: sample.name,
++                project: sample,
++                size: size,
++                steps: steps,
++              ),
++          ],
++        ),
 +      ),
 +    );
-+    const corner = Radius.circular(QfliTokens.radius);
-+    final shapes = [
-+      for (final card in tester.widgetList<Card>(find.byType(Card)))
-+        (card.shape! as RoundedRectangleBorder).borderRadius,
-+    ];
-+    expect(shapes, const [
-+      BorderRadius.vertical(top: corner),
-+      BorderRadius.zero,
-+      BorderRadius.vertical(bottom: corner),
++    final folder = find.byKey(const ValueKey('project-avatar-folder'));
++    expect(folder, findsNWidgets(2), reason: '还没查到时先画文件夹');
++    for (var i = 0; i < 50 && folder.evaluate().isNotEmpty; i++) {
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 20)),
++      );
++      await tester.pump();
++    }
++    expect(folder, findsNothing);
++    expect(find.byKey(const ValueKey('project-avatar-image')), findsNWidgets(2));
++    final faces = tester.widgetList<Container>(
++      find.byKey(const ValueKey('project-avatar-face')),
++    );
++    expect(faces.map((face) => face.constraints!.maxWidth), [
++      closeTo(48 * RingGeometry.innerRatio, 0.01),
++      closeTo(24 * RingGeometry.innerRatio, 0.01),
 +    ]);
-+    expect(tester.getSize(find.byType(Card).first).height, 72);
++    expect(tester.takeException(), isNull);
 +  });
 +}
 diff --git a/test/screenshots/home_sample_shots_test.dart b/test/screenshots/home_sample_shots_test.dart
-index e1773d4..381005f 100644
+index e1773d4..74171ad 100644
 --- a/test/screenshots/home_sample_shots_test.dart
 +++ b/test/screenshots/home_sample_shots_test.dart
 @@ -9,6 +9,10 @@
  //   sample-desktop-{light,dark}-{900x560,1100x700,1200x860,1360x860,1920x1080}
  //   sample-phone-{light,dark}[-running|-scrolled]   390x844
  //   sample-settings-{light,dark}   1360x860, editor switches on and off
-+//   sample-{tutorial,examples,tools}-{desktop,phone}-{light,dark}
++//   sample-icon-{light,dark}[-menu]   390x844, project details and its menu
 +//
-+// QFLI_APP_CONTENT may name the main app's assets/content directory, so the
-+// tutorial captures show the real lessons instead of the short fixture.
++// Four of the sample projects carry an app icon of their own, each where a
++// different platform keeps it; the rest show the folder.
  
  import 'dart:convert';
  import 'dart:io';
-@@ -22,6 +26,8 @@ import 'package:flutter_test/flutter_test.dart';
- import 'package:path/path.dart' as p;
- import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
- import 'package:qfli_studio_core/app.dart';
-+import 'package:qfli_studio_core/content/content_repository.dart';
-+import 'package:qfli_studio_core/editor/editor_page.dart';
- import 'package:qfli_studio_core/github/github_auth_controller.dart';
- import 'package:qfli_studio_core/github/github_credential_store.dart';
- import 'package:qfli_studio_core/harness/harness_host.dart';
-@@ -29,16 +35,21 @@ import 'package:qfli_studio_core/harness/hub/harness_hosts.dart';
- import 'package:qfli_studio_core/layout/app_form_factor.dart';
- import 'package:qfli_studio_core/models/project.dart';
- import 'package:qfli_studio_core/pages/home_page.dart';
-+import 'package:qfli_studio_core/pages/local_content_pages.dart';
-+import 'package:qfli_studio_core/pages/tools_grid.dart';
- import 'package:qfli_studio_core/services/app_paths.dart';
- import 'package:qfli_studio_core/services/studio_profile.dart';
- import 'package:qfli_studio_core/shell/desktop_home_view.dart';
-+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
- import 'package:qfli_studio_core/shell/workbench_chrome.dart';
- import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
- import 'package:qfli_studio_core/store/auth_store.dart';
- import 'package:qfli_studio_core/store/project_store.dart';
- import 'package:qfli_studio_core/store/settings_store.dart';
-+import 'package:qfli_studio_core/widgets/tools_browser.dart';
- import 'package:qfli_studio_core/workspace/workspace_store.dart';
+@@ -53,6 +57,72 @@ typedef _Sample = ({
+   int kilobytes,
+ });
  
-+import '../support/content_catalog_fixture.dart';
- import '../support/fake_harness_host.dart';
++/// The app icon a sample project keeps in its own files.
++typedef _SampleIcon = ({
++  String path,
++  (String, String)? manifest,
++  Color color,
++  void Function(Canvas canvas, Paint paint) draw,
++});
++
++final _sampleIcons = <String, _SampleIcon>{
++  '旅行清单': (
++    path: 'web/icons/mark.png',
++    manifest: (
++      'web/manifest.json',
++      '{"icons":[{"src":"icons/mark.png","sizes":"192x192"}]}',
++    ),
++    color: const Color(0xFFE4572E),
++    draw: (canvas, paint) => canvas
++      ..drawRRect(_rounded(48, 72, 96, 76), paint)
++      ..drawRRect(_rounded(76, 50, 40, 12), paint),
++  ),
++  '背单词': (
++    path: 'Words/Assets.xcassets/AppIcon.appiconset/icon.png',
++    manifest: null,
++    color: const Color(0xFF7A4FD0),
++    draw: (canvas, paint) => canvas
++      ..drawRRect(_rounded(46, 54, 46, 84), paint)
++      ..drawRRect(_rounded(100, 54, 46, 84), paint),
++  ),
++  '记账小本': (
++    path: 'android/app/src/main/res/mipmap-xxxhdpi/mark.png',
++    manifest: (
++      'android/app/src/main/AndroidManifest.xml',
++      '<application android:icon="@mipmap/mark"/>',
++    ),
++    color: const Color(0xFF2F6BEA),
++    draw: (canvas, paint) => canvas
++      ..drawRRect(_rounded(52, 92, 22, 44), paint)
++      ..drawRRect(_rounded(85, 56, 22, 80), paint)
++      ..drawRRect(_rounded(118, 76, 22, 60), paint),
++  ),
++  '天气墙': (
++    path: 'AppScope/resources/base/media/mark.png',
++    manifest: (
++      'AppScope/app.json5',
++      r'{ "app": { "icon": "$media:mark" } }',
++    ),
++    color: const Color(0xFF2A4B8D),
++    draw: (canvas, paint) => canvas
++      ..drawCircle(
++        const Offset(112, 74),
++        26,
++        Paint()..color = const Color(0xFFFFC043),
++      )
++      ..drawRRect(_rounded(44, 88, 104, 44), paint),
++  ),
++};
++
++RRect _rounded(double left, double top, double width, double height) =>
++    RRect.fromLTRBR(
++      left,
++      top,
++      left + width,
++      top + height,
++      const Radius.circular(8),
++    );
++
+ /// How the sample repository relates to its `origin/main`.
+ enum _Git { synced, unpushed, behind, noRemote, missing }
  
- final bool _enabled = Platform.environment['QFLI_SCREENSHOTS'] == '1';
-@@ -169,13 +180,33 @@ void main() {
-     previousPaths = PathProviderPlatform.instance;
-     previousProfile = StudioProfile.current;
-     PathProviderPlatform.instance = _Paths(root!.path);
--    StudioProfile.current = const StudioProfile(
--      id: 'screenshots',
-+    final content = FixtureContentRepository(await _content());
-+    StudioProfile.current = StudioProfile(
-+      id: StudioProductCatalog.qfliStudioKey,
-       appTitle: 'QFLIStudioN',
--      templates: [],
--      supportedFileExtensions: ['.dart'],
--      entryFileNames: ['main.dart'],
-+      templates: const [],
-+      supportedFileExtensions: const ['.dart'],
-+      entryFileNames: const ['main.dart'],
-       productKey: StudioProductCatalog.qfliStudioKey,
-+      contentRepositoryFactory: () => content,
-+      // The main app adds one card of its own above the shared tools.
-+      toolsTabBuilder: (_, onOpenTerminal) => ToolsGrid(
-+        onOpenTerminal: onOpenTerminal,
-+        sections: [
-+          ToolSection(
-+            title: 'Agents',
-+            icon: Icons.smart_toy_outlined,
-+            tools: [
-+              ToolDefinition(
-+                icon: Icons.smart_toy_outlined,
-+                title: 'Agents 会话',
-+                description: '本机、Herdr 和已绑定电脑的 AI 会话都在编辑器的 Agents 面板里',
-+                onTap: () {},
-+              ),
-+            ],
-+          ),
-+        ],
-+      ),
-     );
-     await AppPaths.storageDirectory();
-     await _loadRealFonts();
-@@ -310,9 +341,210 @@ void main() {
-         await fixture.close(tester);
+@@ -272,6 +342,30 @@ void main() {
        }
      }, skip: !_enabled);
-+
-+    testWidgets('desktop tutorial and tools samples, $theme', (tester) async {
-+      useView(tester);
-+      tester.view.physicalSize = const Size(1360, 860);
-+      final fixture = (await tester.runAsync(
-+        () => _Fixture.create(root!, theme),
-+      ))!;
-+      try {
-+        await _openDesktopHome(tester, fixture, 'pages-$theme');
-+        await _tapFirst(tester, _activity(WorkbenchActivity.tutorial));
-+        await _captureTutorial(tester, 'desktop-$theme');
-+        await _tapFirst(tester, _activity(WorkbenchActivity.tools));
-+        await _wait(
-+          tester,
-+          () => find.byType(ToolsBrowser).evaluate().isNotEmpty,
-+          'tools-desktop-$theme',
-+        );
-+        await _settle(tester);
-+        await _capture(tester, 'sample-tools-desktop-$theme.png');
-+      } finally {
-+        await fixture.close(tester);
-+      }
-+    }, skip: !_enabled);
-+
-+    testWidgets('phone tutorial and tools samples, $theme', (tester) async {
+ 
++    testWidgets('project icon samples, $theme', (tester) async {
 +      useView(tester);
 +      tester.view.physicalSize = const Size(390, 844);
 +      final fixture = (await tester.runAsync(
 +        () => _Fixture.create(root!, theme),
 +      ))!;
-+      Finder tab(String label) => find.descendant(
-+        of: find.byType(NavigationBar),
-+        matching: find.text(label),
-+      );
++      final name = 'sample-icon-$theme';
 +      try {
 +        await tester.pumpWidget(fixture.app(AppFormFactor.phone));
-+        await _wait(
-+          tester,
-+          () =>
-+              find.byType(HomePage).evaluate().length == 1 &&
-+              find.textContaining('没推送').evaluate().isNotEmpty,
-+          'pages-phone-$theme',
-+        );
++        final more = find.byKey(const ValueKey('project-card-more'));
++        await _wait(tester, () => more.evaluate().isNotEmpty, name);
 +        await _settle(tester);
-+        await _tapFirst(tester, tab('教程'));
-+        await _captureTutorial(tester, 'phone-$theme');
-+        await _tapFirst(tester, tab('工具'));
-+        await _wait(
-+          tester,
-+          () => find.byType(ToolsBrowser).evaluate().isNotEmpty,
-+          'tools-phone-$theme',
-+        );
-+        // The density is remembered across the two themes.
-+        await _tapFirst(tester, find.text('标准'));
++        await tester.tap(more.first);
 +        await _settle(tester);
-+        await _capture(tester, 'sample-tools-phone-$theme.png');
-+        await _tapFirst(tester, find.text('紧凑'));
++        await _capture(tester, '$name.png');
++        await tester.tap(find.byKey(const ValueKey('project-detail-more')));
 +        await _settle(tester);
-+        await _capture(tester, 'sample-tools-phone-$theme-rows.png');
++        expect(find.text('更换图标'), findsOneWidget);
++        await _capture(tester, '$name-menu.png');
 +      } finally {
 +        await fixture.close(tester);
 +      }
 +    }, skip: !_enabled);
 +
-+    testWidgets('desktop project samples, $theme', (tester) async {
-+      useView(tester);
-+      tester.view.physicalSize = const Size(1360, 860);
-+      final fixture = (await tester.runAsync(
-+        () => _Fixture.create(root!, theme),
-+      ))!;
-+      final name = 'sample-project-desktop-$theme';
-+      try {
-+        await tester.runAsync(() => fixture.writeSources('小博客'));
-+        await _openDesktopHome(tester, fixture, name);
-+        await _tapFirst(
-+          tester,
-+          find.byKey(const ValueKey('desktop-project-row-sample-2')),
-+        );
-+        await _wait(
-+          tester,
-+          () => find.byType(ProjectWorkbenchView).evaluate().isNotEmpty,
-+          name,
-+        );
-+        await _settle(tester);
-+        await _settle(tester);
-+        await _capture(tester, '$name-open.png');
-+        // The editor covers the project page; its conversation opens from the
-+        // project's agent card on the right.
-+        await _tapFirst(tester, find.text('文章页加目录'));
-+        await _settle(tester);
-+        fixture.addTranscript();
-+        await _settle(tester);
-+        await _capture(tester, '$name-agent.png');
-+        final expand = find.byKey(const ValueKey('side-session-expand'));
-+        if (expand.evaluate().isNotEmpty) {
-+          await _tapFirst(tester, expand);
-+          await _settle(tester);
-+        }
-+        fixture.addTranscript();
-+        await _settle(tester);
-+        await _capture(tester, '$name-things.png');
-+        await _tapFirst(
-+          tester,
-+          find.byKey(ProjectWorkbenchView.modeKey(ProjectWorkbenchMode.split)),
-+        );
-+        await _settle(tester);
-+        await _capture(tester, '$name-split.png');
-+      } finally {
-+        await fixture.close(tester);
-+      }
-+    }, skip: !_enabled);
-+
-+    testWidgets('phone project samples, $theme', (tester) async {
-+      useView(tester);
-+      tester.view.physicalSize = const Size(390, 844);
-+      final fixture = (await tester.runAsync(
-+        () => _Fixture.create(root!, theme),
-+      ))!;
-+      final name = 'sample-project-phone-$theme';
-+      try {
-+        await tester.runAsync(() => fixture.writeSources('颜色卡片'));
-+        await tester.pumpWidget(fixture.app(AppFormFactor.phone));
-+        await _wait(
-+          tester,
-+          () =>
-+              find.byType(HomePage).evaluate().length == 1 &&
-+              find.textContaining('没推送').evaluate().isNotEmpty,
-+          name,
-+        );
-+        await _settle(tester);
-+        final project = find.text('颜色卡片');
-+        for (var i = 0; i < 12 && project.hitTestable().evaluate().isEmpty; i++) {
-+          await tester.dragFrom(const Offset(195, 600), const Offset(0, -160));
-+          await _settle(tester);
-+        }
-+        await _tapFirst(tester, project);
-+        await _wait(
-+          tester,
-+          () => find.byType(EditorPage).evaluate().isNotEmpty,
-+          name,
-+        );
-+        await _settle(tester);
-+        await _settle(tester);
-+        await _capture(tester, '$name-open.png');
-+      } finally {
-+        await fixture.close(tester);
-+      }
-+    }, skip: !_enabled);
+     testWidgets('settings samples, $theme', (tester) async {
+       useView(tester);
+       tester.view.physicalSize = const Size(1360, 860);
+@@ -497,6 +591,8 @@ class _Fixture {
+     await File(
+       p.join(path, 'assets.bin'),
+     ).writeAsBytes(List.filled(sample.kilobytes * 1024, 7));
++    final icon = _sampleIcons[sample.name];
++    if (icon != null) await _writeIcon(path, icon);
+     final git = sample.git;
+     if (git == null) return;
+ 
+@@ -541,6 +637,25 @@ class _Fixture {
+     if (git == _Git.unpushed) await commits(2);
    }
- }
  
-+/// The main app's lessons when the caller points at them, else the fixture.
-+Future<ContentCatalog> _content() async {
-+  final path = Platform.environment['QFLI_APP_CONTENT'];
-+  if (path == null || path.isEmpty) return fixtureCatalog();
-+  return ContentCatalog.fromJson(
-+    tutorialsSource: await File(p.join(path, 'tutorials.json')).readAsString(),
-+    examplesSource: await File(p.join(path, 'examples.json')).readAsString(),
-+  );
-+}
-+
-+Finder _activity(WorkbenchActivity activity) =>
-+    find.byKey(WorkbenchSidebar.itemKey(activity));
-+
-+Future<void> _tapFirst(WidgetTester tester, Finder finder) async {
-+  await tester.ensureVisible(finder.first);
-+  await tester.pump();
-+  await tester.tap(finder.first);
-+  await tester.pump();
-+}
-+
-+/// Mounts the desktop home and waits until its Git reads are done.
-+Future<void> _openDesktopHome(
-+  WidgetTester tester,
-+  _Fixture fixture,
-+  String scene,
-+) async {
-+  await tester.pumpWidget(fixture.app(AppFormFactor.desktop));
-+  await _wait(
-+    tester,
-+    () =>
-+        find.byType(DesktopHomeView).evaluate().length == 1 &&
-+        find.text('推送 2 个提交').evaluate().isNotEmpty,
-+    scene,
-+  );
-+  await _settle(tester);
-+}
-+
-+/// Both sections of the tutorial page, once their lists are up.
-+Future<void> _captureTutorial(WidgetTester tester, String suffix) async {
-+  final filters = find.byKey(const ValueKey('content-level-all'));
-+  await _wait(tester, () => filters.evaluate().isNotEmpty, 'tutorial-$suffix');
-+  await _settle(tester);
-+  await _capture(tester, 'sample-tutorial-$suffix.png');
-+  await _tapFirst(tester, find.byKey(TutorialCenterPage.examplesSectionKey));
-+  await _wait(
-+    tester,
-+    () => filters.hitTestable().evaluate().isNotEmpty,
-+    'examples-$suffix',
-+  );
-+  await _settle(tester);
-+  await _capture(tester, 'sample-examples-$suffix.png');
-+}
-+
- Future<void> _tapScope(WidgetTester tester, String scope) async {
-   final tab = find.byKey(ValueKey('home-scope-tab-$scope'));
-   await tester.ensureVisible(tab);
-@@ -385,6 +617,7 @@ class _Fixture {
-     this.auth,
-     this.github,
-     this.workspaces,
-+    this.opened,
-   );
- 
-   final Directory directory;
-@@ -394,6 +627,57 @@ class _Fixture {
-   final GitHubAuthController github;
-   final WorkspaceStore workspaces;
- 
-+  /// Session views the app opened, to feed them a sample conversation.
-+  final List<FakeSessionHandle> opened;
-+
-+  /// Small, readable sources behind the project page captures.
-+  Future<void> writeSources(String project) async {
-+    final path = p.join(directory.path, project);
-+    await Directory(p.join(path, 'lib')).create(recursive: true);
-+    await File(p.join(path, 'main.dart')).writeAsString('''
-+import 'lib/article.dart';
-+
-+void main() {
-+  final article = Article(
-+    title: 'Hello',
-+    body: '# Start\\nFirst post.\\n## Next\\nMore soon.',
-+  );
-+  for (final heading in article.outline) {
-+    print(heading);
-+  }
-+}
-+''');
-+    await File(p.join(path, 'lib', 'article.dart')).writeAsString('''
-+class Article {
-+  const Article({required this.title, required this.body});
-+
-+  final String title;
-+  final String body;
-+
-+  /// 文章目录：每个标题一行。
-+  List<String> get outline => [
-+    for (final line in body.split('\\n'))
-+      if (line.startsWith('#')) line.replaceAll('#', '').trim(),
-+  ];
-+}
-+''');
-+  }
-+
-+  void addTranscript() {
-+    const lines = [
-+      (TranscriptRole.user, '给文章页加一个目录，点标题能跳过去。'),
-+      (TranscriptRole.assistant, '好。我先把标题解析成目录，再在文章页右侧画出来。'),
-+      (TranscriptRole.assistant, '目录已经能列出标题了，正在做点击跳转。'),
-+    ];
-+    for (final handle in opened) {
-+      for (final (index, line) in lines.indexed) {
-+        handle.addEvent(
-+          TranscriptEvent(id: 'sample-$index', role: line.$1, text: line.$2),
-+        );
-+      }
++  static Future<void> _writeIcon(String root, _SampleIcon icon) async {
++    final recorder = ui.PictureRecorder();
++    final canvas = Canvas(recorder)..drawColor(icon.color, BlendMode.src);
++    icon.draw(canvas, Paint()..color = const Color(0xFFFFFFFF));
++    final picture = recorder.endRecording();
++    final image = await picture.toImage(192, 192);
++    final data = await image.toByteData(format: ui.ImageByteFormat.png);
++    image.dispose();
++    picture.dispose();
++    final file = File(p.join(root, icon.path));
++    await file.parent.create(recursive: true);
++    await file.writeAsBytes(data!.buffer.asUint8List());
++    if (icon.manifest case (final name, final text)) {
++      final manifest = File(p.join(root, name));
++      await manifest.parent.create(recursive: true);
++      await manifest.writeAsString(text);
 +    }
 +  }
 +
-   static Future<_Fixture> create(Directory root, String theme) async {
-     final directory = await root.createTemp('scene-');
-     final now = DateTime.now();
-@@ -434,22 +718,31 @@ class _Fixture {
-       cwd: p.join(directory.path, project),
-       updatedAt: now.subtract(ago),
-     );
-+    final opened = <FakeSessionHandle>[];
-     const blocked = HarnessSessionStatus.blocked;
-     const working = HarnessSessionStatus.working;
-+    final sessions = [
-+      session('w1', '记账小本', '首页加上「本月还能花」', blocked, _seconds(30)),
-+      session('w2', '天气墙', '加一套深色外观', blocked, _seconds(480)),
-+      session('w3', '番茄钟', '锁屏后计时不准', blocked, _seconds(1200)),
-+      session('r1', '旅行清单', '行李可以按天分组', working, _seconds(100)),
-+      session('r2', '小博客', '文章页加目录', working, _seconds(132)),
-+      session('r3', '背单词', '错词自动进复习', working, _seconds(365)),
-+    ];
-     HarnessHosts.overrideForTesting(
-       (_) => [
-         FakeHarnessHost(
-           id: 'local',
-           label: '家里的电脑',
-           kind: HarnessHostKind.local,
--          initialSessions: [
--            session('w1', '记账小本', '首页加上「本月还能花」', blocked, _seconds(30)),
--            session('w2', '天气墙', '加一套深色外观', blocked, _seconds(480)),
--            session('w3', '番茄钟', '锁屏后计时不准', blocked, _seconds(1200)),
--            session('r1', '旅行清单', '行李可以按天分组', working, _seconds(100)),
--            session('r2', '小博客', '文章页加目录', working, _seconds(132)),
--            session('r3', '背单词', '错词自动进复习', working, _seconds(365)),
--          ],
-+          initialSessions: sessions,
-+          openHandler: (id) async {
-+            final handle = FakeSessionHandle(
-+              info: sessions.firstWhere((session) => session.id == id),
-+            );
-+            opened.add(handle);
-+            return handle;
-+          },
-         ),
-         FakeHarnessHost(
-           id: 'vps',
-@@ -483,6 +776,7 @@ class _Fixture {
-       auth,
-       GitHubAuthController(credentialStore: _EmptyCredentialStore()),
-       WorkspaceStore(root: Directory(p.join(directory.path, 'workspaces'))),
-+      opened,
-     );
-   }
- 
-@@ -613,6 +907,13 @@ Future<void> _loadRealFonts() async {
-     );
-   }
-   await mono.load();
-+  final system = FontLoader('monospace');
-+  for (final face in ['Regular', 'Bold']) {
-+    system.addFont(
-+      rootBundle.load('assets/fonts/roboto_mono/static/RobotoMono-$face.ttf'),
-+    );
-+  }
-+  await system.load();
-   await (FontLoader(
-     'MaterialIcons',
-   )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-diff --git a/test/theme/qfli_tokens_source_test.dart b/test/theme/qfli_tokens_source_test.dart
-index 8b3838f..6adc7d6 100644
---- a/test/theme/qfli_tokens_source_test.dart
-+++ b/test/theme/qfli_tokens_source_test.dart
-@@ -56,7 +56,6 @@ const _legacy = {
-   'vibe_coding/vibe_coding_widgets': '12 12',
-   'widgets/code_snippet': '8 8',
-   'widgets/language_badge': 'size/2',
--  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
- };
- 
- final _styles = RegExp(
+   Widget app(AppFormFactor formFactor) {
+     // Paint real shadows: the test default draws an outline in their place.
+     // [close] puts the default back, which the binding checks after each test.
