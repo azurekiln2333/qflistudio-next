@@ -13,7 +13,7 @@
 | 设备类别 | `layout/app_form_factor.dart` | 留。平板继续走电脑这套 |
 | 焦点框 | `WorkbenchFocusOutline` | 留 |
 | 玻璃底 `QfliGlass` | 无 | 新。一处实现，里面判断回退，别处不许直接写 `BackdropFilter` |
-| 环形头像 `ProjectAvatar` | `widgets/language_badge.dart` 是语言图标 | 新。语言图标挪到详情里，不删 |
+| 项目图标 `ProjectAvatar` | `widgets/language_badge.dart` 是语言文字标签 | 新。不放字：先用选的图标，再用项目自己的，都没有就放文件夹。外面的环跟着方块走；侧栏和电脑项目表改用名字右边的小圆圈。首页列表和卡片右下角放语言 logo。语言文字标签挪到详情里，不删 |
 
 ## 首页
 
