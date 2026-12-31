@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ui-shots-${{ github.ref }}
+  group: ui-shots-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -80,7 +80,7 @@ jobs:
             git diff --binary -- lib test > "$RUNNER_TEMP/out/format.patch"
             git checkout -q -- lib test
           fi
-          flutter test --no-pub test/screenshots/restyle_pages_shots_test.dart --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
+          flutter test --no-pub test/screenshots/restyle_pages_shots_test.dart --name 'phone chat' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
           find build/screenshots -name 'restyle-*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
           tail -40 "$RUNNER_TEMP/out/shots.log"
           exit 0

@@ -337,8 +337,13 @@ void main() {
       }, skip: !_enabled);
     }
 
-    testWidgets('phone editor and chat, $theme', (tester) async {
+    for (final talking in [false, true]) {
+    testWidgets(talking ? 'phone chat, $theme' : 'phone editor, $theme', (
+      tester,
+    ) async {
       useView(tester);
+      // The built-in chat needs no paired computers around it.
+      if (talking) HarnessHosts.overrideForTesting((_) => const []);
       tester.view.physicalSize = const Size(390, 844);
       debugDisableShadows = false;
       final folder = (await tester.runAsync(() async {
@@ -412,12 +417,14 @@ void main() {
           ),
         );
         await _calm(tester);
-        await _shot(tester, 'restyle-phone-editor-$theme.png');
-        await tester.tap(find.byTooltip('打开 Agent 面板').first);
-        await _calm(tester);
+        if (!talking) await _shot(tester, 'restyle-phone-editor-$theme.png');
+        if (talking) {
+          await tester.tap(find.byTooltip('打开 Agent 面板').first);
+          await _calm(tester);
+        }
         await tester.tap(find.byTooltip('打开文件树').first);
         await _calm(tester);
-        await _shot(tester, 'restyle-phone-files-$theme.png');
+        if (!talking) await _shot(tester, 'restyle-phone-files-$theme.png');
         final toggle = find.byKey(
           const ValueKey('editor-sidebar-section-switch'),
         );
@@ -425,7 +432,10 @@ void main() {
           await tester.tap(toggle.first);
           await _calm(tester);
         }
-        await _shot(tester, 'restyle-phone-sessions-$theme.png');
+        if (!talking) {
+          await _shot(tester, 'restyle-phone-sessions-$theme.png');
+          return;
+        }
         await tester.tap(find.text('行李可以按天分组').first);
         await _calm(tester);
         final input = find.byKey(const ValueKey('composer-input'));
@@ -451,6 +461,7 @@ void main() {
         auth.dispose();
       }
     }, skip: !_enabled);
+    }
 
     testWidgets('phone history, $theme', (tester) async {
       useView(tester);
