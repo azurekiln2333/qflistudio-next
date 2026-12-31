@@ -20,6 +20,7 @@ import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/widgets/collapsed_search_field.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 import 'package:qfli_studio_core/workspace/saved_workspaces_tab.dart';
 import 'package:qflistudio/content/studio_content_repository.dart';
@@ -98,16 +99,16 @@ void main() {
         ),
       );
       final l10n = StudioLocalizations.of(tester.element(find.byType(HomeTab)));
-      final scopes = find.byType(TabBar);
+      final scopes = find.byType(HomeScopeBar);
       expect(scopes, findsOneWidget);
       // The offline tier drops only the server-backed cloud scope. Workspaces
-      // are local, so the order is history, all, favorite, agents. The
-      // workspace list moved out of the tab bar into the projects/workspaces
-      // segment switcher (key home-segment-switcher).
+      // are local and live in the projects/workspaces segment switcher (key
+      // home-segment-switcher), not in the scope bar.
+      expect(_scopeOrder(tester), ['history', 'favorite', 'all', 'agents']);
       for (final label in [
-        l10n.allProjects,
-        l10n.historyProjects,
-        l10n.favoriteProjects,
+        l10n.homeScopeAll,
+        l10n.homeScopeFavorites,
+        l10n.homeScopeByLanguage,
         l10n.agentsTab,
       ]) {
         expect(
@@ -116,11 +117,7 @@ void main() {
         );
       }
       expect(
-        find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(4),
-      );
-      expect(
-        find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
+        find.descendant(of: scopes, matching: find.text(l10n.homeScopeCloud)),
         findsNothing,
       );
       expect(find.text(l10n.cloudProjects), findsNothing);
@@ -173,26 +170,27 @@ void main() {
       // offline copy.
       await _mount(tester, root);
       final l10n = StudioLocalizations.of(tester.element(find.byType(HomeTab)));
-      final scopes = find.byType(TabBar);
+      final scopes = find.byType(HomeScopeBar);
       expect(
-        find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)),
+        find.descendant(of: scopes, matching: find.text(l10n.homeScopeCloud)),
         findsOneWidget,
       );
-      // History, all, favorite, cloud, agents: workspaces live in the
-      // projects/workspaces segment switcher, not in the tab bar.
-      expect(
-        find.descendant(of: scopes, matching: find.byType(Tab)),
-        findsNWidgets(5),
-      );
-      expect(
-        find.descendant(of: scopes, matching: find.text(l10n.agentsTab)),
-        findsOneWidget,
-      );
+      // Workspaces live in the projects/workspaces segment switcher, not in
+      // the scope bar.
+      expect(_scopeOrder(tester), [
+        'history',
+        'favorite',
+        'all',
+        'cloud',
+        'agents',
+      ]);
       // The creation entry moved from the FAB to the overflow menu (the FAB is
       // now the say sheet). On the cloud scope the menu's create item opens the
       // cloud dialog, and the menu no longer carries a cloud item.
-      await tester.ensureVisible(find.text(l10n.cloudProjects));
-      await tester.tap(find.descendant(of: scopes, matching: find.text(l10n.cloudProjects)));
+      final cloudScope = find.byKey(const ValueKey('home-scope-tab-cloud'));
+      await tester.ensureVisible(cloudScope);
+      await _settle(tester);
+      await tester.tap(cloudScope);
       await _settle(tester);
       await tester.tap(
         find.descendant(
@@ -508,6 +506,14 @@ Future<void> _waitFor(
     'Timed out waiting for $description (navigation=$selected, visible=$visibleText)',
   );
 }
+
+/// Scope names of the home scope bar, left to right.
+List<String> _scopeOrder(WidgetTester tester) => [
+  for (final tab in tester.widgetList<Tab>(
+    find.descendant(of: find.byType(HomeScopeBar), matching: find.byType(Tab)),
+  ))
+    (tab.key! as ValueKey<String>).value.replaceFirst('home-scope-tab-', ''),
+];
 
 List<String> _visibleProjects(WidgetTester tester) => tester
     .widgetList<ProjectCard>(find.byType(ProjectCard).hitTestable())
