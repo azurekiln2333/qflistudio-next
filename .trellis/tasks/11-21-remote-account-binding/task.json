@@ -3,7 +3,7 @@
   "name": "remote-account-binding",
   "title": "桌面端与手机端远程互联",
   "description": "让 QFLIStudio 手机端安全连接桌面电脑并读取 Agent 会话。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": "cross-repo",
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-21",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-26-workbench-p2-devices.",
   "meta": {
     "worktrees": {
       "studio": {

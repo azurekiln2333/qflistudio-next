@@ -3,7 +3,7 @@
   "name": "ohos-app-interop",
   "title": "OHOS cross-app toolchain interop",
   "description": "Studio launches sibling qfli_* language apps for local compile and run on OHOS",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-01",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "11-01-vibe-mature-interop",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-02-cross-app-toolchains.",
   "meta": {}
 }

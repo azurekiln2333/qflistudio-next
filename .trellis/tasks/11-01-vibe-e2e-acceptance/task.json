@@ -3,7 +3,7 @@
   "name": "vibe-e2e-acceptance",
   "title": "Vibe e2e acceptance harness, specs and OHOS build",
   "description": "Real-API e2e harness, spec updates, OHOS build verification and docs",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-01",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "11-01-vibe-mature-interop",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-26-workbench-p1-loop.",
   "meta": {}
 }

@@ -3,7 +3,7 @@
   "name": "workbench-ui-cleanup",
   "title": "大屏工作台界面整改",
   "description": "PC/平板工作台去重复入口、隐藏符号栏、项目与文件树合并、Agents 会话直开、快捷键与界面缩放",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-25",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-26-workbench-ui.",
   "meta": {}
 }

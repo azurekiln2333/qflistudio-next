@@ -3,7 +3,7 @@
   "name": "vibe-mature-interop",
   "title": "Mature vibe coding, API protocols and cross-app toolchains",
   "description": "Parent: mature in-app Vibe Coding (skills, one-sentence website), 3 API endpoint protocols, web search, OHOS cross-app toolchain linking",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-01",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -26,6 +26,6 @@
   ],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-26-workbench-p1-loop and 12-02-cross-app-toolchains.",
   "meta": {}
 }
