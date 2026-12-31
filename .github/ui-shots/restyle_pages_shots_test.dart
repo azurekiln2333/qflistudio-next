@@ -313,6 +313,14 @@ void main() {
             );
           }
           final entry = find.text('关于 QFLIStudioN');
+          await _settle(tester);
+          for (var i = 0; i < 12 && entry.evaluate().isEmpty; i++) {
+            await tester.dragFrom(
+              Offset(size.width / 2, size.height * .7),
+              const Offset(0, -250),
+            );
+            await _settle(tester);
+          }
           await _wait(tester, () => entry.evaluate().isNotEmpty, 'profile');
           await _settle(tester);
           await _tapFirst(tester, entry);
@@ -405,6 +413,8 @@ void main() {
         );
         await _calm(tester);
         await _shot(tester, 'restyle-phone-editor-$theme.png');
+        await tester.tap(find.byTooltip('打开 Agent 面板').first);
+        await _calm(tester);
         await tester.tap(find.byTooltip('打开文件树').first);
         await _calm(tester);
         await _shot(tester, 'restyle-phone-files-$theme.png');
@@ -418,8 +428,12 @@ void main() {
         await _shot(tester, 'restyle-phone-sessions-$theme.png');
         await tester.tap(find.text('行李可以按天分组').first);
         await _calm(tester);
+        final input = find.byKey(const ValueKey('composer-input'));
+        if (input.evaluate().isEmpty) {
+          await _shot(tester, 'restyle-phone-chat-debug-$theme.png');
+        }
         await tester.enterText(
-          find.byKey(const ValueKey('composer-input')),
+          input,
           '再加一个「全部收拾好」的按钮',
         );
         await _calm(tester);
@@ -1076,6 +1090,7 @@ Future<void> _loadRealFonts() async {
   }
   for (final family in [
     'monospace',
+    'RobotoMono',
     'Roboto',
     'PingFang SC',
     'HarmonyOS Sans SC',
