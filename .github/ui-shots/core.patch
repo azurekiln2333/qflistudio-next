@@ -1,5 +1,5 @@
 diff --git a/lib/pages/local_content_pages.dart b/lib/pages/local_content_pages.dart
-index 99dbc07..878bc86 100644
+index 99dbc07..a4fbd9d 100644
 --- a/lib/pages/local_content_pages.dart
 +++ b/lib/pages/local_content_pages.dart
 @@ -18,6 +18,7 @@ import '../services/example_code_store.dart';
@@ -109,11 +109,12 @@ index 99dbc07..878bc86 100644
 -      color: selected ? tokens.onTonal : tokens.mute,
 -    ),
 -    selectedColor: tokens.tonal,
+-    backgroundColor: Colors.transparent,
 +    labelStyle: style.label,
 +    labelPadding: const EdgeInsets.symmetric(horizontal: 7),
 +    padding: style.padding,
 +    selectedColor: style.selectedColor,
-     backgroundColor: Colors.transparent,
++    backgroundColor: style.background,
      surfaceTintColor: Colors.transparent,
 -    side: selected
 -        ? const BorderSide(color: Colors.transparent)
@@ -186,7 +187,7 @@ index 99dbc07..878bc86 100644
      child: Row(
        children: [
 -        Text(title, style: Theme.of(context).textTheme.headlineSmall),
-+        Text(title, style: Theme.of(context).textTheme.titleLarge),
++        Text(title, style: PageText.title(context)),
          const SizedBox(width: 16),
          _SectionCapsule(
            tutorialLabel: tutorialLabel,
@@ -241,7 +242,7 @@ index 99dbc07..878bc86 100644
    Widget build(BuildContext context) => Padding(
      padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
 -    child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-+    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
++    child: Text(title, style: PageText.title(context)),
    );
  }
  
@@ -258,7 +259,15 @@ index 99dbc07..878bc86 100644
                            if (levelLabel.isNotEmpty) ...[
                              const SizedBox(width: 8),
                              _LevelTag(label: levelLabel),
-@@ -2141,7 +2153,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
+@@ -2096,6 +2108,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
+                 overflow: TextOverflow.ellipsis,
+                 style: theme.textTheme.titleSmall?.copyWith(
+                   fontWeight: FontWeight.w600,
++                  color: tokens.ink,
+                 ),
+               ),
+               const SizedBox(height: 4),
+@@ -2141,7 +2154,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
    }
  }
  
@@ -267,7 +276,7 @@ index 99dbc07..878bc86 100644
  class _LevelTag extends StatelessWidget {
    const _LevelTag({required this.label});
  
-@@ -2150,22 +2162,19 @@ class _LevelTag extends StatelessWidget {
+@@ -2150,22 +2163,19 @@ class _LevelTag extends StatelessWidget {
    @override
    Widget build(BuildContext context) {
      final tokens = qfliTokens(context);
@@ -302,7 +311,7 @@ index 99dbc07..878bc86 100644
          ),
        ),
      );
-@@ -2266,8 +2275,9 @@ class _LessonTryButton extends StatelessWidget {
+@@ -2266,8 +2276,9 @@ class _LessonTryButton extends StatelessWidget {
    }
  }
  
@@ -314,7 +323,7 @@ index 99dbc07..878bc86 100644
  class _ImportExampleButton extends StatefulWidget {
    const _ImportExampleButton({
      required this.example,
-@@ -2317,8 +2327,8 @@ class _ImportExampleButtonState extends State<_ImportExampleButton> {
+@@ -2317,8 +2328,8 @@ class _ImportExampleButtonState extends State<_ImportExampleButton> {
            : const Icon(Icons.drive_file_move_outlined, size: 16),
        label: Text(StudioLocalizations.of(context).importExampleProject),
        style: FilledButton.styleFrom(
@@ -326,18 +335,29 @@ index 99dbc07..878bc86 100644
          padding: const EdgeInsets.symmetric(horizontal: 12),
          textStyle: Theme.of(context).textTheme.labelLarge,
 diff --git a/lib/pages/quick_tools_page.dart b/lib/pages/quick_tools_page.dart
-index d14a488..ab3ccb1 100644
+index d14a488..9441ce9 100644
 --- a/lib/pages/quick_tools_page.dart
 +++ b/lib/pages/quick_tools_page.dart
-@@ -95,7 +95,7 @@ class FunctionsTab extends StatelessWidget {
+@@ -4,6 +4,7 @@ import '../i18n/studio_localizations.dart';
+ import '../services/studio_profile.dart';
+ import '../shell/large_screen_controller.dart';
+ import '../store/project_store.dart';
++import '../widgets/page_styles.dart';
+ import 'content_tools_pages.dart';
+ import 'terminax_terminal_page.dart';
+ import 'tools_grid.dart';
+@@ -93,10 +94,7 @@ class FunctionsTab extends StatelessWidget {
+               children: [
+                 Padding(
                    padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
-                   child: Text(
-                     l10n.tools,
+-                  child: Text(
+-                    l10n.tools,
 -                    style: Theme.of(context).textTheme.headlineSmall,
-+                    style: Theme.of(context).textTheme.titleLarge,
-                   ),
+-                  ),
++                  child: Text(l10n.tools, style: PageText.title(context)),
                  ),
                  Expanded(child: body),
+               ],
 diff --git a/lib/pages/tools_grid.dart b/lib/pages/tools_grid.dart
 index c9e8827..f644372 100644
 --- a/lib/pages/tools_grid.dart
@@ -363,10 +383,10 @@ index c9e8827..f644372 100644
          final tool = tools[index];
 diff --git a/lib/widgets/page_styles.dart b/lib/widgets/page_styles.dart
 new file mode 100644
-index 0000000..b30498f
+index 0000000..0174a36
 --- /dev/null
 +++ b/lib/widgets/page_styles.dart
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,121 @@
 +import 'package:flutter/material.dart';
 +
 +import '../shell/large_screen_controller.dart';
@@ -378,6 +398,12 @@ index 0000000..b30498f
 +abstract final class PageText {
 +  static bool _desktop(BuildContext context) =>
 +      LargeScreenScope.maybeOf(context) != null;
++
++  /// 页面标题：电脑 23/28，跟首页的「项目」一样。
++  static TextStyle? title(BuildContext context) {
++    final text = Theme.of(context).textTheme;
++    return text.titleLarge?.copyWith(color: qfliTokens(context).ink);
++  }
 +
 +  /// 分组标题：手机 22/28，电脑是 12/17 的灰字。
 +  static TextStyle? group(BuildContext context) {
@@ -413,6 +439,7 @@ index 0000000..b30498f
 +class PageChipStyle {
 +  const PageChipStyle._({
 +    required this.label,
++    required this.background,
 +    required this.selectedColor,
 +    required this.side,
 +    required this.padding,
@@ -431,6 +458,7 @@ index 0000000..b30498f
 +          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
 +          color: selected ? tokens.ink : tokens.mute,
 +        ),
++        background: tokens.card,
 +        selectedColor: tokens.sunk,
 +        side: BorderSide.none,
 +        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
@@ -445,6 +473,7 @@ index 0000000..b30498f
 +        fontWeight: FontWeight.w600,
 +        color: selected ? tokens.onTonal : tokens.mute,
 +      ),
++      background: tokens.bg,
 +      selectedColor: tokens.tonal,
 +      side: BorderSide(color: selected ? Colors.transparent : tokens.outline),
 +      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -458,6 +487,10 @@ index 0000000..b30498f
 +      LargeScreenScope.maybeOf(context) != null ? 2 : 8;
 +
 +  final TextStyle? label;
++
++  /// 页面自己的底色。写成透明的话，芯片会露出主题的画布色，电脑白卡上就
++  /// 多出一块灰底。
++  final Color background;
 +  final Color selectedColor;
 +  final BorderSide side;
 +  final EdgeInsets padding;
@@ -476,7 +509,7 @@ index 0000000..b30498f
 +      );
 +}
 diff --git a/lib/widgets/tool_widgets.dart b/lib/widgets/tool_widgets.dart
-index 7026040..44d1c5b 100644
+index 7026040..06ae066 100644
 --- a/lib/widgets/tool_widgets.dart
 +++ b/lib/widgets/tool_widgets.dart
 @@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
@@ -581,23 +614,14 @@ index 7026040..44d1c5b 100644
  ///
  /// The whole tile is the tap target, and it is deliberately flat rather than
  /// Material-elevated so a grid of them reads as a single surface.
-@@ -189,9 +191,7 @@ class ToolCard extends StatelessWidget {
-                   description,
-                   maxLines: 2,
-                   overflow: TextOverflow.ellipsis,
--                  style: theme.textTheme.bodySmall?.copyWith(
--                    color: theme.colorScheme.onSurfaceVariant,
--                  ),
-+                  style: PageText.caption(context),
-                 ),
-               ],
-             ),
-@@ -287,16 +287,14 @@ class _DesktopToolCard extends StatelessWidget {
+@@ -182,16 +184,16 @@ class ToolCard extends StatelessWidget {
                    title,
                    maxLines: 1,
                    overflow: TextOverflow.ellipsis,
 -                  style: theme.textTheme.titleMedium,
-+                  style: theme.textTheme.titleSmall,
++                  style: theme.textTheme.titleMedium?.copyWith(
++                    color: theme.colorScheme.onSurface,
++                  ),
                  ),
                  const SizedBox(height: 4),
                  Text(
@@ -611,7 +635,28 @@ index 7026040..44d1c5b 100644
                  ),
                ],
              ),
-@@ -310,8 +308,8 @@ class _DesktopToolCard extends StatelessWidget {
+@@ -287,16 +289,16 @@ class _DesktopToolCard extends StatelessWidget {
+                   title,
+                   maxLines: 1,
+                   overflow: TextOverflow.ellipsis,
+-                  style: theme.textTheme.titleMedium,
++                  style: theme.textTheme.titleSmall?.copyWith(
++                    color: theme.colorScheme.onSurface,
++                  ),
+                 ),
+                 const SizedBox(height: 4),
+                 Text(
+                   description,
+                   maxLines: 2,
+                   overflow: TextOverflow.ellipsis,
+-                  style: theme.textTheme.bodySmall?.copyWith(
+-                    color: theme.colorScheme.onSurfaceVariant,
+-                  ),
++                  style: PageText.caption(context),
+                 ),
+               ],
+             ),
+@@ -310,8 +312,8 @@ class _DesktopToolCard extends StatelessWidget {
  /// 紧密显示（compact）下的一行工具。
  ///
  /// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
@@ -622,7 +667,7 @@ index 7026040..44d1c5b 100644
  class ToolRow extends StatelessWidget {
    const ToolRow({
      super.key,
-@@ -323,7 +321,8 @@ class ToolRow extends StatelessWidget {
+@@ -323,7 +325,8 @@ class ToolRow extends StatelessWidget {
      this.onToggleFavorite,
      this.favoriteTooltip,
      this.openTooltip,
@@ -632,7 +677,7 @@ index 7026040..44d1c5b 100644
    });
  
    final IconData icon;
-@@ -336,16 +335,22 @@ class ToolRow extends StatelessWidget {
+@@ -336,16 +339,22 @@ class ToolRow extends StatelessWidget {
    final VoidCallback? onToggleFavorite;
    final String? favoriteTooltip;
    final String? openTooltip;
@@ -658,12 +703,14 @@ index 7026040..44d1c5b 100644
          child: InkWell(
            onTap: onTap,
            child: Padding(
-@@ -366,14 +371,14 @@ class ToolRow extends StatelessWidget {
+@@ -366,14 +375,16 @@ class ToolRow extends StatelessWidget {
                          title,
                          maxLines: 1,
                          overflow: TextOverflow.ellipsis,
 -                        style: theme.textTheme.titleSmall,
-+                        style: theme.textTheme.titleMedium,
++                        style: theme.textTheme.titleMedium?.copyWith(
++                          color: theme.colorScheme.onSurface,
++                        ),
                        ),
                        const SizedBox(height: 2),
                        Text(
@@ -675,7 +722,7 @@ index 7026040..44d1c5b 100644
                        ),
                      ],
                    ),
-@@ -619,7 +624,7 @@ class ToolResultCard extends StatelessWidget {
+@@ -619,7 +630,7 @@ class ToolResultCard extends StatelessWidget {
        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
        decoration: BoxDecoration(
          color: theme.colorScheme.surfaceContainerLow,
@@ -685,7 +732,7 @@ index 7026040..44d1c5b 100644
            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
          ),
 diff --git a/lib/widgets/tools_browser.dart b/lib/widgets/tools_browser.dart
-index a434a17..db55705 100644
+index a434a17..260bb52 100644
 --- a/lib/widgets/tools_browser.dart
 +++ b/lib/widgets/tools_browser.dart
 @@ -1,6 +1,7 @@
@@ -802,7 +849,7 @@ index a434a17..db55705 100644
 +        labelPadding: const EdgeInsets.symmetric(horizontal: 7),
 +        padding: style.padding,
 +        selectedColor: style.selectedColor,
-+        backgroundColor: Colors.transparent,
++        backgroundColor: style.background,
 +        side: style.side,
 +        shape: QfliTokens.shape,
 +        visualDensity: VisualDensity.compact,
@@ -855,10 +902,10 @@ index a434a17..db55705 100644
        ],
 diff --git a/test/page_styles_test.dart b/test/page_styles_test.dart
 new file mode 100644
-index 0000000..5a060cb
+index 0000000..cc9c799
 --- /dev/null
 +++ b/test/page_styles_test.dart
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,105 @@
 +import 'package:flutter/material.dart';
 +import 'package:flutter_test/flutter_test.dart';
 +import 'package:qfli_studio_core/shell/large_screen_controller.dart';
@@ -906,6 +953,7 @@ index 0000000..5a060cb
 +      expect(on.label?.color, tokens.onTonal);
 +      expect(on.showCheckmark, isTrue);
 +      final off = PageChipStyle.of(context, selected: false);
++      expect(off.background, tokens.bg);
 +      expect(off.side.color, tokens.outline);
 +      expect(off.label?.color, tokens.mute);
 +      expect(off.showCheckmark, isFalse);
@@ -925,6 +973,7 @@ index 0000000..5a060cb
 +      expect(on.label?.color, tokens.ink);
 +      expect(on.showCheckmark, isFalse);
 +      final off = PageChipStyle.of(context, selected: false);
++      expect(off.background, tokens.card);
 +      expect(off.side, BorderSide.none);
 +      expect(off.label?.color, tokens.mute);
 +    });
@@ -963,7 +1012,7 @@ index 0000000..5a060cb
 +  });
 +}
 diff --git a/test/screenshots/home_sample_shots_test.dart b/test/screenshots/home_sample_shots_test.dart
-index e1773d4..bbfed5a 100644
+index e1773d4..381005f 100644
 --- a/test/screenshots/home_sample_shots_test.dart
 +++ b/test/screenshots/home_sample_shots_test.dart
 @@ -9,6 +9,10 @@
@@ -1047,7 +1096,7 @@ index e1773d4..bbfed5a 100644
      );
      await AppPaths.storageDirectory();
      await _loadRealFonts();
-@@ -310,9 +341,202 @@ void main() {
+@@ -310,9 +341,210 @@ void main() {
          await fixture.close(tester);
        }
      }, skip: !_enabled);
@@ -1103,6 +1152,8 @@ index e1773d4..bbfed5a 100644
 +          () => find.byType(ToolsBrowser).evaluate().isNotEmpty,
 +          'tools-phone-$theme',
 +        );
++        // The density is remembered across the two themes.
++        await _tapFirst(tester, find.text('标准'));
 +        await _settle(tester);
 +        await _capture(tester, 'sample-tools-phone-$theme.png');
 +        await _tapFirst(tester, find.text('紧凑'));
@@ -1139,8 +1190,14 @@ index e1773d4..bbfed5a 100644
 +        // project's agent card on the right.
 +        await _tapFirst(tester, find.text('文章页加目录'));
 +        await _settle(tester);
-+        await _tapFirst(tester, find.byTooltip('放大到中间'));
++        fixture.addTranscript();
 +        await _settle(tester);
++        await _capture(tester, '$name-agent.png');
++        final expand = find.byKey(const ValueKey('side-session-expand'));
++        if (expand.evaluate().isNotEmpty) {
++          await _tapFirst(tester, expand);
++          await _settle(tester);
++        }
 +        fixture.addTranscript();
 +        await _settle(tester);
 +        await _capture(tester, '$name-things.png');
@@ -1250,7 +1307,7 @@ index e1773d4..bbfed5a 100644
  Future<void> _tapScope(WidgetTester tester, String scope) async {
    final tab = find.byKey(ValueKey('home-scope-tab-$scope'));
    await tester.ensureVisible(tab);
-@@ -385,6 +609,7 @@ class _Fixture {
+@@ -385,6 +617,7 @@ class _Fixture {
      this.auth,
      this.github,
      this.workspaces,
@@ -1258,7 +1315,7 @@ index e1773d4..bbfed5a 100644
    );
  
    final Directory directory;
-@@ -394,6 +619,57 @@ class _Fixture {
+@@ -394,6 +627,57 @@ class _Fixture {
    final GitHubAuthController github;
    final WorkspaceStore workspaces;
  
@@ -1274,8 +1331,8 @@ index e1773d4..bbfed5a 100644
 +
 +void main() {
 +  final article = Article(
-+    title: '第一篇',
-+    body: '# 开头\\n正文\\n## 目录\\n更多',
++    title: 'Hello',
++    body: '# Start\\nFirst post.\\n## Next\\nMore soon.',
 +  );
 +  for (final heading in article.outline) {
 +    print(heading);
@@ -1316,7 +1373,7 @@ index e1773d4..bbfed5a 100644
    static Future<_Fixture> create(Directory root, String theme) async {
      final directory = await root.createTemp('scene-');
      final now = DateTime.now();
-@@ -434,22 +710,31 @@ class _Fixture {
+@@ -434,22 +718,31 @@ class _Fixture {
        cwd: p.join(directory.path, project),
        updatedAt: now.subtract(ago),
      );
@@ -1356,7 +1413,7 @@ index e1773d4..bbfed5a 100644
          ),
          FakeHarnessHost(
            id: 'vps',
-@@ -483,6 +768,7 @@ class _Fixture {
+@@ -483,6 +776,7 @@ class _Fixture {
        auth,
        GitHubAuthController(credentialStore: _EmptyCredentialStore()),
        WorkspaceStore(root: Directory(p.join(directory.path, 'workspaces'))),
@@ -1364,6 +1421,20 @@ index e1773d4..bbfed5a 100644
      );
    }
  
+@@ -613,6 +907,13 @@ Future<void> _loadRealFonts() async {
+     );
+   }
+   await mono.load();
++  final system = FontLoader('monospace');
++  for (final face in ['Regular', 'Bold']) {
++    system.addFont(
++      rootBundle.load('assets/fonts/roboto_mono/static/RobotoMono-$face.ttf'),
++    );
++  }
++  await system.load();
+   await (FontLoader(
+     'MaterialIcons',
+   )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
 diff --git a/test/theme/qfli_tokens_source_test.dart b/test/theme/qfli_tokens_source_test.dart
 index 8b3838f..6adc7d6 100644
 --- a/test/theme/qfli_tokens_source_test.dart

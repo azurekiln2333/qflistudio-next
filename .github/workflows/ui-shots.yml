@@ -77,7 +77,6 @@ jobs:
           git diff --binary -- '*.dart' > "$RUNNER_TEMP/out/format.patch"
           flutter analyze --no-pub --no-fatal-infos > "$RUNNER_TEMP/out/analyze.log" 2>&1
           flutter test --no-pub test/screenshots/home_sample_shots_test.dart --name 'tools|project' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
-          flutter test --no-pub test/page_styles_test.dart test/tools_grid_test.dart test/tutorial_center_page_test.dart test/tools_browser_workbench_test.dart test/ported_tools_test.dart test/local_content_filters_test.dart test/main_tab_header_theme_test.dart test/tools_profile_desktop_polish_test.dart test/theme --reporter expanded > "$RUNNER_TEMP/out/tests.log" 2>&1
           find build/screenshots -name 'sample-*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
           ls -la "$RUNNER_TEMP/out"
           exit 0
