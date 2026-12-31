@@ -148,16 +148,17 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   if (frameless_) {
-    // Borderless but resizable: keep WS_THICKFRAME so edge resize works,
-    // remove the caption and system menu. WM_NCHITTEST maps the caption and
-    // button zones manually.
-    LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
-    style &= ~(WS_CAPTION | WS_SYSMENU);
-    style |= WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    SetWindowLongPtr(window, GWL_STYLE, style);
-    // DwmExtendFrameIntoClientArea removes the remaining 1px non-client
-    // border so the Flutter title bar can paint flush to the window edge.
-    // The window stays fully opaque: no Mica / Acrylic glass margins.
+    // Borderless but resizable. Keep the full WS_OVERLAPPEDWINDOW style
+    // (WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX |
+    // WS_MAXIMIZEBOX): DWM, the hung-window ghost manager, Alt-Tab and the
+    // taskbar all key off the standard styles to activate and switch to the
+    // window. The frame is removed visually in WM_NCCALCSIZE instead of by
+    // stripping styles (the VS Code / Chromium / Windows Terminal approach).
+    //
+    // DwmExtendFrameIntoClientArea with a 1px bottom glass margin keeps the
+    // DWM shadow and the Windows 11 rounded corners while the client area
+    // covers the rest of the window. The window stays fully opaque:
+    // no Mica / Acrylic glass margins.
     MARGINS margins = {0, 0, 0, 1};
     DwmExtendFrameIntoClientArea(window, &margins);
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
@@ -263,10 +264,42 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      // Forward activation to the Flutter child only when this window gains
+      // activation. Grabbing focus while being deactivated (WA_INACTIVE)
+      // fights the window that is supposed to come to the foreground, and
+      // swallowing the message (return 0) breaks the normal activation
+      // sequence used by Alt-Tab and the taskbar. Always fall through to
+      // DefWindowProc.
+      if (LOWORD(wparam) != WA_INACTIVE && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
+      break;
+
+    case WM_NCCALCSIZE: {
+      // Frameless: keep the standard styles but report no non-client area,
+      // so the client rect covers the whole window and the Flutter title
+      // bar paints flush to the top edge. wparam == TRUE delivers an
+      // NCCALCSIZE_PARAMS whose rgrc[0] we adjust in place and return 0.
+      if (!frameless_ || wparam != TRUE) break;
+      if (IsZoomed(hwnd)) {
+        // Maximized frameless windows overhang the monitor by the invisible
+        // frame borders; clamp the client rect to the work area so the
+        // taskbar (including auto-hide) is never covered. Multi-monitor and
+        // mixed-DPI setups are resolved through the window's own monitor.
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor != nullptr) {
+          MONITORINFO info{};
+          info.cbSize = sizeof(info);
+          if (GetMonitorInfo(monitor, &info)) {
+            auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+            params->rgrc[0] = info.rcWork;
+          }
+        }
+      }
+      // Not maximized: keep rgrc[0] as proposed (0 inset on every edge, so
+      // the title bar stays flush with the window top).
       return 0;
+    }
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateDarkMode(hwnd);
