@@ -1,5 +1,969 @@
+diff --git a/lib/pages/local_content_pages.dart b/lib/pages/local_content_pages.dart
+index 99dbc07..878bc86 100644
+--- a/lib/pages/local_content_pages.dart
++++ b/lib/pages/local_content_pages.dart
+@@ -18,6 +18,7 @@ import '../services/example_code_store.dart';
+ import '../widgets/code_snippet.dart';
+ import '../widgets/collapsed_search_field.dart';
+ import '../widgets/language_badge.dart';
++import '../widgets/page_styles.dart';
+ import '../widgets/workbench_tokens.dart';
+ import '../theme/qfli_tokens.dart';
+ 
+@@ -651,7 +652,6 @@ class _TutorialListState extends State<_TutorialList> {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final theme = Theme.of(context);
+     final presentation = _resolvePresentation();
+     final rows = presentation.rows;
+     final labels = _ContentLabels(context);
+@@ -685,9 +685,7 @@ class _TutorialListState extends State<_TutorialList> {
+                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
+                   child: Text(
+                     entry.chapter.title,
+-                    style: theme.textTheme.titleSmall?.copyWith(
+-                      color: theme.colorScheme.primary,
+-                    ),
++                    style: PageText.group(context),
+                   ),
+                 ),
+               ),
+@@ -737,15 +735,18 @@ class _TutorialListState extends State<_TutorialList> {
+         if (lesson == null) {
+           return Padding(
+             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
++            // 章名和课名常常一样，用说明的字号，不抢下面那行的标题。
+             child: Text(
+               row.chapter.title,
+-              style: theme.textTheme.titleSmall?.copyWith(
+-                color: theme.colorScheme.primary,
+-              ),
++              style: PageText.caption(
++                context,
++              )?.copyWith(fontWeight: FontWeight.w600),
+             ),
+           );
+         }
+         return _ContentRowTile(
++          first: rows[index - 2].lesson == null,
++          last: index == rows.length || rows[index].lesson == null,
+           leading: const Icon(Icons.menu_book_outlined),
+           title: _ContentTitle(
+             title: lesson.title,
+@@ -992,6 +993,8 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
+         if (items.isEmpty) return _emptyResults(context);
+         final example = items[index - 1];
+         return _ContentRowTile(
++          first: index == 1,
++          last: index == items.length,
+           leading: const Icon(Icons.code_outlined),
+           title: _ContentTitle(
+             title: example.title,
+@@ -1251,7 +1254,7 @@ class _ContentFilterBar extends StatelessWidget {
+             mainAxisSize: MainAxisSize.min,
+             children: [
+               for (final (index, chip) in levelChips.indexed) ...[
+-                if (index > 0) const SizedBox(width: 8),
++                if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
+                 chip,
+               ],
+             ],
+@@ -1365,7 +1368,7 @@ class _ContentFilterBar extends StatelessWidget {
+             spacing: 8,
+             overflowSpacing: 4,
+             children: [
+-              Text(resultLabel, style: Theme.of(context).textTheme.bodyMedium),
++              Text(resultLabel, style: PageText.caption(context)),
+               if (selection.active)
+                 TextButton.icon(
+                   key: const ValueKey('content-reset'),
+@@ -1384,8 +1387,7 @@ class _ContentFilterBar extends StatelessWidget {
+   }
+ }
+ 
+-/// 低噪过滤芯片：选中态用柔和 tonal 底与 onTonal 字，未选中透明底加 1px
+-/// 细边框，不显示选中勾，圆角统一 8。
++/// 语言和难度的筛选条，样子跟首页一致（[PageChipStyle]）。
+ ChoiceChip _filterChip(
+   BuildContext context, {
+   required Key key,
+@@ -1393,25 +1395,23 @@ ChoiceChip _filterChip(
+   required bool selected,
+   required ValueChanged<bool> onSelected,
+ }) {
+-  final tokens = qfliTokens(context);
+-  final theme = Theme.of(context);
++  final style = PageChipStyle.of(context, selected: selected);
+   return ChoiceChip(
+     key: key,
+     label: Text(label),
+     selected: selected,
+     onSelected: onSelected,
+-    showCheckmark: false,
++    showCheckmark: style.showCheckmark,
++    checkmarkColor: style.checkmarkColor,
+     elevation: 0,
+     pressElevation: 0,
+-    labelStyle: theme.textTheme.labelLarge?.copyWith(
+-      color: selected ? tokens.onTonal : tokens.mute,
+-    ),
+-    selectedColor: tokens.tonal,
++    labelStyle: style.label,
++    labelPadding: const EdgeInsets.symmetric(horizontal: 7),
++    padding: style.padding,
++    selectedColor: style.selectedColor,
+     backgroundColor: Colors.transparent,
+     surfaceTintColor: Colors.transparent,
+-    side: selected
+-        ? const BorderSide(color: Colors.transparent)
+-        : BorderSide(color: tokens.outline),
++    side: style.side,
+     shape: QfliTokens.shape,
+     visualDensity: VisualDensity.compact,
+   );
+@@ -1434,7 +1434,7 @@ class _SingleLineChipRow extends StatelessWidget {
+       crossAxisAlignment: CrossAxisAlignment.center,
+       children: [
+         for (final (index, child) in children.indexed) ...[
+-          if (index > 0) const SizedBox(width: 8),
++          if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
+           child,
+         ],
+       ],
+@@ -1448,10 +1448,12 @@ Widget _emptyResults(BuildContext context) => Padding(
+   child: Text(_ContentLabels(context).noResults, textAlign: TextAlign.center),
+ );
+ 
+-/// One row of the mint list block: rounded 8 surface with a 2px gap between
+-/// rows, replacing bare ListTiles on a plain background.
++/// One row of the list block: only the block's outer corners are rounded, with
++/// a 2px gap between rows.
+ class _ContentRowTile extends StatelessWidget {
+   const _ContentRowTile({
++    required this.first,
++    required this.last,
+     required this.leading,
+     required this.title,
+     required this.subtitle,
+@@ -1459,6 +1461,8 @@ class _ContentRowTile extends StatelessWidget {
+     required this.onTap,
+   });
+ 
++  final bool first;
++  final bool last;
+   final Widget leading;
+   final Widget title;
+   final Widget subtitle;
+@@ -1467,14 +1471,22 @@ class _ContentRowTile extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
++    final theme = Theme.of(context);
+     return Padding(
+-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
++      padding: const EdgeInsets.symmetric(
++        horizontal: 16,
++        vertical: PageListBlock.gap / 2,
++      ),
+       child: Material(
+-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+-        borderRadius: QfliTokens.radiusAll,
++        color: theme.colorScheme.surfaceContainerLow,
++        borderRadius: PageListBlock.radius(first: first, last: last),
+         clipBehavior: Clip.antiAlias,
+         child: ListTile(
+           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
++          titleTextStyle: theme.textTheme.titleMedium?.copyWith(
++            color: theme.colorScheme.onSurface,
++          ),
++          subtitleTextStyle: PageText.caption(context),
+           leading: leading,
+           title: title,
+           subtitle: subtitle,
+@@ -1881,7 +1893,7 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
+     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
+     child: Row(
+       children: [
+-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
++        Text(title, style: Theme.of(context).textTheme.titleLarge),
+         const SizedBox(width: 16),
+         _SectionCapsule(
+           tutorialLabel: tutorialLabel,
+@@ -1898,8 +1910,8 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
+ 
+ /// The two-section capsule switcher of the merged tutorial page.
+ ///
+-/// A sunk track with two segments; the selected segment reads from the soft
+-/// tonal container. It drives the same selection callback as the phone tab
++/// An outlined track with two segments; the selected one is sunk with ink text,
++/// like the home filters. It drives the same selection callback as the phone tab
+ /// row, so both keep-alive sections stay untouched.
+ class _SectionCapsule extends StatelessWidget {
+   const _SectionCapsule({
+@@ -1921,7 +1933,6 @@ class _SectionCapsule extends StatelessWidget {
+       height: 32,
+       padding: const EdgeInsets.all(3),
+       decoration: BoxDecoration(
+-        color: tokens.sunk,
+         border: Border.all(color: tokens.line),
+         borderRadius: QfliTokens.radiusAll,
+       ),
+@@ -1956,7 +1967,6 @@ class _SectionCapsule extends StatelessWidget {
+     required VoidCallback onTap,
+   }) {
+     final tokens = qfliTokens(context);
+-    final theme = Theme.of(context);
+     return InkWell(
+       key: key,
+       borderRadius: QfliTokens.radiusAll,
+@@ -1966,16 +1976,14 @@ class _SectionCapsule extends StatelessWidget {
+         padding: const EdgeInsets.symmetric(horizontal: 14),
+         alignment: Alignment.center,
+         decoration: BoxDecoration(
+-          color: selected ? tokens.tonal : Colors.transparent,
++          color: selected ? tokens.sunk : Colors.transparent,
+           borderRadius: QfliTokens.radiusAll,
+         ),
+         child: Text(
+           label,
+           maxLines: 1,
+           softWrap: false,
+-          style: theme.textTheme.labelLarge?.copyWith(
+-            color: selected ? tokens.onTonal : tokens.mute,
+-          ),
++          style: PageChipStyle.of(context, selected: selected).label,
+         ),
+       ),
+     );
+@@ -1990,7 +1998,7 @@ class _LargeScreenPageHeader extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) => Padding(
+     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
+-    child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
++    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+   );
+ }
+ 
+@@ -2072,7 +2080,11 @@ class _LargeScreenContentGridCard extends StatelessWidget {
+                       child: Row(
+                         children: [
+                           if (language.isNotEmpty)
+-                            LanguageBadge(language: language, size: 20),
++                            LanguageBadge(
++                              language: language,
++                              size: 20,
++                              filled: false,
++                            ),
+                           if (levelLabel.isNotEmpty) ...[
+                             const SizedBox(width: 8),
+                             _LevelTag(label: levelLabel),
+@@ -2141,7 +2153,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
+   }
+ }
+ 
+-/// 难度标签：1px 细边框小标签，与语言徽标并排，不抢视觉。
++/// 难度标签：高度不到 24 的小标签不画底和边框，只用字的颜色。
+ class _LevelTag extends StatelessWidget {
+   const _LevelTag({required this.label});
+ 
+@@ -2150,22 +2162,19 @@ class _LevelTag extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) {
+     final tokens = qfliTokens(context);
+-    return Container(
++    return SizedBox(
+       height: 20,
+-      padding: const EdgeInsets.symmetric(horizontal: 6),
+-      decoration: BoxDecoration(
+-        border: Border.all(color: tokens.outline),
+-        borderRadius: QfliTokens.radiusAll,
+-      ),
+-      alignment: Alignment.center,
+-      child: Text(
+-        label,
+-        maxLines: 1,
+-        softWrap: false,
+-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+-          fontSize: LanguageBadge.labelFontSize,
+-          height: 1.1,
+-          color: tokens.mute,
++      child: Center(
++        widthFactor: 1,
++        child: Text(
++          label,
++          maxLines: 1,
++          softWrap: false,
++          style: Theme.of(context).textTheme.labelSmall?.copyWith(
++            fontSize: LanguageBadge.labelFontSize,
++            height: 1.1,
++            color: tokens.mute,
++          ),
+         ),
+       ),
+     );
+@@ -2266,8 +2275,9 @@ class _LessonTryButton extends StatelessWidget {
+   }
+ }
+ 
+-/// 示例卡片的「导入新建项目」按钮：品牌色主 CTA，直接复用详情页的
+-/// 导入流程（与 [CodeSnippet] 同一条验证过的路径）。
++/// 示例卡片的「导入新建项目」按钮：一屏里有很多个，所以用次按钮的薄荷
++/// 底，不用实心绿。直接复用详情页的导入流程（与 [CodeSnippet] 同一条
++/// 验证过的路径）。
+ class _ImportExampleButton extends StatefulWidget {
+   const _ImportExampleButton({
+     required this.example,
+@@ -2317,8 +2327,8 @@ class _ImportExampleButtonState extends State<_ImportExampleButton> {
+           : const Icon(Icons.drive_file_move_outlined, size: 16),
+       label: Text(StudioLocalizations.of(context).importExampleProject),
+       style: FilledButton.styleFrom(
+-        backgroundColor: tokens.brand,
+-        foregroundColor: tokens.onBrand,
++        backgroundColor: tokens.tonal,
++        foregroundColor: tokens.onTonal,
+         minimumSize: const Size(0, 30),
+         padding: const EdgeInsets.symmetric(horizontal: 12),
+         textStyle: Theme.of(context).textTheme.labelLarge,
+diff --git a/lib/pages/quick_tools_page.dart b/lib/pages/quick_tools_page.dart
+index d14a488..ab3ccb1 100644
+--- a/lib/pages/quick_tools_page.dart
++++ b/lib/pages/quick_tools_page.dart
+@@ -95,7 +95,7 @@ class FunctionsTab extends StatelessWidget {
+                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
+                   child: Text(
+                     l10n.tools,
+-                    style: Theme.of(context).textTheme.headlineSmall,
++                    style: Theme.of(context).textTheme.titleLarge,
+                   ),
+                 ),
+                 Expanded(child: body),
+diff --git a/lib/pages/tools_grid.dart b/lib/pages/tools_grid.dart
+index c9e8827..f644372 100644
+--- a/lib/pages/tools_grid.dart
++++ b/lib/pages/tools_grid.dart
+@@ -3,6 +3,7 @@ import 'dart:async';
+ import 'package:flutter/material.dart';
+ 
+ import '../tools/tool_state_store.dart';
++import '../widgets/page_styles.dart';
+ import '../widgets/tool_widgets.dart';
+ import '../widgets/tools_browser.dart';
+ import 'content_tools_pages.dart';
+@@ -263,8 +264,8 @@ class ToolsGridSliver extends StatelessWidget {
+     // Each card has one title line and up to two description lines. Preserve
+     // normal geometry and reserve the extra line height requested by the user.
+     final extraTextHeight =
+-        extraLineHeight(textTheme.titleSmall, 14) +
+-        2 * extraLineHeight(textTheme.bodySmall, 12);
++        extraLineHeight(textTheme.titleMedium, 16) +
++        2 * extraLineHeight(PageText.caption(context), 14);
+     return SliverGrid(
+       delegate: SliverChildBuilderDelegate((context, index) {
+         final tool = tools[index];
+diff --git a/lib/widgets/page_styles.dart b/lib/widgets/page_styles.dart
+new file mode 100644
+index 0000000..b30498f
+--- /dev/null
++++ b/lib/widgets/page_styles.dart
+@@ -0,0 +1,108 @@
++import 'package:flutter/material.dart';
++
++import '../shell/large_screen_controller.dart';
++import '../theme/qfli_tokens.dart';
++
++/// 教程页和工具页跟首页共用的字号（design.md 的字体表）。
++///
++/// 电脑的数写全：平板也用大屏布局，但它的主题还是手机字号。
++abstract final class PageText {
++  static bool _desktop(BuildContext context) =>
++      LargeScreenScope.maybeOf(context) != null;
++
++  /// 分组标题：手机 22/28，电脑是 12/17 的灰字。
++  static TextStyle? group(BuildContext context) {
++    final text = Theme.of(context).textTheme;
++    final tokens = qfliTokens(context);
++    if (_desktop(context)) {
++      return text.labelSmall?.copyWith(
++        fontSize: 12,
++        height: 17 / 12,
++        fontWeight: FontWeight.w500,
++        color: tokens.mute,
++      );
++    }
++    return text.titleLarge?.copyWith(color: tokens.ink);
++  }
++
++  /// 说明：手机 14/20，电脑 12.5/18，都是灰字。
++  static TextStyle? caption(BuildContext context) {
++    final desktop = _desktop(context);
++    return Theme.of(context).textTheme.bodyMedium?.copyWith(
++      fontSize: desktop ? 12.5 : 14,
++      height: desktop ? 18 / 12.5 : 20 / 14,
++      color: qfliTokens(context).mute,
++    );
++  }
++}
++
++/// 筛选条的样子，跟首页一致。
++///
++/// 手机：选中是薄荷底加勾，没选中是一圈细边框。电脑：选中是灰底深字，
++/// 没选中只有字。
++@immutable
++class PageChipStyle {
++  const PageChipStyle._({
++    required this.label,
++    required this.selectedColor,
++    required this.side,
++    required this.padding,
++    required this.showCheckmark,
++    required this.checkmarkColor,
++  });
++
++  factory PageChipStyle.of(BuildContext context, {required bool selected}) {
++    final tokens = qfliTokens(context);
++    final base = Theme.of(context).textTheme.labelLarge;
++    if (LargeScreenScope.maybeOf(context) != null) {
++      return PageChipStyle._(
++        label: base?.copyWith(
++          fontSize: 13.5,
++          height: 20 / 13.5,
++          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
++          color: selected ? tokens.ink : tokens.mute,
++        ),
++        selectedColor: tokens.sunk,
++        side: BorderSide.none,
++        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
++        showCheckmark: false,
++        checkmarkColor: tokens.ink,
++      );
++    }
++    return PageChipStyle._(
++      label: base?.copyWith(
++        fontSize: 14,
++        height: 20 / 14,
++        fontWeight: FontWeight.w600,
++        color: selected ? tokens.onTonal : tokens.mute,
++      ),
++      selectedColor: tokens.tonal,
++      side: BorderSide(color: selected ? Colors.transparent : tokens.outline),
++      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
++      showCheckmark: selected,
++      checkmarkColor: tokens.onTonal,
++    );
++  }
++
++  /// 两个筛选条之间的距离。
++  static double gap(BuildContext context) =>
++      LargeScreenScope.maybeOf(context) != null ? 2 : 8;
++
++  final TextStyle? label;
++  final Color selectedColor;
++  final BorderSide side;
++  final EdgeInsets padding;
++  final bool showCheckmark;
++  final Color checkmarkColor;
++}
++
++/// 一组列表是一整块：外面四个角是统一的圆角，行之间只留 2 的缝。
++abstract final class PageListBlock {
++  static const double gap = 2;
++
++  static BorderRadius radius({required bool first, required bool last}) =>
++      BorderRadius.vertical(
++        top: first ? const Radius.circular(QfliTokens.radius) : Radius.zero,
++        bottom: last ? const Radius.circular(QfliTokens.radius) : Radius.zero,
++      );
++}
+diff --git a/lib/widgets/tool_widgets.dart b/lib/widgets/tool_widgets.dart
+index 7026040..44d1c5b 100644
+--- a/lib/widgets/tool_widgets.dart
++++ b/lib/widgets/tool_widgets.dart
+@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
+ 
+ import '../shell/large_screen_controller.dart';
+ import '../theme/qfli_tokens.dart';
++import 'page_styles.dart';
+ 
+ /// Design tokens shared by offline tool cards and detail pages.
+ ///
+-/// Mirrors the visual language of the sibling `netrix` tool app: Material 3
+-/// `ColorScheme`, flat cards with a hairline outline, 12 px radii, and a
+-/// section heading built from a primary-coloured icon plus a title/subtitle
+-/// pair. Kept in one place so the grid and the details cannot drift apart.
++/// Card heights follow the sibling `netrix` tool app; colours, type, spacing
++/// and the single corner follow the workbench design. Kept in one place so the
++/// grid and the details cannot drift apart.
+ abstract final class ToolsTheme {
+   /// Horizontal page padding: tight on phones, wider on tablets.
+   static double horizontalPadding(double width) =>
+@@ -22,24 +22,27 @@ abstract final class ToolsTheme {
+   static const double contentMaxWidth = 1000;
+ 
+   /// Maximum card width for standalone inline grids. The tools browser uses
+-  /// the user's saved column count instead. Height and spacing match netrix.
++  /// the user's saved column count instead. The height matches netrix; the
++  /// phone gap and padding are the design's 8 and 16.
+   static const double cardMaxWidth = 360;
+   static const double cardHeight = 176;
+-  static const double cardSpacing = 14;
++  static const double cardSpacing = 8;
+ 
+   /// 桌面卡片间距与最小卡宽（design.md 间距表：卡片间距 12；网格 2–4 列自适应）。
+   static const double desktopCardSpacing = 12;
+   static const double desktopCardMinWidth = 280;
+   static const int desktopMaxColumns = 4;
+ 
+-  static const double cardRadius = 12;
+-  static const double cardPadding = 14;
++  static const double cardPadding = 16;
++
++  /// Height of one row in the compact list.
++  static const double rowHeight = 72;
+ 
+   /// The card surface: flat, outlined, and tinted from the scheme so it works
+   /// in light and dark without hard-coded colours.
+   static BoxDecoration cardDecoration(ColorScheme scheme) => BoxDecoration(
+     color: scheme.surfaceContainerLow,
+-    borderRadius: BorderRadius.circular(cardRadius),
++    borderRadius: QfliTokens.radiusAll,
+     border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+   );
+ }
+@@ -62,28 +65,27 @@ class ToolsSectionHeading extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final theme = Theme.of(context);
++    final desktop = LargeScreenScope.maybeOf(context) != null;
+     return Row(
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+         Padding(
+-          padding: const EdgeInsets.only(top: 2),
+-          child: Icon(icon, size: 20, color: theme.colorScheme.primary),
++          padding: EdgeInsets.only(top: desktop ? 0 : 4),
++          child: Icon(
++            icon,
++            size: desktop ? 16 : 20,
++            color: qfliTokens(context).mute,
++          ),
+         ),
+         const SizedBox(width: 8),
+         Expanded(
+           child: Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+-              Text(title, style: theme.textTheme.titleMedium),
++              Text(title, style: PageText.group(context)),
+               if (subtitle != null) ...[
+                 const SizedBox(height: 2),
+-                Text(
+-                  subtitle!,
+-                  style: theme.textTheme.bodySmall?.copyWith(
+-                    color: theme.colorScheme.onSurfaceVariant,
+-                  ),
+-                ),
++                Text(subtitle!, style: PageText.caption(context)),
+               ],
+             ],
+           ),
+@@ -95,9 +97,9 @@ class ToolsSectionHeading extends StatelessWidget {
+ 
+ /// One tool tile: icon, name and a one-line description.
+ ///
+-/// Layout copied from netrix's `_ToolCard`: a 14 px padded `Card`, a header row
+-/// with the category icon, the favourite toggle and the open button, then the
+-/// title (`titleMedium`) and a two-line description (`bodySmall`).
++/// Layout copied from netrix's `_ToolCard`: a padded `Card`, a header row with
++/// the category icon, the favourite toggle and the open button, then the title
++/// and a two-line description.
+ ///
+ /// The whole tile is the tap target, and it is deliberately flat rather than
+ /// Material-elevated so a grid of them reads as a single surface.
+@@ -189,9 +191,7 @@ class ToolCard extends StatelessWidget {
+                   description,
+                   maxLines: 2,
+                   overflow: TextOverflow.ellipsis,
+-                  style: theme.textTheme.bodySmall?.copyWith(
+-                    color: theme.colorScheme.onSurfaceVariant,
+-                  ),
++                  style: PageText.caption(context),
+                 ),
+               ],
+             ),
+@@ -287,16 +287,14 @@ class _DesktopToolCard extends StatelessWidget {
+                   title,
+                   maxLines: 1,
+                   overflow: TextOverflow.ellipsis,
+-                  style: theme.textTheme.titleMedium,
++                  style: theme.textTheme.titleSmall,
+                 ),
+                 const SizedBox(height: 4),
+                 Text(
+                   description,
+                   maxLines: 2,
+                   overflow: TextOverflow.ellipsis,
+-                  style: theme.textTheme.bodySmall?.copyWith(
+-                    color: theme.colorScheme.onSurfaceVariant,
+-                  ),
++                  style: PageText.caption(context),
+                 ),
+               ],
+             ),
+@@ -310,8 +308,8 @@ class _DesktopToolCard extends StatelessWidget {
+ /// 紧密显示（compact）下的一行工具。
+ ///
+ /// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
+-/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 68，外面再留
+-/// 10 的间距（由调用方给出），与 netrix 的 78 槽位相同。
++/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 72，一组行连成
++/// 一整块：[first] 和 [last] 决定哪几个角是圆的，行间的缝由调用方留。
+ class ToolRow extends StatelessWidget {
+   const ToolRow({
+     super.key,
+@@ -323,7 +321,8 @@ class ToolRow extends StatelessWidget {
+     this.onToggleFavorite,
+     this.favoriteTooltip,
+     this.openTooltip,
+-    this.margin = EdgeInsets.zero,
++    this.first = true,
++    this.last = true,
+   });
+ 
+   final IconData icon;
+@@ -336,16 +335,22 @@ class ToolRow extends StatelessWidget {
+   final VoidCallback? onToggleFavorite;
+   final String? favoriteTooltip;
+   final String? openTooltip;
+-  final EdgeInsetsGeometry margin;
++
++  /// 是不是这一组的第一行和最后一行。
++  final bool first;
++  final bool last;
+ 
+   @override
+   Widget build(BuildContext context) {
+     final theme = Theme.of(context);
+     return SizedBox(
+-      height: 68,
++      height: ToolsTheme.rowHeight,
+       child: Card(
+         clipBehavior: Clip.antiAlias,
+-        margin: margin,
++        margin: EdgeInsets.zero,
++        shape: RoundedRectangleBorder(
++          borderRadius: PageListBlock.radius(first: first, last: last),
++        ),
+         child: InkWell(
+           onTap: onTap,
+           child: Padding(
+@@ -366,14 +371,14 @@ class ToolRow extends StatelessWidget {
+                         title,
+                         maxLines: 1,
+                         overflow: TextOverflow.ellipsis,
+-                        style: theme.textTheme.titleSmall,
++                        style: theme.textTheme.titleMedium,
+                       ),
+                       const SizedBox(height: 2),
+                       Text(
+                         subtitle,
+                         maxLines: 1,
+                         overflow: TextOverflow.ellipsis,
+-                        style: theme.textTheme.bodySmall,
++                        style: PageText.caption(context),
+                       ),
+                     ],
+                   ),
+@@ -619,7 +624,7 @@ class ToolResultCard extends StatelessWidget {
+       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+       decoration: BoxDecoration(
+         color: theme.colorScheme.surfaceContainerLow,
+-        borderRadius: BorderRadius.circular(ToolsTheme.cardRadius),
++        borderRadius: QfliTokens.radiusAll,
+         border: Border.all(
+           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+         ),
+diff --git a/lib/widgets/tools_browser.dart b/lib/widgets/tools_browser.dart
+index a434a17..db55705 100644
+--- a/lib/widgets/tools_browser.dart
++++ b/lib/widgets/tools_browser.dart
+@@ -1,6 +1,7 @@
+ import 'package:flutter/material.dart';
+ 
+ import '../shell/large_screen_controller.dart';
++import '../theme/qfli_tokens.dart';
+ import '../tools/ported/models.dart' as netrix;
+ import '../tools/ported/netrix_localizations.dart';
+ import '../tools/ported/netrix_tool_page.dart';
+@@ -8,6 +9,7 @@ import '../tools/ported_tool.dart';
+ import '../tools/ported_tools.dart';
+ import '../tools/tool_audience.dart';
+ import '../tools/tool_state_store.dart';
++import 'page_styles.dart';
+ import 'tool_widgets.dart';
+ 
+ /// 工具页的一行内容，既有工具和移植工具共用。
+@@ -320,7 +322,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
+     final scaler = MediaQuery.textScalerOf(context);
+     final extraTextHeight =
+         _extraLineHeight(scaler, textTheme.titleMedium, 16) +
+-        2 * _extraLineHeight(scaler, textTheme.bodySmall, 12);
++        2 * _extraLineHeight(scaler, PageText.caption(context), 14);
+     final workbench = LargeScreenScope.maybeOf(context) != null;
+     final delegate = SliverChildBuilderDelegate((context, index) {
+       final entry = entries[index];
+@@ -373,23 +375,25 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
+     );
+   }
+ 
+-  /// 紧密显示：每行一个工具，与 netrix 的紧凑行一致。
++  /// 紧密显示：每行一个工具，一组连成一整块。
+   Widget _rowsSliver(List<ToolsBrowserEntry> entries) {
+     final strings = NetrixLocalizations.of(context);
+     final textTheme = Theme.of(context).textTheme;
+     final scaler = MediaQuery.textScalerOf(context);
+     final extraTextHeight =
+-        _extraLineHeight(scaler, textTheme.titleSmall, 14) +
+-        _extraLineHeight(scaler, textTheme.bodySmall, 12);
++        _extraLineHeight(scaler, textTheme.titleMedium, 16) +
++        _extraLineHeight(scaler, PageText.caption(context), 14);
+     return SliverList(
+       delegate: SliverChildBuilderDelegate((context, index) {
+         final entry = entries[index];
+         final isFavorite = _state.favorites.contains(entry.id);
+         return SizedBox(
+-          height: 78 + extraTextHeight,
++          height: ToolsTheme.rowHeight + PageListBlock.gap + extraTextHeight,
+           child: Padding(
+-            padding: const EdgeInsets.only(bottom: 10),
++            padding: const EdgeInsets.only(bottom: PageListBlock.gap),
+             child: ToolRow(
++              first: index == 0,
++              last: index == entries.length - 1,
+               icon: entry.icon,
+               title: entry.title,
+               subtitle: entry.subtitle,
+@@ -456,13 +460,66 @@ class _ToolsBrowserHeader extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
++    final theme = Theme.of(context);
++    final tokens = qfliTokens(context);
++    // 搜索框是一块 container 底色，手机高 48，电脑高 34。
++    final height = automaticGrid ? 34.0 : 48.0;
+     final search = TextField(
+       controller: searchController,
++      style: theme.textTheme.bodyLarge,
+       decoration: InputDecoration(
+-        prefixIcon: const Icon(Icons.search),
++        filled: true,
++        fillColor: tokens.container,
++        isDense: true,
++        contentPadding: EdgeInsets.symmetric(
++          horizontal: 12,
++          vertical: automaticGrid ? 7 : 12,
++        ),
++        prefixIcon: Icon(
++          Icons.search,
++          size: automaticGrid ? 18 : 24,
++          color: tokens.mute,
++        ),
++        prefixIconConstraints: BoxConstraints(
++          minWidth: automaticGrid ? 38 : 48,
++          minHeight: height,
++        ),
+         hintText: strings.searchTools,
++        hintStyle: theme.textTheme.bodyLarge?.copyWith(color: tokens.mute),
++        enabledBorder: const OutlineInputBorder(
++          borderRadius: QfliTokens.radiusAll,
++          borderSide: BorderSide.none,
++        ),
+       ),
+     );
++    Widget chip({
++      required String label,
++      required bool selected,
++      required VoidCallback onSelected,
++      IconData? icon,
++    }) {
++      final style = PageChipStyle.of(context, selected: selected);
++      return FilterChip(
++        // 选中的勾占图标的位置，两个不叠在一起。
++        avatar: icon == null || style.showCheckmark
++            ? null
++            : Icon(icon, size: 17, color: style.label?.color),
++        label: Text(label),
++        selected: selected,
++        onSelected: (_) => onSelected(),
++        showCheckmark: style.showCheckmark,
++        checkmarkColor: style.checkmarkColor,
++        labelStyle: style.label,
++        labelPadding: const EdgeInsets.symmetric(horizontal: 7),
++        padding: style.padding,
++        selectedColor: style.selectedColor,
++        backgroundColor: Colors.transparent,
++        side: style.side,
++        shape: QfliTokens.shape,
++        visualDensity: VisualDensity.compact,
++      );
++    }
++
+     return Column(
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: <Widget>[
+@@ -482,20 +539,20 @@ class _ToolsBrowserHeader extends StatelessWidget {
+             scrollDirection: Axis.horizontal,
+             child: Row(
+               children: <Widget>[
+-                FilterChip(
+-                  label: Text(strings.all),
++                chip(
++                  label: strings.all,
+                   selected: category == null,
+-                  onSelected: (_) => onCategoryChanged(null),
++                  onSelected: () => onCategoryChanged(null),
+                 ),
+-                const SizedBox(width: 8),
++                SizedBox(width: PageChipStyle.gap(context)),
+                 for (final item in categories) ...<Widget>[
+-                  FilterChip(
+-                    avatar: Icon(item.icon, size: 17),
+-                    label: Text(strings.category(item.key)),
++                  chip(
++                    icon: item.icon,
++                    label: strings.category(item.key),
+                     selected: category == item,
+-                    onSelected: (_) => onCategoryChanged(item),
++                    onSelected: () => onCategoryChanged(item),
+                   ),
+-                  const SizedBox(width: 8),
++                  SizedBox(width: PageChipStyle.gap(context)),
+                 ],
+               ],
+             ),
+@@ -612,9 +669,7 @@ class _OfflineNote extends StatelessWidget {
+         Expanded(
+           child: Text(
+             '通用工具均在本机离线计算，不会上传任何内容。',
+-            style: theme.textTheme.bodySmall?.copyWith(
+-              color: theme.colorScheme.onSurfaceVariant,
+-            ),
++            style: PageText.caption(context),
+           ),
+         ),
+       ],
+diff --git a/test/page_styles_test.dart b/test/page_styles_test.dart
+new file mode 100644
+index 0000000..5a060cb
+--- /dev/null
++++ b/test/page_styles_test.dart
+@@ -0,0 +1,103 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:qfli_studio_core/shell/large_screen_controller.dart';
++import 'package:qfli_studio_core/theme/app_theme.dart';
++import 'package:qfli_studio_core/theme/qfli_tokens.dart';
++import 'package:qfli_studio_core/widgets/page_styles.dart';
++import 'package:qfli_studio_core/widgets/tool_widgets.dart';
++
++/// The tutorial and tools pages follow the home page's type and filter states.
++void main() {
++  Future<BuildContext> pump(
++    WidgetTester tester, {
++    required bool desktop,
++    ThemeData? theme,
++    Widget child = const SizedBox.expand(key: ValueKey('page')),
++  }) async {
++    Widget body = child;
++    if (desktop) {
++      final controller = LargeScreenController();
++      addTearDown(controller.dispose);
++      body = LargeScreenScope(controller: controller, child: child);
++    }
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: theme ?? AppTheme.light,
++        home: Material(child: body),
++      ),
++    );
++    return tester.element(find.byWidget(child));
++  }
++
++  for (final theme in [AppTheme.light, AppTheme.dark]) {
++    final name = theme.brightness.name;
++
++    testWidgets('phone text and filters match the home, $name', (tester) async {
++      final context = await pump(tester, desktop: false, theme: theme);
++      final tokens = qfliTokens(context);
++      expect(PageText.group(context)?.fontSize, 22);
++      expect(PageText.group(context)?.color, tokens.ink);
++      expect(PageText.caption(context)?.fontSize, 14);
++      expect(PageText.caption(context)?.color, tokens.mute);
++
++      final on = PageChipStyle.of(context, selected: true);
++      expect(on.selectedColor, tokens.tonal);
++      expect(on.label?.color, tokens.onTonal);
++      expect(on.showCheckmark, isTrue);
++      final off = PageChipStyle.of(context, selected: false);
++      expect(off.side.color, tokens.outline);
++      expect(off.label?.color, tokens.mute);
++      expect(off.showCheckmark, isFalse);
++    });
++
++    testWidgets('desktop text and filters match the home, $name', (
++      tester,
++    ) async {
++      final context = await pump(tester, desktop: true, theme: theme);
++      final tokens = qfliTokens(context);
++      expect(PageText.group(context)?.fontSize, 12);
++      expect(PageText.group(context)?.color, tokens.mute);
++      expect(PageText.caption(context)?.fontSize, 12.5);
++
++      final on = PageChipStyle.of(context, selected: true);
++      expect(on.selectedColor, tokens.sunk);
++      expect(on.label?.color, tokens.ink);
++      expect(on.showCheckmark, isFalse);
++      final off = PageChipStyle.of(context, selected: false);
++      expect(off.side, BorderSide.none);
++      expect(off.label?.color, tokens.mute);
++    });
++  }
++
++  testWidgets('compact tool rows round only the corners of the block', (
++    tester,
++  ) async {
++    Widget row(String title, {bool first = false, bool last = false}) =>
++        ToolRow(
++          icon: Icons.tag,
++          title: title,
++          subtitle: 'subtitle',
++          onTap: () {},
++          first: first,
++          last: last,
++        );
++    await pump(
++      tester,
++      desktop: false,
++      child: Column(
++        children: [row('a', first: true), row('b'), row('c', last: true)],
++      ),
++    );
++    const corner = Radius.circular(QfliTokens.radius);
++    final shapes = [
++      for (final card in tester.widgetList<Card>(find.byType(Card)))
++        (card.shape! as RoundedRectangleBorder).borderRadius,
++    ];
++    expect(shapes, const [
++      BorderRadius.vertical(top: corner),
++      BorderRadius.zero,
++      BorderRadius.vertical(bottom: corner),
++    ]);
++    expect(tester.getSize(find.byType(Card).first).height, 72);
++  });
++}
 diff --git a/test/screenshots/home_sample_shots_test.dart b/test/screenshots/home_sample_shots_test.dart
-index e1773d4..328ad50 100644
+index e1773d4..bbfed5a 100644
 --- a/test/screenshots/home_sample_shots_test.dart
 +++ b/test/screenshots/home_sample_shots_test.dart
 @@ -9,6 +9,10 @@
@@ -83,7 +1047,7 @@ index e1773d4..328ad50 100644
      );
      await AppPaths.storageDirectory();
      await _loadRealFonts();
-@@ -310,9 +341,204 @@ void main() {
+@@ -310,9 +341,202 @@ void main() {
          await fixture.close(tester);
        }
      }, skip: !_enabled);
@@ -171,12 +1135,11 @@ index e1773d4..328ad50 100644
 +        await _settle(tester);
 +        await _settle(tester);
 +        await _capture(tester, '$name-open.png');
-+        final things = find.byKey(ProjectWorkbenchView.thingsTabKey);
-+        if (things.hitTestable().evaluate().isNotEmpty) {
-+          await tester.tap(things);
-+        } else {
-+          tester.widget<TextButton>(things).onPressed!();
-+        }
++        // The editor covers the project page; its conversation opens from the
++        // project's agent card on the right.
++        await _tapFirst(tester, find.text('文章页加目录'));
++        await _settle(tester);
++        await _tapFirst(tester, find.byTooltip('放大到中间'));
 +        await _settle(tester);
 +        fixture.addTranscript();
 +        await _settle(tester);
@@ -210,9 +1173,12 @@ index e1773d4..328ad50 100644
 +          name,
 +        );
 +        await _settle(tester);
-+        await tester.dragFrom(const Offset(195, 600), const Offset(0, -560));
-+        await _settle(tester);
-+        await _tapFirst(tester, find.text('颜色卡片'));
++        final project = find.text('颜色卡片');
++        for (var i = 0; i < 12 && project.hitTestable().evaluate().isEmpty; i++) {
++          await tester.dragFrom(const Offset(195, 600), const Offset(0, -160));
++          await _settle(tester);
++        }
++        await _tapFirst(tester, project);
 +        await _wait(
 +          tester,
 +          () => find.byType(EditorPage).evaluate().isNotEmpty,
@@ -268,11 +1234,7 @@ index e1773d4..328ad50 100644
 +/// Both sections of the tutorial page, once their lists are up.
 +Future<void> _captureTutorial(WidgetTester tester, String suffix) async {
 +  final filters = find.byKey(const ValueKey('content-level-all'));
-+  await _wait(
-+    tester,
-+    () => filters.evaluate().isNotEmpty,
-+    'tutorial-$suffix',
-+  );
++  await _wait(tester, () => filters.evaluate().isNotEmpty, 'tutorial-$suffix');
 +  await _settle(tester);
 +  await _capture(tester, 'sample-tutorial-$suffix.png');
 +  await _tapFirst(tester, find.byKey(TutorialCenterPage.examplesSectionKey));
@@ -288,7 +1250,7 @@ index e1773d4..328ad50 100644
  Future<void> _tapScope(WidgetTester tester, String scope) async {
    final tab = find.byKey(ValueKey('home-scope-tab-$scope'));
    await tester.ensureVisible(tab);
-@@ -385,6 +611,7 @@ class _Fixture {
+@@ -385,6 +609,7 @@ class _Fixture {
      this.auth,
      this.github,
      this.workspaces,
@@ -296,7 +1258,7 @@ index e1773d4..328ad50 100644
    );
  
    final Directory directory;
-@@ -394,6 +621,57 @@ class _Fixture {
+@@ -394,6 +619,57 @@ class _Fixture {
    final GitHubAuthController github;
    final WorkspaceStore workspaces;
  
@@ -354,7 +1316,7 @@ index e1773d4..328ad50 100644
    static Future<_Fixture> create(Directory root, String theme) async {
      final directory = await root.createTemp('scene-');
      final now = DateTime.now();
-@@ -434,22 +712,31 @@ class _Fixture {
+@@ -434,22 +710,31 @@ class _Fixture {
        cwd: p.join(directory.path, project),
        updatedAt: now.subtract(ago),
      );
@@ -394,7 +1356,7 @@ index e1773d4..328ad50 100644
          ),
          FakeHarnessHost(
            id: 'vps',
-@@ -483,6 +770,7 @@ class _Fixture {
+@@ -483,6 +768,7 @@ class _Fixture {
        auth,
        GitHubAuthController(credentialStore: _EmptyCredentialStore()),
        WorkspaceStore(root: Directory(p.join(directory.path, 'workspaces'))),
@@ -402,3 +1364,15 @@ index e1773d4..328ad50 100644
      );
    }
  
+diff --git a/test/theme/qfli_tokens_source_test.dart b/test/theme/qfli_tokens_source_test.dart
+index 8b3838f..6adc7d6 100644
+--- a/test/theme/qfli_tokens_source_test.dart
++++ b/test/theme/qfli_tokens_source_test.dart
+@@ -56,7 +56,6 @@ const _legacy = {
+   'vibe_coding/vibe_coding_widgets': '12 12',
+   'widgets/code_snippet': '8 8',
+   'widgets/language_badge': 'size/2',
+-  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
+ };
+ 
+ final _styles = RegExp(
