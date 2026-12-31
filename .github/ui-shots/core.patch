@@ -40,7 +40,7 @@ index 35accd6..6856d06 100644
        deviceSessionId: json['deviceSessionId'] as String?,
        deviceRoot: json['deviceRoot'] as String?,
 diff --git a/lib/pages/home_page.dart b/lib/pages/home_page.dart
-index 77892c7..4ee994a 100644
+index 77892c7..d1316f9 100644
 --- a/lib/pages/home_page.dart
 +++ b/lib/pages/home_page.dart
 @@ -35,6 +35,7 @@ import '../services/git_clone_service.dart';
@@ -84,7 +84,7 @@ index 77892c7..4ee994a 100644
          if (AppPaths.isDesktop && !project.isCloud)
            PopupMenuItem(
              value: ProjectCardAction.reveal,
-@@ -3096,11 +3102,38 @@ class _HomeTabState extends State<HomeTab>
+@@ -3096,11 +3102,34 @@ class _HomeTabState extends State<HomeTab>
          unawaited(_cacheProject(project));
        case ProjectCardAction.clearCache:
          unawaited(_clearProjectCache(project));
@@ -108,14 +108,10 @@ index 77892c7..4ee994a 100644
 +      if (picked == null) return;
 +      await widget.store.setIcon(project, await ProjectIcons.prepare(picked));
 +    } on MissingPluginException {
-+      say(
-+        english ? 'This device cannot pick a picture yet' : '这台设备上还不能选图片',
-+      );
++      say(english ? 'This device cannot pick a picture yet' : '这台设备上还不能选图片');
 +    } on Object {
 +      say(
-+        english
-+            ? 'That picture could not be used as an icon'
-+            : '这张图用不了，换一张试试',
++        english ? 'That picture could not be used as an icon' : '这张图用不了，换一张试试',
 +      );
 +    }
 +  }
@@ -124,7 +120,7 @@ index 77892c7..4ee994a 100644
    Future<void> _shareProject(Project project) async {
      if (_archiveBusyLabel != null) return;
 diff --git a/lib/services/picker_service.dart b/lib/services/picker_service.dart
-index 3167e08..1319fe0 100644
+index 3167e08..ab51616 100644
 --- a/lib/services/picker_service.dart
 +++ b/lib/services/picker_service.dart
 @@ -1,6 +1,9 @@
@@ -137,7 +133,30 @@ index 3167e08..1319fe0 100644
  import 'app_paths.dart';
  
  class PickedDocument {
-@@ -78,6 +81,46 @@ abstract final class PickerService {
+@@ -34,7 +37,9 @@ abstract final class PickerService {
+           XTypeGroup(label: 'QFLI document', extensions: extensions),
+         ],
+       );
+-      return file == null ? null : PickedDocument(path: file.path, name: file.name);
++      return file == null
++          ? null
++          : PickedDocument(path: file.path, name: file.name);
+     }
+     final raw = await _channel.invokeMethod<Object?>('pickDocument', {
+       'folder': folder,
+@@ -66,7 +71,10 @@ abstract final class PickerService {
+           ),
+         ],
+       );
+-      return [for (final file in files) PickedDocument(path: file.path, name: file.name)];
++      return [
++        for (final file in files)
++          PickedDocument(path: file.path, name: file.name),
++      ];
+     }
+     final raw = await _channel.invokeMethod<Object?>('pickPhotos');
+     if (raw is! List) return const [];
+@@ -78,6 +86,46 @@ abstract final class PickerService {
      return documents;
    }
  
@@ -186,10 +205,10 @@ index 3167e08..1319fe0 100644
      if (raw is Uint8List) return raw;
 diff --git a/lib/services/project_icons.dart b/lib/services/project_icons.dart
 new file mode 100644
-index 0000000..023dd2d
+index 0000000..481578b
 --- /dev/null
 +++ b/lib/services/project_icons.dart
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,402 @@
 +// 项目头像上画的图：用户选的图标，或项目文件里自己的应用图标。
 +//
 +// 找图标要读清单文件，全部放在后台 isolate，一帧里的多个项目合成一批，
@@ -232,23 +251,33 @@ index 0000000..023dd2d
 +  final Future<List<ProjectIconImage?>> Function(List<ProjectIconQuery>) _find;
 +  final Map<ProjectIconQuery, ProjectIconImage?> _found = {};
 +  final Set<ProjectIconQuery> _waiting = {};
++  // 换过图标的项目，按编号记。列表重新读过以后，还拿着旧 Project 的页面也
++  // 能跟着变。
++  final Map<String, String?> _changed = {};
 +  bool _running = false;
 +
 +  /// [project] 的图标。还没查过时先返回 null 并排队，查到后通知。
 +  ProjectIconImage? of(Project project) {
-+    final query = (root: project.path, chosen: project.iconPath);
++    final chosen = _changed.containsKey(project.id)
++        ? _changed[project.id]
++        : project.iconPath;
++    final query = (root: project.path, chosen: chosen);
 +    if (!_found.containsKey(query) && _waiting.add(query)) _start();
 +    return _found[query];
 +  }
 +
-+  /// 刚存好的图直接能用，不必再查一次，换图标时不会闪一下文件夹。
-+  void remember(Project project, DateTime modified) {
-+    final chosen = project.iconPath;
-+    if (chosen == null) return;
-+    _found[(root: project.path, chosen: chosen)] = (
-+      path: chosen,
-+      version: modified.millisecondsSinceEpoch,
-+    );
++  /// 用户换了 [project] 的图标或改回默认，所有画着它的头像一起变。
++  ///
++  /// 刚存好的图带上 [modified]，直接能用，不会先闪一下文件夹。
++  void changed(Project project, {DateTime? modified}) {
++    final chosen = _changed[project.id] = project.iconPath;
++    if (chosen != null && modified != null) {
++      _found[(root: project.path, chosen: chosen)] = (
++        path: chosen,
++        version: modified.millisecondsSinceEpoch,
++      );
++    }
++    notifyListeners();
 +  }
 +
 +  /// 用户刷新列表时重查一遍。查完之前继续用原来的图，不闪。
@@ -415,9 +444,7 @@ index 0000000..023dd2d
 +        '-mdpi',
 +        '',
 +      ]) {
-+        final image = _anyExtension(
-+          '$base/res/${icon[1]}$density/${icon[2]}',
-+        );
++        final image = _anyExtension('$base/res/${icon[1]}$density/${icon[2]}');
 +        if (image != null) return image;
 +      }
 +    }
@@ -487,7 +514,10 @@ index 0000000..023dd2d
 +          '<link\\b[^>]*>',
 +          caseSensitive: false,
 +        ).allMatches(page))
-+          (rel: _attribute(link[0]!, 'rel'), href: _attribute(link[0]!, 'href')),
++          (
++            rel: _attribute(link[0]!, 'rel'),
++            href: _attribute(link[0]!, 'href'),
++          ),
 +      ];
 +      for (final wanted in const ['apple-touch-icon', 'icon']) {
 +        for (final link in links) {
@@ -630,7 +660,7 @@ index 466b1e0..bb94bd8 100644
                  steps: loopStepsForSession(projectSessions[project.id]),
                ),
 diff --git a/lib/store/project_store.dart b/lib/store/project_store.dart
-index e66c049..dc48536 100644
+index e66c049..426086c 100644
 --- a/lib/store/project_store.dart
 +++ b/lib/store/project_store.dart
 @@ -16,6 +16,7 @@ import '../services/file_service.dart';
@@ -683,7 +713,7 @@ index e66c049..dc48536 100644
 +    }
 +    target.iconPath = next;
 +    await _persist(onFailure: () => target.iconPath = previous);
-+    if (modified != null) ProjectIcons.instance.remember(target, modified);
++    ProjectIcons.instance.changed(target, modified: modified);
 +    notifyListeners();
 +    if (previous == null) return;
 +    try {
@@ -731,7 +761,7 @@ index 5d79997..cc88e60 100644
    steps: loopStepsForSession(session.status),
  );
 diff --git a/lib/widgets/project_avatar.dart b/lib/widgets/project_avatar.dart
-index 8d03a8a..c4c96bb 100644
+index 8d03a8a..3fdc632 100644
 --- a/lib/widgets/project_avatar.dart
 +++ b/lib/widgets/project_avatar.dart
 @@ -2,11 +2,14 @@
@@ -837,7 +867,7 @@ index 8d03a8a..c4c96bb 100644
                  painter: _RingPainter(
                    steps: _effectiveSteps,
                    downloadProgress: downloadProgress,
-@@ -207,66 +214,110 @@ class ProjectAvatar extends StatelessWidget {
+@@ -207,66 +214,112 @@ class ProjectAvatar extends StatelessWidget {
  class _AvatarFace extends StatelessWidget {
    const _AvatarFace({
      required this.projectId,
@@ -978,7 +1008,9 @@ index 8d03a8a..c4c96bb 100644
 +
 +  @override
 +  bool operator ==(Object other) =>
-+      other is _ProjectIconProvider && other.version == version && super == other;
++      other is _ProjectIconProvider &&
++      other.version == version &&
++      super == other;
 +
 +  @override
 +  int get hashCode => Object.hash(super.hashCode, version);
@@ -1212,7 +1244,7 @@ index 02f3d11..09a0387 100644
                                    steps: steps,
                                    downloadProgress: downloadProgress,
 diff --git a/test/project_avatar_test.dart b/test/project_avatar_test.dart
-index 8ef5e54..11c8e10 100644
+index 8ef5e54..81b2312 100644
 --- a/test/project_avatar_test.dart
 +++ b/test/project_avatar_test.dart
 @@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
@@ -1237,7 +1269,7 @@ index 8ef5e54..11c8e10 100644
      await pump(
        tester,
        const ProjectAvatar(projectId: 'alpha', name: 'Alpha', size: 44),
-@@ -38,7 +41,15 @@ void main() {
+@@ -38,7 +41,12 @@ void main() {
        decoration.color,
        avatarHueFor(const QfliTokens.light(), 'alpha').bg,
      );
@@ -1247,62 +1279,71 @@ index 8ef5e54..11c8e10 100644
 +      find.byKey(const ValueKey('project-avatar-folder')),
 +    );
 +    expect(folder.symbol, MaterialSymbols.folderFill);
-+    expect(
-+      folder.color,
-+      avatarHueFor(const QfliTokens.light(), 'alpha').ink,
-+    );
++    expect(folder.color, avatarHueFor(const QfliTokens.light(), 'alpha').ink);
    });
  
    testWidgets('色相按项目编号散列，同编号在任何主题下取同一档', (tester) async {
-@@ -92,10 +103,7 @@ void main() {
+@@ -91,13 +99,7 @@ void main() {
+         ],
        ),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsNothing,
-     );
+-      findsNothing,
+-    );
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsNothing);
  
-@@ -115,10 +123,7 @@ void main() {
+     await pump(
+       tester,
+@@ -114,13 +116,7 @@ void main() {
+         ],
        ),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsNothing,
-     );
+-      findsNothing,
+-    );
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsNothing);
    });
-@@ -141,10 +146,7 @@ void main() {
+ 
+   testWidgets('有 running / waiting 时画环，且内嵌方形为外径 66%', (tester) async {
+@@ -140,13 +136,7 @@ void main() {
+         ],
        ),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsOneWidget,
-     );
+-      findsOneWidget,
+-    );
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsOneWidget);
      final face = tester.widget<Container>(
-@@ -160,10 +162,7 @@ void main() {
+       find.byKey(const ValueKey('project-avatar-face')),
+     );
+@@ -159,13 +149,7 @@ void main() {
+       tester,
        const ProjectAvatar(projectId: 'smallstatic', name: 'S', size: 24),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsNothing,
-     );
+-      findsNothing,
+-    );
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsNothing);
      final face = tester.widget<Container>(
-@@ -173,7 +172,7 @@ void main() {
+       find.byKey(const ValueKey('project-avatar-face')),
+     );
+@@ -173,7 +157,7 @@ void main() {
      expect(face.constraints!.maxWidth, closeTo(24 * 0.9, 0.01));
    });
  
@@ -1311,26 +1352,27 @@ index 8ef5e54..11c8e10 100644
      await pump(
        tester,
        const ProjectAvatar(
-@@ -191,14 +190,12 @@ void main() {
+@@ -190,15 +174,10 @@ void main() {
+       ),
      );
      // 环还在。
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsOneWidget,
-     );
+-      findsOneWidget,
+-    );
 -    // 首字还在。
 -    expect(find.text('R'), findsOneWidget);
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsOneWidget);
 +    // 文件夹还在，没有字。
 +    expect(_folder, findsOneWidget);
 +    expect(find.byType(Text), findsNothing);
      // 不画方块：faceless 模式下 project-avatar-face 是 SizedBox 而非 Container。
      expect(
        tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
-@@ -211,7 +208,7 @@ void main() {
+@@ -211,7 +190,7 @@ void main() {
      );
    });
  
@@ -1339,35 +1381,39 @@ index 8ef5e54..11c8e10 100644
      await pump(
        tester,
        const ProjectAvatar(
-@@ -222,13 +219,11 @@ void main() {
+@@ -221,14 +200,9 @@ void main() {
+         downloadProgress: 0.5,
        ),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsOneWidget,
-     );
+-      findsOneWidget,
+-    );
 -    expect(find.text('D'), findsOneWidget);
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsOneWidget);
 +    expect(_folder, findsOneWidget);
 +    expect(find.byType(Text), findsNothing);
      expect(
        tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
        isA<SizedBox>(),
-@@ -246,10 +241,7 @@ void main() {
+@@ -245,13 +219,7 @@ void main() {
+         downloadProgress: 0.4,
        ),
      );
-     expect(
+-    expect(
 -      find.descendant(
 -        of: find.byType(ProjectAvatar),
 -        matching: find.byType(CustomPaint),
 -      ),
-+      find.byKey(const ValueKey('project-avatar-ring')),
-       findsOneWidget,
-     );
+-      findsOneWidget,
+-    );
++    expect(find.byKey(const ValueKey('project-avatar-ring')), findsOneWidget);
      expect(tester.takeException(), isNull);
+   });
+ 
 diff --git a/test/project_card_visual_test.dart b/test/project_card_visual_test.dart
 index cf9e232..53f78d1 100644
 --- a/test/project_card_visual_test.dart
@@ -1448,10 +1494,10 @@ index 5e2d21e..8579df3 100644
        final result = await mounted(
 diff --git a/test/project_icons_test.dart b/test/project_icons_test.dart
 new file mode 100644
-index 0000000..9f4ec10
+index 0000000..8614848
 --- /dev/null
 +++ b/test/project_icons_test.dart
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,411 @@
 +@TestOn('vm')
 +library;
 +
@@ -1581,8 +1627,7 @@ index 0000000..9f4ec10
 +    });
 +
 +    test('不取项目外面的、空的和联网的图，写坏的清单不影响后面', () {
-+      final outside = File('${root.path}-outside.png')
-+        ..writeAsBytesSync([1]);
++      final outside = File('${root.path}-outside.png')..writeAsBytesSync([1]);
 +      addTearDown(outside.deleteSync);
 +      write('web/manifest.json', '{ broken');
 +      write('manifest.json', {
@@ -1643,7 +1688,9 @@ index 0000000..9f4ec10
 +      final icons = ProjectIcons(
 +        find: (batch) async {
 +          batches.add(batch.length);
-+          return [for (final query in batch) (path: query.root, version: version)];
++          return [
++            for (final query in batch) (path: query.root, version: version),
++          ];
 +        },
 +      );
 +      addTearDown(icons.dispose);
@@ -1683,10 +1730,10 @@ index 0000000..9f4ec10
 +
 +  group('用户选的图标', () {
 +    test('大图缩到存储上限，小图保持原样，坏图报错', () async {
-+      expect(await sizeOf(await ProjectIcons.prepare(await picture(2048, 1024))), (
-+        ProjectIcons.storedEdge,
-+        ProjectIcons.storedEdge ~/ 2,
-+      ));
++      expect(
++        await sizeOf(await ProjectIcons.prepare(await picture(2048, 1024))),
++        (ProjectIcons.storedEdge, ProjectIcons.storedEdge ~/ 2),
++      );
 +      expect(await sizeOf(await ProjectIcons.prepare(await picture(40, 60))), (
 +        40,
 +        60,
@@ -1745,9 +1792,8 @@ index 0000000..9f4ec10
 +      ];
 +      messenger.setMockMethodCallHandler(
 +        channel,
-+        (call) async => call.method == 'pickPhotos'
-+            ? photos
-+            : Uint8List.fromList([4, 5]),
++        (call) async =>
++            call.method == 'pickPhotos' ? photos : Uint8List.fromList([4, 5]),
 +      );
 +      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 +      expect(await PickerService.pickImage(), [4, 5]);
@@ -1761,6 +1807,48 @@ index 0000000..9f4ec10
 +    });
 +  });
 +
++  testWidgets('换图标后，画着这个项目的头像一起变，改回默认也是', (tester) async {
++    final previous = ProjectIcons.instance;
++    ProjectIcons.instance = ProjectIcons(
++      find: (batch) async => [for (final _ in batch) null],
++    );
++    addTearDown(() => ProjectIcons.instance = previous);
++    // 两处各拿着一份 Project，外面都不跟着重建。
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: AppTheme.light,
++        home: Row(
++          children: [
++            for (final size in const [48.0, 24.0])
++              ProjectAvatar(
++                projectId: 'shared',
++                name: 'shared',
++                project: project('shared'),
++                size: size,
++              ),
++          ],
++        ),
++      ),
++    );
++    final store = ProjectStore(
++      storageFile: File(p.join(root.path, 'projects.json')),
++    );
++    addTearDown(store.dispose);
++    final image = find.byKey(const ValueKey('project-avatar-image'));
++    final folder = find.byKey(const ValueKey('project-avatar-folder'));
++    expect(image, findsNothing);
++    final target = project('shared');
++    await tester.runAsync(
++      () async => store.setIcon(target, await picture(16, 16)),
++    );
++    await tester.pump();
++    expect(image, findsNWidgets(2));
++    await tester.runAsync(() => store.setIcon(target, null));
++    await tester.pump();
++    expect(image, findsNothing);
++    expect(folder, findsNWidgets(2));
++  });
++
 +  testWidgets('有图标的项目画图，大小两种头像都是同一个圆角', (tester) async {
 +    final file = File(p.join(root.path, 'mark.png'));
 +    await tester.runAsync(() async {
@@ -1768,7 +1856,9 @@ index 0000000..9f4ec10
 +    });
 +    final previous = ProjectIcons.instance;
 +    ProjectIcons.instance = ProjectIcons(
-+      find: (batch) async => [for (final _ in batch) (path: file.path, version: 1)],
++      find: (batch) async => [
++        for (final _ in batch) (path: file.path, version: 1),
++      ],
 +    );
 +    addTearDown(() => ProjectIcons.instance = previous);
 +    final sample = project('sample');
@@ -1805,7 +1895,10 @@ index 0000000..9f4ec10
 +      await tester.pump();
 +    }
 +    expect(folder, findsNothing);
-+    expect(find.byKey(const ValueKey('project-avatar-image')), findsNWidgets(2));
++    expect(
++      find.byKey(const ValueKey('project-avatar-image')),
++      findsNWidgets(2),
++    );
 +    final faces = tester.widgetList<Container>(
 +      find.byKey(const ValueKey('project-avatar-face')),
 +    );
@@ -1817,21 +1910,31 @@ index 0000000..9f4ec10
 +  });
 +}
 diff --git a/test/screenshots/home_sample_shots_test.dart b/test/screenshots/home_sample_shots_test.dart
-index e1773d4..74171ad 100644
+index e1773d4..2dcd3cd 100644
 --- a/test/screenshots/home_sample_shots_test.dart
 +++ b/test/screenshots/home_sample_shots_test.dart
-@@ -9,6 +9,10 @@
+@@ -9,6 +9,12 @@
  //   sample-desktop-{light,dark}-{900x560,1100x700,1200x860,1360x860,1920x1080}
  //   sample-phone-{light,dark}[-running|-scrolled]   390x844
  //   sample-settings-{light,dark}   1360x860, editor switches on and off
 +//   sample-icon-{light,dark}[-menu]   390x844, project details and its menu
++//   sample-icon-switch-{light,dark}[-set]   1360x860, a project open with the
++//     switch list beside it, before and after the open project gets an icon
 +//
 +// Four of the sample projects carry an app icon of their own, each where a
 +// different platform keeps it; the rest show the folder.
  
  import 'dart:convert';
  import 'dart:io';
-@@ -53,6 +57,72 @@ typedef _Sample = ({
+@@ -30,6 +36,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
+ import 'package:qfli_studio_core/models/project.dart';
+ import 'package:qfli_studio_core/pages/home_page.dart';
+ import 'package:qfli_studio_core/services/app_paths.dart';
++import 'package:qfli_studio_core/services/project_icons.dart';
+ import 'package:qfli_studio_core/services/studio_profile.dart';
+ import 'package:qfli_studio_core/shell/desktop_home_view.dart';
+ import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+@@ -53,6 +60,92 @@ typedef _Sample = ({
    int kilobytes,
  });
  
@@ -1877,10 +1980,7 @@ index e1773d4..74171ad 100644
 +  ),
 +  '天气墙': (
 +    path: 'AppScope/resources/base/media/mark.png',
-+    manifest: (
-+      'AppScope/app.json5',
-+      r'{ "app": { "icon": "$media:mark" } }',
-+    ),
++    manifest: ('AppScope/app.json5', r'{ "app": { "icon": "$media:mark" } }'),
 +    color: const Color(0xFF2A4B8D),
 +    draw: (canvas, paint) => canvas
 +      ..drawCircle(
@@ -1891,6 +1991,29 @@ index e1773d4..74171ad 100644
 +      ..drawRRect(_rounded(44, 88, 104, 44), paint),
 +  ),
 +};
++
++/// The picture picked for 小博客, which has no icon of its own.
++final _SampleIcon _pickedIcon = (
++  path: '',
++  manifest: null,
++  color: const Color(0xFFB8336A),
++  draw: (canvas, paint) => canvas
++    ..drawRRect(_rounded(52, 58, 88, 16), paint)
++    ..drawRRect(_rounded(52, 88, 88, 16), paint)
++    ..drawRRect(_rounded(52, 118, 54, 16), paint),
++);
++
++Future<Uint8List> _drawIcon(_SampleIcon icon) async {
++  final recorder = ui.PictureRecorder();
++  final canvas = Canvas(recorder)..drawColor(icon.color, BlendMode.src);
++  icon.draw(canvas, Paint()..color = const Color(0xFFFFFFFF));
++  final picture = recorder.endRecording();
++  final image = await picture.toImage(192, 192);
++  final data = await image.toByteData(format: ui.ImageByteFormat.png);
++  image.dispose();
++  picture.dispose();
++  return data!.buffer.asUint8List();
++}
 +
 +RRect _rounded(double left, double top, double width, double height) =>
 +    RRect.fromLTRBR(
@@ -1904,7 +2027,7 @@ index e1773d4..74171ad 100644
  /// How the sample repository relates to its `origin/main`.
  enum _Git { synced, unpushed, behind, noRemote, missing }
  
-@@ -272,6 +342,30 @@ void main() {
+@@ -272,6 +365,78 @@ void main() {
        }
      }, skip: !_enabled);
  
@@ -1918,7 +2041,14 @@ index e1773d4..74171ad 100644
 +      try {
 +        await tester.pumpWidget(fixture.app(AppFormFactor.phone));
 +        final more = find.byKey(const ValueKey('project-card-more'));
-+        await _wait(tester, () => more.evaluate().isNotEmpty, name);
++        // Open the details only after the Git reads of the rows are done.
++        await _wait(
++          tester,
++          () =>
++              more.evaluate().isNotEmpty &&
++              find.textContaining('没推送').evaluate().isNotEmpty,
++          name,
++        );
 +        await _settle(tester);
 +        await tester.tap(more.first);
 +        await _settle(tester);
@@ -1932,10 +2062,51 @@ index e1773d4..74171ad 100644
 +      }
 +    }, skip: !_enabled);
 +
++    testWidgets('switch list icon samples, $theme', (tester) async {
++      useView(tester);
++      tester.view.physicalSize = const Size(1360, 860);
++      final fixture = (await tester.runAsync(
++        () => _Fixture.create(root!, theme),
++      ))!;
++      final name = 'sample-icon-switch-$theme';
++      try {
++        await tester.pumpWidget(fixture.app(AppFormFactor.desktop));
++        final row = find.byKey(const ValueKey('desktop-project-row-sample-2'));
++        await _wait(
++          tester,
++          () =>
++              row.evaluate().isNotEmpty &&
++              find.text('推送 2 个提交').evaluate().isNotEmpty,
++          name,
++        );
++        await _settle(tester);
++        await tester.tap(row);
++        await _wait(
++          tester,
++          () => find.text('切换项目').evaluate().isNotEmpty,
++          name,
++        );
++        await _settle(tester);
++        await _capture(tester, '$name.png');
++        // The user picks a picture: every avatar of the project follows.
++        final project = fixture.store.projectById('sample-2')!;
++        await tester.runAsync(
++          () async => fixture.store.setIcon(
++            project,
++            await ProjectIcons.prepare(await _drawIcon(_pickedIcon)),
++          ),
++        );
++        await _settle(tester);
++        await _capture(tester, '$name-set.png');
++      } finally {
++        await fixture.close(tester);
++      }
++    }, skip: !_enabled);
++
      testWidgets('settings samples, $theme', (tester) async {
        useView(tester);
        tester.view.physicalSize = const Size(1360, 860);
-@@ -497,6 +591,8 @@ class _Fixture {
+@@ -497,6 +662,8 @@ class _Fixture {
      await File(
        p.join(path, 'assets.bin'),
      ).writeAsBytes(List.filled(sample.kilobytes * 1024, 7));
@@ -1944,22 +2115,14 @@ index e1773d4..74171ad 100644
      final git = sample.git;
      if (git == null) return;
  
-@@ -541,6 +637,25 @@ class _Fixture {
+@@ -541,6 +708,17 @@ class _Fixture {
      if (git == _Git.unpushed) await commits(2);
    }
  
 +  static Future<void> _writeIcon(String root, _SampleIcon icon) async {
-+    final recorder = ui.PictureRecorder();
-+    final canvas = Canvas(recorder)..drawColor(icon.color, BlendMode.src);
-+    icon.draw(canvas, Paint()..color = const Color(0xFFFFFFFF));
-+    final picture = recorder.endRecording();
-+    final image = await picture.toImage(192, 192);
-+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-+    image.dispose();
-+    picture.dispose();
 +    final file = File(p.join(root, icon.path));
 +    await file.parent.create(recursive: true);
-+    await file.writeAsBytes(data!.buffer.asUint8List());
++    await file.writeAsBytes(await _drawIcon(icon));
 +    if (icon.manifest case (final name, final text)) {
 +      final manifest = File(p.join(root, name));
 +      await manifest.parent.create(recursive: true);

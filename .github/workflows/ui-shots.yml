@@ -92,7 +92,7 @@ jobs:
             test/shell \
             test/theme \
             > "$RUNNER_TEMP/out/focused.log" 2>&1 &
-          flutter test --no-pub test/screenshots/home_sample_shots_test.dart --name 'home samples|icon samples' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
+          flutter test --no-pub test/screenshots/home_sample_shots_test.dart --name 'icon samples' --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
           wait
           find build/screenshots -name 'sample-*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
           ls -la "$RUNNER_TEMP/out"
