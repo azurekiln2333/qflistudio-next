@@ -5,6 +5,14 @@ name: Auto-merge and package
 # git tag is created.
 
 on:
+  workflow_run:
+    workflows:
+      - "App installers"
+      - "Agent conversation UI"
+      - "Android toolchain host tests"
+      - "Android snapshot native checks"
+    types:
+      - completed
   workflow_dispatch:
     inputs:
       pr_number:
@@ -60,7 +68,15 @@ permissions:
   actions: write
 
 concurrency:
-  group: auto-merge-and-package-${{ inputs.pr_number || inputs.branch || github.run_id }}
+  group: >-
+    auto-merge-and-package-${{
+      inputs.pr_number ||
+      inputs.branch ||
+      github.event.workflow_run.pull_requests[0].number ||
+      github.event.workflow_run.head_branch ||
+      github.event.workflow_run.head_sha ||
+      github.run_id
+    }}
   cancel-in-progress: false
 
 defaults:
@@ -71,6 +87,13 @@ defaults:
 jobs:
   auto-merge-and-package:
     name: Check, merge, and dispatch App installers
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'pull_request'
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -97,14 +120,20 @@ jobs:
       - name: Step 1 — Check PR and CI health
         id: check
         env:
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
-          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_BRANCH: ${{ inputs.branch || github.event.workflow_run.head_branch }}
+          WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_RUN_PRS_JSON: ${{ toJson(github.event.workflow_run.pull_requests) }}
         run: |
           set -euo pipefail
           python3 tool/ci/auto_merge_check.py \
             --repo "$GH_REPO" \
+            --event-name "$EVENT_NAME" \
             --pr-number "$INPUT_PR_NUMBER" \
             --branch "$INPUT_BRANCH" \
+            --head-sha "$WORKFLOW_RUN_HEAD_SHA" \
+            --workflow-run-prs-json "$WORKFLOW_RUN_PRS_JSON" \
             --base-branch main \
             --current-run-id "$GITHUB_RUN_ID" \
             --github-output "$GITHUB_OUTPUT" \
@@ -112,12 +141,13 @@ jobs:
 
       - name: Step 2 — Auto-merge PR into main
         id: merge
-        if: ${{ !inputs.dry_run }}
+        if: ${{ steps.check.outputs.should_merge == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ steps.check.outputs.pr_number }}
           HEAD_SHA: ${{ steps.check.outputs.head_sha }}
-          MERGE_METHOD: ${{ inputs.merge_method }}
-          DELETE_BRANCH: ${{ inputs.delete_branch }}
+          MERGE_METHOD: ${{ inputs.merge_method || 'squash' }}
+          DELETE_BRANCH: ${{ github.event_name == 'workflow_run' && 'true' || inputs.delete_branch }}
         run: |
           set -euo pipefail
           case "$MERGE_METHOD" in
@@ -137,7 +167,14 @@ jobs:
             merge_args+=(--delete-branch)
           fi
 
-          gh "${merge_args[@]}"
+          if ! gh "${merge_args[@]}"; then
+            if [ "$EVENT_NAME" = "workflow_run" ] && [ "$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merged // false' 2>/dev/null || echo false)" = "true" ]; then
+              echo "PR #$PR_NUMBER was already merged concurrently; skipping duplicate merge and packaging."
+              echo "already_merged=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          fi
 
           merged_sha="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merge_commit_sha // empty')"
           if [ -z "$merged_sha" ]; then
@@ -147,14 +184,15 @@ jobs:
             echo "::error::PR #$PR_NUMBER merged, but failed to resolve the resulting main commit SHA."
             exit 1
           fi
+          echo "already_merged=false" >> "$GITHUB_OUTPUT"
           echo "merged_sha=$merged_sha" >> "$GITHUB_OUTPUT"
           echo "Merged PR #$PR_NUMBER into main at $merged_sha using $MERGE_METHOD."
 
       - name: Step 3 — Dispatch App installers on main
         id: package
-        if: ${{ !inputs.dry_run }}
+        if: ${{ steps.check.outputs.should_merge == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && steps.merge.outputs.already_merged != 'true' }}
         env:
-          PLATFORMS: ${{ inputs.platforms }}
+          PLATFORMS: ${{ inputs.platforms || 'all' }}
           CORE_REF: ${{ inputs.core_ref }}
           FLUTTER_VERSION: ${{ inputs.flutter_version }}
         run: |
@@ -177,16 +215,18 @@ jobs:
           echo "Dispatched app-installers.yml on ref main (platforms=$platforms)."
 
       - name: Write workflow summary
+        if: ${{ steps.check.outputs.should_merge == 'true' && steps.merge.outputs.already_merged != 'true' }}
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           PR_NUMBER: ${{ steps.check.outputs.pr_number }}
           PR_URL: ${{ steps.check.outputs.pr_url }}
           HEAD_REF: ${{ steps.check.outputs.head_ref }}
           HEAD_SHA: ${{ steps.check.outputs.head_sha }}
-          MERGE_METHOD: ${{ inputs.merge_method }}
-          DELETE_BRANCH: ${{ inputs.delete_branch }}
+          MERGE_METHOD: ${{ inputs.merge_method || 'squash' }}
+          DELETE_BRANCH: ${{ github.event_name == 'workflow_run' && 'true' || inputs.delete_branch }}
           MERGED_SHA: ${{ steps.merge.outputs.merged_sha }}
-          PLATFORMS: ${{ inputs.platforms }}
+          PLATFORMS: ${{ inputs.platforms || 'all' }}
           CORE_REF: ${{ inputs.core_ref }}
           FLUTTER_VERSION: ${{ inputs.flutter_version }}
         run: |
@@ -199,6 +239,7 @@ jobs:
               echo
               echo "All PR and CI checks passed. No merge or packaging dispatch was performed because \`dry_run=true\`."
               echo
+              echo "- **Trigger**: \`${EVENT_NAME}\`"
               echo "- **PR**: [#${PR_NUMBER}](${PR_URL}) (\`${HEAD_REF}\` -> \`main\`)"
               echo "- **PR Head SHA**: \`${HEAD_SHA}\`"
               echo "- **Planned merge method**: \`${MERGE_METHOD}\` (delete branch: \`${DELETE_BRANCH}\`)"
@@ -213,6 +254,7 @@ jobs:
             else
               echo "### Auto-merge and Package Summary"
               echo
+              echo "- **Trigger**: \`${EVENT_NAME}\`"
               echo "- **PR**: [#${PR_NUMBER}](${PR_URL}) (\`${HEAD_REF}\` -> \`main\`)"
               echo "- **PR Head SHA**: \`${HEAD_SHA}\`"
               echo "- **Merge method**: \`${MERGE_METHOD}\` (delete branch: \`${DELETE_BRANCH}\`)"
