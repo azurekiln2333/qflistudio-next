@@ -1,0 +1,229 @@
+name: Auto-merge and package
+
+# Checks a PR/branch, merges it into main, and dispatches App installers on
+# main without duplicating any build or packaging logic. No GitHub Release or
+# git tag is created.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number to check, merge, and package (optional if branch is set).
+        required: false
+        type: string
+        default: ""
+      branch:
+        description: Head branch name used to locate the open PR targeting main when pr_number is empty.
+        required: false
+        type: string
+        default: ""
+      merge_method:
+        description: GitHub merge method used to merge the PR into main.
+        required: false
+        type: choice
+        default: squash
+        options:
+          - squash
+          - merge
+          - rebase
+      platforms:
+        description: Comma-separated installer platforms passed to app-installers.yml (windows, linux, macos, ios, android, ohos, or all).
+        required: false
+        type: string
+        default: all
+      core_ref:
+        description: Optional qflistudio-core branch, tag, or commit override passed to app-installers.yml.
+        required: false
+        type: string
+        default: ""
+      flutter_version:
+        description: Optional Flutter version override passed to app-installers.yml.
+        required: false
+        type: string
+        default: ""
+      delete_branch:
+        description: Delete the source branch after merging.
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: Run all PR and CI checks and report readiness without merging or dispatching App installers.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+  actions: write
+
+concurrency:
+  group: auto-merge-and-package-${{ inputs.pr_number || inputs.branch || github.run_id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qflistudio
+
+jobs:
+  auto-merge-and-package:
+    name: Check, merge, and dispatch App installers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Assert the cloud runner context
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${CI:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -n "${GITHUB_RUN_ID:-}"
+          test -n "${GITHUB_SHA:-}"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qflistudio
+          persist-credentials: false
+
+      - name: Step 1 — Check PR and CI health
+        id: check
+        env:
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          python3 tool/ci/auto_merge_check.py \
+            --repo "$GH_REPO" \
+            --pr-number "$INPUT_PR_NUMBER" \
+            --branch "$INPUT_BRANCH" \
+            --base-branch main \
+            --current-run-id "$GITHUB_RUN_ID" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
+      - name: Step 2 — Auto-merge PR into main
+        id: merge
+        if: ${{ !inputs.dry_run }}
+        env:
+          PR_NUMBER: ${{ steps.check.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          MERGE_METHOD: ${{ inputs.merge_method }}
+          DELETE_BRANCH: ${{ inputs.delete_branch }}
+        run: |
+          set -euo pipefail
+          case "$MERGE_METHOD" in
+            squash|merge|rebase) ;;
+            *)
+              echo "::error::Unsupported merge_method '$MERGE_METHOD' (expected squash, merge, or rebase)."
+              exit 1
+              ;;
+          esac
+
+          merge_args=(
+            pr merge "$PR_NUMBER"
+            "--$MERGE_METHOD"
+            --match-head-commit "$HEAD_SHA"
+          )
+          if [ "$DELETE_BRANCH" = "true" ]; then
+            merge_args+=(--delete-branch)
+          fi
+
+          gh "${merge_args[@]}"
+
+          merged_sha="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merge_commit_sha // empty')"
+          if [ -z "$merged_sha" ]; then
+            merged_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          fi
+          if [ -z "$merged_sha" ]; then
+            echo "::error::PR #$PR_NUMBER merged, but failed to resolve the resulting main commit SHA."
+            exit 1
+          fi
+          echo "merged_sha=$merged_sha" >> "$GITHUB_OUTPUT"
+          echo "Merged PR #$PR_NUMBER into main at $merged_sha using $MERGE_METHOD."
+
+      - name: Step 3 — Dispatch App installers on main
+        id: package
+        if: ${{ !inputs.dry_run }}
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          CORE_REF: ${{ inputs.core_ref }}
+          FLUTTER_VERSION: ${{ inputs.flutter_version }}
+        run: |
+          set -euo pipefail
+          platforms="${PLATFORMS:-all}"
+          dispatch_args=(
+            workflow run app-installers.yml
+            --ref main
+            -f "platforms=$platforms"
+          )
+          if [ -n "$CORE_REF" ]; then
+            dispatch_args+=(-f "core_ref=$CORE_REF")
+          fi
+          if [ -n "$FLUTTER_VERSION" ]; then
+            dispatch_args+=(-f "flutter_version=$FLUTTER_VERSION")
+          fi
+
+          gh "${dispatch_args[@]}"
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
+          echo "Dispatched app-installers.yml on ref main (platforms=$platforms)."
+
+      - name: Write workflow summary
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PR_NUMBER: ${{ steps.check.outputs.pr_number }}
+          PR_URL: ${{ steps.check.outputs.pr_url }}
+          HEAD_REF: ${{ steps.check.outputs.head_ref }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          MERGE_METHOD: ${{ inputs.merge_method }}
+          DELETE_BRANCH: ${{ inputs.delete_branch }}
+          MERGED_SHA: ${{ steps.merge.outputs.merged_sha }}
+          PLATFORMS: ${{ inputs.platforms }}
+          CORE_REF: ${{ inputs.core_ref }}
+          FLUTTER_VERSION: ${{ inputs.flutter_version }}
+        run: |
+          set -euo pipefail
+          platforms="${PLATFORMS:-all}"
+          installers_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/app-installers.yml"
+          {
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "### Auto-merge and Package Summary (Dry Run)"
+              echo
+              echo "All PR and CI checks passed. No merge or packaging dispatch was performed because \`dry_run=true\`."
+              echo
+              echo "- **PR**: [#${PR_NUMBER}](${PR_URL}) (\`${HEAD_REF}\` -> \`main\`)"
+              echo "- **PR Head SHA**: \`${HEAD_SHA}\`"
+              echo "- **Planned merge method**: \`${MERGE_METHOD}\` (delete branch: \`${DELETE_BRANCH}\`)"
+              echo "- **Planned platforms**: \`${platforms}\`"
+              if [ -n "$CORE_REF" ]; then
+                echo "- **Planned core_ref**: \`${CORE_REF}\`"
+              fi
+              if [ -n "$FLUTTER_VERSION" ]; then
+                echo "- **Planned flutter_version**: \`${FLUTTER_VERSION}\`"
+              fi
+              echo "- **App installers workflow**: [App installers](${installers_url})"
+            else
+              echo "### Auto-merge and Package Summary"
+              echo
+              echo "- **PR**: [#${PR_NUMBER}](${PR_URL}) (\`${HEAD_REF}\` -> \`main\`)"
+              echo "- **PR Head SHA**: \`${HEAD_SHA}\`"
+              echo "- **Merge method**: \`${MERGE_METHOD}\` (delete branch: \`${DELETE_BRANCH}\`)"
+              echo "- **Merged \`main\` SHA**: \`${MERGED_SHA}\`"
+              echo "- **Dispatched workflow**: [App installers](${installers_url}) on \`main\`"
+              echo "- **Platforms**: \`${platforms}\`"
+              if [ -n "$CORE_REF" ]; then
+                echo "- **core_ref**: \`${CORE_REF}\`"
+              fi
+              if [ -n "$FLUTTER_VERSION" ]; then
+                echo "- **flutter_version**: \`${FLUTTER_VERSION}\`"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
