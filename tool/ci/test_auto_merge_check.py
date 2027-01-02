@@ -357,5 +357,358 @@ class PaginationAndCliTests(unittest.TestCase):
             self.assertIn("draft", summary_text)
 
 
+class WorkflowRunResolutionTests(unittest.TestCase):
+    def test_parses_workflow_run_prs_json_variants(self) -> None:
+        self.assertEqual(amc.parse_workflow_run_prs_json(""), [])
+        self.assertEqual(amc.parse_workflow_run_prs_json("null"), [])
+        self.assertEqual(amc.parse_workflow_run_prs_json("[]"), [])
+        parsed = amc.parse_workflow_run_prs_json('[{"number": 12}]')
+        self.assertEqual(parsed, [{"number": 12}])
+
+    def test_resolves_from_workflow_run_pull_requests_payload(self) -> None:
+        called = False
+
+        def fake_gh(_args):
+            nonlocal called
+            called = True
+            return []
+
+        pr_num = amc.resolve_pr_for_workflow_run(
+            workflow_run_prs=[
+                {"number": 10, "base": {"ref": "develop"}, "head": {"sha": HEAD_SHA}},
+                {"number": 42, "base": {"ref": "main"}, "head": {"sha": HEAD_SHA}},
+            ],
+            head_sha=HEAD_SHA,
+            branch="stitch/feature",
+            repo="azurekiln2333/qflistudio-next",
+            gh_json=fake_gh,
+        )
+        self.assertEqual(pr_num, 42)
+        self.assertFalse(called)
+
+    def test_falls_back_to_commits_pulls_api_when_event_prs_empty(self) -> None:
+        def fake_gh(args):
+            self.assertEqual(args[0], "api")
+            self.assertIn(f"commits/{HEAD_SHA}/pulls", args[1])
+            return [
+                {
+                    "number": 55,
+                    "state": "open",
+                    "base": {"ref": "main"},
+                    "head": {"sha": HEAD_SHA},
+                }
+            ]
+
+        pr_num = amc.resolve_pr_for_workflow_run(
+            workflow_run_prs=[],
+            head_sha=HEAD_SHA,
+            branch="stitch/feature",
+            repo="azurekiln2333/qflistudio-next",
+            gh_json=fake_gh,
+        )
+        self.assertEqual(pr_num, 55)
+
+    def test_falls_back_to_branch_listing_when_commit_lookup_fails_or_empty(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_gh(args):
+            calls.append(args)
+            if args[0] == "api":
+                raise amc.CheckError("404 not found")
+            self.assertEqual(args[:2], ["pr", "list"])
+            return [
+                {
+                    "number": 88,
+                    "baseRefName": "main",
+                    "headRefName": "stitch/fallback",
+                    "headRefOid": HEAD_SHA,
+                }
+            ]
+
+        pr_num = amc.resolve_pr_for_workflow_run(
+            workflow_run_prs=[],
+            head_sha=HEAD_SHA,
+            branch="stitch/fallback",
+            repo="azurekiln2333/qflistudio-next",
+            gh_json=fake_gh,
+        )
+        self.assertEqual(pr_num, 88)
+        self.assertEqual(len(calls), 2)
+
+    def test_returns_none_when_no_pr_found_or_branch_is_main(self) -> None:
+        def fake_gh(args):
+            if args[0] == "api":
+                return []
+            raise AssertionError("Should not query pr list when branch == main")
+
+        pr_num = amc.resolve_pr_for_workflow_run(
+            workflow_run_prs=[],
+            head_sha=HEAD_SHA,
+            branch="main",
+            repo="azurekiln2333/qflistudio-next",
+            gh_json=fake_gh,
+        )
+        self.assertIsNone(pr_num)
+
+
+class EligibilityFilterTests(unittest.TestCase):
+    def test_accepts_stitch_bot_authors(self) -> None:
+        for author in (
+            {"login": "google-labs-stitch[bot]"},
+            {"login": "app/google-labs-stitch"},
+            {"login": "google-labs-stitch", "is_bot": True},
+        ):
+            ok, _reason = amc.check_pr_eligibility(
+                make_pr(author=author, headRefName="feat/other", labels=[])
+            )
+            self.assertTrue(ok, f"Expected author {author} to be eligible")
+
+    def test_accepts_stitch_branch_prefix_or_auto_merge_label(self) -> None:
+        ok_branch, _ = amc.check_pr_eligibility(
+            make_pr(author={"login": "someone"}, headRefName="stitch/fix-1", labels=[])
+        )
+        self.assertTrue(ok_branch)
+
+        ok_label, _ = amc.check_pr_eligibility(
+            make_pr(
+                author={"login": "someone"},
+                headRefName="feat/manual",
+                labels=[{"name": "auto-merge"}],
+            )
+        )
+        self.assertTrue(ok_label)
+
+    def test_rejects_ineligible_pr(self) -> None:
+        ok, reason = amc.check_pr_eligibility(
+            make_pr(
+                author={"login": "human-dev"},
+                headRefName="feat/manual",
+                labels=[{"name": "enhancement"}],
+            )
+        )
+        self.assertFalse(ok)
+        self.assertIn("not eligible", reason)
+
+
+class WorkflowRunCliTests(unittest.TestCase):
+    def test_workflow_run_passes_for_eligible_green_pr(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            out_file = root / "github_output.txt"
+            summary_file = root / "summary.md"
+
+            eligible_pr = make_pr(
+                headRefName="stitch/auto-ci",
+                author={"login": "google-labs-stitch[bot]"},
+                labels=[],
+            )
+            with mock.patch.object(
+                amc, "resolve_pr_for_workflow_run", return_value=42
+            ), mock.patch.object(
+                amc, "fetch_pr_details", return_value=eligible_pr
+            ), mock.patch.object(
+                amc, "fetch_check_runs", return_value=[make_check_run()]
+            ), mock.patch.object(
+                amc, "fetch_commit_statuses", return_value=[]
+            ):
+                rc = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--branch",
+                        "stitch/auto-ci",
+                        "--workflow-run-prs-json",
+                        "[]",
+                        "--github-output",
+                        str(out_file),
+                        "--summary-file",
+                        str(summary_file),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            out_text = out_file.read_text(encoding="utf-8")
+            self.assertIn("should_merge=true\n", out_text)
+            self.assertIn("pr_number=42\n", out_text)
+            self.assertIn("PR & CI Health Check: PASS", summary_file.read_text(encoding="utf-8"))
+
+    def test_workflow_run_skips_cleanly_on_ineligible_pr(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            out_file = root / "github_output.txt"
+            summary_file = root / "summary.md"
+
+            ineligible_pr = make_pr(
+                headRefName="feat/human-work",
+                author={"login": "human-dev"},
+                labels=[],
+            )
+            with mock.patch.object(
+                amc, "resolve_pr_for_workflow_run", return_value=42
+            ), mock.patch.object(
+                amc, "fetch_pr_details", return_value=ineligible_pr
+            ), mock.patch.object(
+                amc, "fetch_check_runs", return_value=[make_check_run()]
+            ), mock.patch.object(
+                amc, "fetch_commit_statuses", return_value=[]
+            ):
+                rc = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--github-output",
+                        str(out_file),
+                        "--summary-file",
+                        str(summary_file),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            out_text = out_file.read_text(encoding="utf-8")
+            self.assertIn("should_merge=false\n", out_text)
+            self.assertIn("not eligible", out_text)
+            self.assertIn("PR & CI Health Check: SKIP", summary_file.read_text(encoding="utf-8"))
+
+    def test_workflow_run_skips_cleanly_when_other_checks_are_pending(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            out_file = root / "github_output.txt"
+            summary_file = root / "summary.md"
+
+            eligible_pr = make_pr(headRefName="stitch/multi-ci")
+            with mock.patch.object(
+                amc, "resolve_pr_for_workflow_run", return_value=42
+            ), mock.patch.object(
+                amc, "fetch_pr_details", return_value=eligible_pr
+            ), mock.patch.object(
+                amc,
+                "fetch_check_runs",
+                return_value=[
+                    make_check_run("Agent conversation UI", run_id=10, status="completed", conclusion="success"),
+                    make_check_run("App installers", run_id=11, status="in_progress", conclusion=None),
+                ],
+            ), mock.patch.object(
+                amc, "fetch_commit_statuses", return_value=[]
+            ):
+                rc = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--github-output",
+                        str(out_file),
+                        "--summary-file",
+                        str(summary_file),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            out_text = out_file.read_text(encoding="utf-8")
+            self.assertIn("should_merge=false\n", out_text)
+            self.assertIn("not completed", out_text)
+            self.assertIn("PR & CI Health Check: SKIP", summary_file.read_text(encoding="utf-8"))
+
+    def test_workflow_run_skips_idempotently_when_pr_already_merged(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            out_file = root / "github_output.txt"
+            summary_file = root / "summary.md"
+
+            merged_pr = make_pr(state="MERGED", headRefName="stitch/already-done")
+            with mock.patch.object(
+                amc, "resolve_pr_for_workflow_run", return_value=42
+            ), mock.patch.object(
+                amc, "fetch_pr_details", return_value=merged_pr
+            ), mock.patch.object(
+                amc, "fetch_check_runs"
+            ) as mock_checks:
+                rc = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--github-output",
+                        str(out_file),
+                        "--summary-file",
+                        str(summary_file),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            mock_checks.assert_not_called()
+            out_text = out_file.read_text(encoding="utf-8")
+            self.assertIn("should_merge=false\n", out_text)
+            self.assertIn("already MERGED", out_text)
+            self.assertIn("PR & CI Health Check: SKIP", summary_file.read_text(encoding="utf-8"))
+
+    def test_workflow_run_skips_cleanly_on_stale_head_sha_or_missing_pr(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            out_file = root / "github_output.txt"
+            summary_file = root / "summary.md"
+
+            with mock.patch.object(amc, "resolve_pr_for_workflow_run", return_value=None):
+                rc = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--branch",
+                        "stitch/unknown",
+                        "--github-output",
+                        str(out_file),
+                        "--summary-file",
+                        str(summary_file),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            self.assertIn("should_merge=false\n", out_file.read_text(encoding="utf-8"))
+
+            out_file2 = root / "github_output2.txt"
+            stale_pr = make_pr(headRefName="stitch/updated", headRefOid="f" * 40)
+            with mock.patch.object(
+                amc, "resolve_pr_for_workflow_run", return_value=42
+            ), mock.patch.object(
+                amc, "fetch_pr_details", return_value=stale_pr
+            ), mock.patch.object(
+                amc, "fetch_check_runs", return_value=[make_check_run()]
+            ), mock.patch.object(
+                amc, "fetch_commit_statuses", return_value=[]
+            ):
+                rc2 = amc.main(
+                    [
+                        "--repo",
+                        "azurekiln2333/qflistudio-next",
+                        "--event-name",
+                        "workflow_run",
+                        "--head-sha",
+                        HEAD_SHA,
+                        "--github-output",
+                        str(out_file2),
+                    ]
+                )
+            self.assertEqual(rc2, 0)
+            out2_text = out_file2.read_text(encoding="utf-8")
+            self.assertIn("should_merge=false\n", out2_text)
+            self.assertIn("does not match triggering workflow_run head_sha", out2_text)
+
+
 if __name__ == "__main__":
     unittest.main()
