@@ -12,6 +12,8 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/pages/community/post_list_page.dart';
 import 'package:qfli_studio_core/pages/home_page.dart';
 import 'package:qfli_studio_core/pages/local_content_pages.dart';
+import 'package:qfli_studio_core/pages/quick_tools_page.dart';
+import 'package:qfli_studio_core/pages/tools_grid.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
@@ -407,6 +409,22 @@ void main() {
       // The offline example page is unreachable from the shell now.
       expect(find.byType(ExampleCodeTab), findsNothing);
       expect(find.byType(LocalTutorialsTab), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'production Tools tab renders default grid without Agents entry',
+    (tester) async {
+      expect(qfliStudioProfile.toolsTabBuilder, isNull);
+      await _mount(tester, root);
+      await _selectPage(tester, 1);
+      expect(find.byType(FunctionsTab), findsOneWidget);
+      expect(find.byType(ToolsGrid), findsOneWidget);
+      expect(find.text('终端'), findsOneWidget);
+      expect(find.text('Agents'), findsNothing);
+      expect(find.text('Agents 会话'), findsNothing);
+      expect(find.byIcon(Icons.smart_toy_outlined), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

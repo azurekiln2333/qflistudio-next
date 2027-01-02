@@ -31,7 +31,6 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'content/studio_content_repository.dart';
-import 'studio_tools_tab.dart';
 
 final StudioProfile qfliStudioProfile = StudioProfile(
   id: StudioProductCatalog.qfliStudioKey,
@@ -52,9 +51,6 @@ final StudioProfile qfliStudioProfile = StudioProfile(
   // 主 App 的本地教程/示例读取 assets/content/ 下由
   // tool/generate_studio_content.dart 组合的各产品权威课程。
   contentRepositoryFactory: () => StudioContentRepository(),
-  // 主 App 的功能页在共享内核的默认内容上增加一个「远程电脑」入口。
-  // 离线语言产品不设置这个构建器，因此看不到该在线入口。
-  toolsTabBuilder: buildStudioToolsTab,
   // 主 App 有配对电脑，才谈得上从电脑拉项目。离线语言产品不设这个开关，
   // 因此保留默认的关闭值，编辑器里不会出现同步入口。
   deviceSyncEnabled: true,
@@ -127,9 +123,6 @@ Future<void> main() async {
     await _restoreWindowPlacement(settings);
     windowManager.addListener(_WindowPlacementSaver(settings));
   }
-  // 工具页的 Agents 卡片需要账号与设置才能打开编辑器，签名的限制见
-  // studio_tools_tab.dart 里的说明。
-  studioAppServices = (auth: auth, settings: settings);
   // 四类 harness 主机在启动时注册一次：编辑器页只负责建 hub，
   // 具体装哪些主机由 core 的集成装配文件决定。
   registerDefaultHarnessHosts();
